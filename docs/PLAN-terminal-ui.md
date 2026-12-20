@@ -1,5 +1,7 @@
 # Kế hoạch v2: Terminal panel giống Claude Code extension
 
+> **Đã thay thế (2026-12-21)** bởi `docs/PLAN-chat.md`: chủ dự án muốn khung chat, terminal panel bị gỡ ở Phase C1. Giữ file này làm lịch sử.
+
 > Người thực hiện: **GPT-6.3 Astra** · Review: **Claude Opus 5.5** · Quy trình giống `docs/PLAN.md` §7–§8 (mỗi phase: check xanh → commit → review → sửa).
 > Nền tảng: MVP v1 đã xong (sidebar tài khoản + usage + terminal native). File này **bổ sung** `docs/PLAN.md`; mọi quy tắc ở PLAN §2 (token, env, quote), §8 (checklist), §10 (quy ước) vẫn áp dụng.
 > Chủ dự án đã chốt: **vẫn là terminal chạy TUI thật của CLI** (`claude`, `codex`, `agy`), KHÔNG phải chat UI. Giao diện: **panel webview bên phải** kiểu Claude Code extension, **tab nằm trong panel**.
