@@ -112,5 +112,5 @@ export async function removeAccountHome(root: string, account: Account) {
     if (!info) return
     if (!info.isDirectory()) throw new Error('Không xóa qua liên kết')
   }
-  await rm(path, { recursive: true, force: true })
+  await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }

@@ -53,12 +53,14 @@ function exchange(env: Env, signal: AbortSignal, mode: 'identity' | 'usage') {
       finished = true
       signal.removeEventListener('abort', abort)
       lines.close()
-      killTree(child)
+      const stopped = killTree(child)
       child.stdin.destroy()
       child.stdout.destroy()
       child.stderr.destroy()
-      if (error) reject(error)
-      else resolve({ account, limits })
+      void Promise.resolve(stopped).then(() => {
+        if (error) reject(error)
+        else resolve({ account, limits })
+      }, reject)
     }
 
     function send(message: object) {

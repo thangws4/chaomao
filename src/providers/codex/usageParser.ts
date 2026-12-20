@@ -9,7 +9,7 @@ export class CodexError extends Error {
 // Không chuyển message từ backend sang lỗi, vì có thể chứa URL hoặc định danh.
 export function rpcError(error: { code?: number, message?: unknown }) {
   const message = typeof error?.message === 'string' ? error.message : ''
-  if (/expired|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
+  if (/expired|revoked|already used|sign in again|log ?in again|refresh token|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
     return new CodexError('token_expired', 'Phiên Codex hết hạn. Hãy mở terminal để kiểm tra.')
   }
   if (error?.code === -32600 && /authentication required|not signed in|not logged in/i.test(message)) {
@@ -25,15 +25,15 @@ function parseWindows(id: string, bucket: RateLimitSnapshot): UsageWindow[] {
   const windows: UsageWindow[] = []
   for (const key of ['primary', 'secondary'] as const) {
     const w = bucket?.[key]
-    if (!w || !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || w.usedPercent > 100) continue
+    if (!w || !Number.isFinite(w.usedPercent) || w.usedPercent < 0) continue
     const minutes = w.windowDurationMins
     const duration = minutes && Number.isFinite(minutes) && minutes > 0 ? minutes : undefined
-    const label = duration === 10080 ? 'Tuần' : !duration ? (key === 'primary' ? 'Chính' : 'Phụ') :
-      duration % 60 === 0 ? duration / 60 + ' giờ' : duration + ' phút'
+    const name = bucket.limitName
+    const label = id === 'codex' ? '' : typeof name === 'string' && /^[\w .()-]{1,80}$/.test(name) && name.trim() ? name.trim() : id
     const reset = w.resetsAt
     windows.push({
-      key: id + ':' + key, label: id === 'codex' ? label : id + ' · ' + label,
-      usedPercent: w.usedPercent, windowMinutes: duration,
+      key: id + ':' + key, label,
+      usedPercent: Math.min(100, w.usedPercent), windowMinutes: duration,
       resetsAt: reset && Number.isFinite(reset) && reset > 0 && reset <= 8.64e12 ? reset * 1000 : undefined
     })
   }

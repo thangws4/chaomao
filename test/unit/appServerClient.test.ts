@@ -92,3 +92,18 @@ it.each(['exit', 'abort', 'error', 'invalid', 'rpc'])('dọn ngay khi %s', async
   else await expect(result).rejects.toThrow(/^(?!.*private).+/)
   expect(killTree).toHaveBeenCalledExactlyOnceWith(child)
 })
+
+it('abort chờ killTree hoàn tất trước khi giải phóng home', async () => {
+  let release!: () => void
+  const stopped = new Promise<void>(resolve => { release = resolve })
+  vi.mocked(killTree).mockReturnValueOnce(stopped)
+  const { result, controller } = await start()
+  const ended = vi.fn()
+  const done = result.catch(ended)
+  controller.abort()
+  await new Promise(resolve => setImmediate(resolve))
+  expect(ended).not.toHaveBeenCalled()
+  release()
+  await done
+  expect(ended).toHaveBeenCalledOnce()
+})

@@ -1,3 +1,4 @@
+export const providerNames = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }
 export type ProviderId = 'claude' | 'codex' | 'antigravity';
 
 export interface Account {

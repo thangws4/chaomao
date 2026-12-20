@@ -1,3 +1,4 @@
+import { windowLabel } from '../../webview/format'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,8 +18,8 @@ it('Codex giữ % đã dùng, đổi giây sang ms, không lặp bucket chính h
   const result = fixture('').result
   const usage = parseUsage('local', result)
   expect(usage.windows).toEqual([
-    { key: 'codex:primary', label: '5 giờ', usedPercent: 16, windowMinutes: 300, resetsAt: 1797774679000 },
-    { key: 'codex:secondary', label: 'Tuần', usedPercent: 2, windowMinutes: 10080, resetsAt: 1798361479000 }
+    { key: 'codex:primary', label: '', usedPercent: 16, windowMinutes: 300, resetsAt: 1797774679000 },
+    { key: 'codex:secondary', label: '', usedPercent: 2, windowMinutes: 10080, resetsAt: 1798361479000 }
   ])
   expect(usage).toMatchObject({ plan: 'team', status: 'ok', accountId: 'local' })
   expect(JSON.stringify(usage)).not.toContain('<redacted>')
@@ -114,4 +115,23 @@ it.skipIf(process.platform === 'win32')('CLI thử nghiệm qua pipe nhận đú
   expect(await adapter.detectCli(signal)).toEqual({ path: file, version: '0.179.0' })
   expect((await adapter.readIdentity(isolated, signal))?.plan).toBe('team')
   expect((await adapter.fetchUsage(system, signal)).status).toBe('not_signed_in')
+})
+
+it('giữ cửa sổ vượt trần và dịch thời lượng cạnh tên hạn mức an toàn', () => {
+  const data = fixture('-multi-synthetic').result
+  const bucket = data.rateLimitsByLimitId!.other!
+  bucket.limitName = 'Other Models'
+  bucket.secondary!.usedPercent = 104
+  const windows = parseUsage('local', data).windows
+  expect(windows[1].usedPercent).toBe(100)
+  expect(windows.map(w => windowLabel(w, {
+    week: 'Week', hours: 'hours', minutes: 'min', primary: 'Primary', secondary: 'Secondary'
+  }))).toEqual(['5 hours', 'Other Models · Secondary'])
+  bucket.limitName = 'bad\nname'
+  expect(parseUsage('local', data).windows[1].label).toBe('other')
+})
+
+it('phiên Codex bị thu hồi, đã dùng hoặc thiếu refresh token', () => {
+  const messages: string[] = JSON.parse(readFileSync('test/fixtures/codex-refresh-errors-synthetic.json', 'utf8'))
+  for (const message of messages) expect(rpcError({ code: -32603, message }).status).toBe('token_expired')
 })

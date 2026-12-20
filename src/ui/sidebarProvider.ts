@@ -7,6 +7,8 @@ export class SidebarProvider implements WebviewViewProvider {
     open: l10n.t('Mở terminal'), refresh: l10n.t('Làm mới'), login: l10n.t('Đăng nhập'),
     remove: l10n.t('Xóa tài khoản'), used: l10n.t('đã dùng'), reset: l10n.t('Đặt lại lúc'),
     credits: l10n.t('Tín dụng'), unlimited: l10n.t('Không giới hạn'), updated: l10n.t('Cập nhật'),
+    duration: { week: l10n.t('Tuần'), primary: l10n.t('Chính'), secondary: l10n.t('Phụ'),
+      hours: l10n.t('giờ'), minutes: l10n.t('phút') },
     pending: l10n.t('Chưa cập nhật'),
     statuses: {
       ok: l10n.t('Đã cập nhật'), loading: l10n.t('Đang tải…'), not_signed_in: l10n.t('Chưa đăng nhập'),

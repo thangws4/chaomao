@@ -1,3 +1,4 @@
+import { windowLabel } from './format'
 import { render } from 'preact'
 import type { AccountView, Action, SidebarStrings, StateMessage } from '../src/ui/protocol'
 import '@vscode/codicons/dist/codicon.css'
@@ -18,11 +19,14 @@ function Row({ account: a, strings }: { account: AccountView, strings: SidebarSt
     <header><strong>{a.provider} · {a.label}</strong>{plan && <small>{plan}</small>}</header>
     {a.email && <div>{a.email}</div>}
     <p role="status">{a.loading ? statuses.loading : usage ? usage.message || statuses[usage.status] : strings.pending}</p>
-    {usage?.windows.map(w => <section key={w.key}>
-      <div>{w.label} · {w.usedPercent === undefined ? statuses.unavailable : w.usedPercent + '% ' + strings.used}</div>
-      {w.usedPercent !== undefined && <progress aria-label={w.label} value={w.usedPercent} max={100}/>}
+    {usage?.windows.map(w => {
+      const label = windowLabel(w, strings.duration)
+      return <section key={w.key}>
+      <div>{label} · {w.usedPercent === undefined ? statuses.unavailable : Math.round(w.usedPercent) + '% ' + strings.used}</div>
+      {w.usedPercent !== undefined && <progress aria-label={label} value={w.usedPercent} max={100}/>}
       {w.resetsAt && <small>{strings.reset} {new Date(w.resetsAt).toLocaleString('vi-VN')}</small>}
-    </section>)}
+    </section>
+    })}
     {(credits?.unlimited || credits?.balance) && <p>{strings.credits} · {credits.unlimited ? strings.unlimited : credits.balance}</p>}
     {usage?.fetchedAt && <small>{strings.updated} {new Date(usage.fetchedAt).toLocaleString('vi-VN')}</small>}
     <footer>

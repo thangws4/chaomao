@@ -1,6 +1,6 @@
 import { ChangeEvent } from './event'
 import type { Env } from './env'
-import type { Account, ProviderAdapter } from './types'
+import { providerNames, type Account, type ProviderAdapter } from './types'
 
 type Shell = 'fish' | 'unknown' | 'posix' | 'powershell' | 'cmd'
 
@@ -68,8 +68,19 @@ export class TerminalManager<T extends Terminal> {
   private readonly closeListener
   private disposed = false
 
+  private active?: T
+
+  activeChanged(terminal: T | undefined) {
+    const last = this.active
+    this.active = terminal
+    if (last && last !== terminal && this.login.has(last) && this.login.get(last) === undefined) {
+      const id = this.owner(last)
+      if (id) this.loginEnded(id)
+    }
+  }
+
   constructor(private readonly host: TerminalHost<T>, closed: (id: string) => void,
-    loginEnded: (id: string) => void) {
+    private readonly loginEnded: (id: string) => void) {
     const complete = (t: T) => {
       const id = this.owner(t)
       if (this.login.delete(t) && id) loginEnded(id)
@@ -109,7 +120,7 @@ export class TerminalManager<T extends Terminal> {
     const creating = adapter.prepareHome(account).then(() => {
       const argv = options.login ? adapter.loginArgs(account) : adapter.launchArgs(account)
       const env = adapter.env(account, 'shell')
-      const name = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }[account.provider]
+      const name = providerNames[account.provider]
       return this.create(id, name + ' · ' + account.label, env, argv, options.login)
     })
     if (!reuse) return creating

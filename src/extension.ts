@@ -1,3 +1,4 @@
+import { providerNames } from './core/types'
 import * as vscode from 'vscode'
 import { AccountStore } from './core/accountStore'
 import { inheritedOverrides } from './core/env'
@@ -34,7 +35,7 @@ export async function activate(context: vscode.ExtensionContext) {
     failure = l10n.t('Không thể khởi tạo dịch vụ hạn mức. Hãy tải lại cửa sổ.')
     usage = new UsageService({
       state: context.globalState, focused: window.state.focused,
-      accounts: () => store.list().filter(a => !removing.has(a.id)),
+      accounts: () => store.list(), removing: id => removing.has(id),
       enabled: a => providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
       fetch: async (a, signal) => providers.get(a.provider)?.fetchUsage(a, signal) ?? {
@@ -59,21 +60,25 @@ export async function activate(context: vscode.ExtensionContext) {
     return
   }
   const lifetime = new AbortController()
-  const identities = new Map<string, AbortController>()
+  const identities = new Map<string, { controller: AbortController, done: Promise<void> }>()
   const loginEnded = async (id: string) => {
     const account = store.get(id)
     const adapter = account && providers.get(account.provider)
     if (!account || !adapter || removing.has(id)) return
-    identities.get(id)?.abort()
+    const previous = identities.get(id)
+    previous?.controller.abort()
     const request = new AbortController()
-    identities.set(id, request)
-    try {
+    const done = (async () => {
+      await previous?.done
+      if (request.signal.aborted) return
       const identity = await adapter.readIdentity(account, request.signal)
       if (request.signal.aborted || !store.get(id)) return
       setEmail(id, identity?.email)
       await store.update(id, { identity: identity ? { plan: identity.plan } : undefined })
-    } catch { log.write('Không đọc được thông tin sau đăng nhập') }
-    finally { if (identities.get(id) === request) identities.delete(id) }
+    })().catch(() => log.write('Không đọc được thông tin sau đăng nhập'))
+    identities.set(id, { controller: request, done })
+    try { await done }
+    finally { if (identities.get(id)?.controller === request) identities.delete(id) }
     if (!request.signal.aborted) await usage.refresh(id)
   }
   const manager = new TerminalManager<vscode.Terminal>({
@@ -95,15 +100,16 @@ export async function activate(context: vscode.ExtensionContext) {
     onClose: listener => window.onDidCloseTerminal(listener)
   }, id => { if (store.get(id)) usage.terminalClosed(id) }, loginEnded)
 
-  const run = accountCommands(store, root, manager, usage, providers, lifetime.signal, removing, id => {
-    identities.get(id)?.abort()
-    emails.delete(id)
-  })
+  const run = accountCommands(store, root, manager, usage, providers, lifetime.signal, removing, async id => {
+    const current = identities.get(id)
+    current?.controller.abort()
+    await current?.done
+  }, id => emails.delete(id), log)
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined,
     () => store.list().map(a => {
       const snapshot = usage.get(a.id)
       return {
-        id: a.id, label: a.label, provider: a.provider === 'codex' ? 'Codex' : a.provider,
+        id: a.id, label: a.label, provider: providerNames[a.provider],
         email: snapshot?.status === 'not_signed_in' ? undefined : emails.get(a.id),
         plan: snapshot?.status === 'not_signed_in' ? undefined : a.identity?.plan,
         terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id), usage: snapshot
@@ -119,13 +125,13 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     usage, manager, { dispose: () => {
       lifetime.abort()
-      for (const request of identities.values()) request.abort()
+      for (const request of identities.values()) request.controller.abort()
     } },
     usage.onDidChange(() => sidebar.update()),
     store.onDidChange(() => sidebar.update()),
     manager.onDidChange(() => sidebar.update()),
     store.onDidChange(() => { usage.schedule(); syncContext() }),
-    window.onDidChangeActiveTerminal(syncContext),
+    window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); syncContext() }),
     manager.onDidChange(syncContext),
     window.onDidChangeWindowState(event => usage.setFocused(event.focused)),
     workspace.onDidChangeConfiguration(event => {

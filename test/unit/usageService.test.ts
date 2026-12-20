@@ -238,3 +238,28 @@ it('bỏ cache sai shape và chỉ giữ từng snapshot còn hợp lệ', async
   }
   expect(onCacheError).toHaveBeenCalledTimes(2)
 })
+
+it('xóa chờ dọn request đã abort, ngăn refresh và giữ cache nếu xóa thất bại', async () => {
+  let removing = false
+  let stopped = false
+  const fetch = vi.fn(async (a: Account, signal: AbortSignal) => {
+    if (fetch.mock.calls.length > 1) await new Promise<void>(resolve => {
+      signal.addEventListener('abort', () => setTimeout(() => { stopped = true; resolve() }, 400))
+    })
+    return ok(a)
+  })
+  const s = start({ fetch, removing: () => removing })
+  await advance()
+  const cached = s.get('a')
+  void s.refresh()
+  removing = true
+  const done = s.cancel('a').then(() => expect(stopped).toBe(true))
+  s.terminalClosed('a')
+  await advance(400)
+  await done
+  await s.refresh()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  removing = false
+  s.schedule()
+  expect(s.get('a')).toEqual(cached)
+})

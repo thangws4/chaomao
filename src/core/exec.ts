@@ -4,19 +4,24 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { quoteArgv } from './terminalManager'
 import { childEnv, type Env } from './env'
 
-export function killTree(child: ChildProcess) {
+export async function killTree(child: ChildProcess) {
   if (!child.pid) return
+  const exited = child.exitCode !== null || child.signalCode !== null ? undefined :
+    new Promise<void>(resolve => child.once('close', () => resolve()))
   if (process.platform === 'win32') {
+    if (!exited) return
     const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
     const killer = spawn(taskkill, ['/pid', String(child.pid), '/T', '/F'], {
       shell: false, windowsHide: true, stdio: 'ignore'
     })
     killer.on('error', () => child.kill())
     killer.on('exit', code => { if (code) child.kill() })
+    await new Promise<void>(resolve => killer.once('close', () => resolve()))
   } else {
     try { process.kill(-child.pid, 'SIGKILL') }
     catch { child.kill('SIGKILL') }
   }
+  await exited
 }
 
 interface Options {
@@ -93,12 +98,13 @@ export function exec(file: string, args: readonly string[], options: Options) {
     child.stdin.on('error', () => {}).end()
     let stdout = '', stderr = ''
     let failure: Error | undefined
+    let stopped: Promise<void> | undefined
     const abort = () => stop('Aborted')
     const timer = setTimeout(() => stop('Timeout'), timeoutMs)
     function stop(reason: string) {
       if (failure) return
       failure = new Error(reason)
-      killTree(child)
+      stopped = killTree(child)
       child.stdout.destroy()
       child.stderr.destroy()
     }
@@ -110,7 +116,7 @@ export function exec(file: string, args: readonly string[], options: Options) {
     child.once('close', code => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)
-      if (failure) reject(failure)
+      if (failure) void stopped?.then(() => reject(failure), reject)
       else resolve({ code, stdout, stderr })
     })
   })

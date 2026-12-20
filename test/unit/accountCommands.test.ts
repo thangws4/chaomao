@@ -1,3 +1,4 @@
+import { Log } from '../../src/core/log'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { mkdir, symlink } from 'node:fs/promises'
@@ -16,7 +17,7 @@ const ui = vi.hoisted(() => ({
 }))
 vi.mock('vscode', () => ({ window: ui, l10n: { t: (value: string) => value } }))
 
-async function setup() {
+async function setup(cancelIdentity = async () => {}) {
   const state = new Memory()
   const store = await AccountStore.open(state, home)
   const adapter = new CodexAdapter(vi.fn())
@@ -42,7 +43,7 @@ async function setup() {
     }
   }, vi.fn(), vi.fn())
   const run = accountCommands(store, home, manager, usage, new Map([['codex', adapter]]),
-    new AbortController().signal, new Set(), vi.fn())
+    new AbortController().signal, new Set(), cancelIdentity, vi.fn(), new Log({ appendLine: vi.fn(), dispose: vi.fn() }))
   return { run, store, manager, commands, usage, close: (t: Terminal) => close(t) }
 }
 
@@ -100,4 +101,24 @@ it.skipIf(process.platform === 'win32')('từ chối xóa home qua symlink ở t
   await symlink(home, join(root, 'codex'))
   await expect(removeAccountHome(root, a)).rejects.toThrow()
   expect(existsSync(join(home, a.id))).toBe(true)
+})
+
+it('không xóa khi tiến trình đọc danh tính vẫn giữ home sau 3 giây', async () => {
+  const { run, store, manager, usage } = await setup(() => new Promise<void>(() => {}))
+  const a = await store.add('codex', 'locked')
+  await mkdir(a.homeDir!, { recursive: true })
+  ui.showWarningMessage.mockImplementationOnce((...args) => args.at(-1))
+  vi.useFakeTimers()
+  try {
+    const pending = run('remove', a.id)
+    await vi.advanceTimersByTimeAsync(3000)
+    await pending
+    expect(ui.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('bị khóa'))
+    expect(existsSync(a.homeDir!)).toBe(true)
+    expect(store.list()).toHaveLength(1)
+  } finally {
+    manager.dispose()
+    usage.dispose()
+    vi.useRealTimers()
+  }
 })

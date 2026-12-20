@@ -1,0 +1,6 @@
+[
+  "Your access token could not be refreshed because your refresh token was already used",
+  "Your access token could not be refreshed because your refresh token was revoked",
+  "Codex account has no refresh token; sign in again",
+  "Please log in again"
+]

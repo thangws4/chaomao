@@ -2,15 +2,15 @@ import { l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
 import type { TerminalManager } from './core/terminalManager'
-import type { Account, ProviderAdapter, ProviderId } from './core/types'
+import { providerNames, type Account, type ProviderAdapter, type ProviderId } from './core/types'
 import type { UsageService } from './core/usageService'
 import type { Action } from './ui/protocol'
-
-const names = { codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity' }
+import type { Log } from './core/log'
 
 export function accountCommands(store: AccountStore, root: string, manager: TerminalManager<Terminal>,
   usage: UsageService, providers: ReadonlyMap<ProviderId, ProviderAdapter>, signal: AbortSignal,
-  removing: Set<string>, onRemoved: (id: string) => void) {
+  removing: Set<string>, cancelIdentity: (id: string) => Promise<void>,
+  onRemoved: (id: string) => void, log: Log) {
   const opening = new Set<string>()
 
   async function open(account: Account, login: boolean) {
@@ -28,7 +28,7 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
 
   async function add() {
     const choices = [...providers.keys()].flatMap(provider => {
-      const label = names[provider]
+      const label = providerNames[provider]
       const options = [{ label, provider, system: false }]
       if (!store.list().some(a => a.provider === provider && a.isSystemDefault)) {
         options.push({ label: label + ' · System default', provider, system: true })
@@ -62,10 +62,18 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
     removing.add(id)
     try {
       await manager.close(id)
-      onRemoved(id)
-      await usage.cancel(id)
+      let timer: NodeJS.Timeout | undefined
+      try {
+        await Promise.race([
+          Promise.all([cancelIdentity(id), usage.cancel(id)]),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(Object.assign(new Error('CLI chưa thoát'), { code: 'EBUSY' })), 3000)
+          })
+        ])
+      } finally { clearTimeout(timer) }
       if (action === wipe && !account.isSystemDefault) await removeAccountHome(root, account)
       await store.remove(id)
+      onRemoved(id)
     } finally {
       removing.delete(id)
       usage.schedule()
@@ -88,7 +96,13 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
       if (!selected || !store.get(selected.id) || removing.has(selected.id)) return
       if (action === 'remove') await remove(selected)
       else await open(selected, action === 'login')
-    } catch {
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code
+      log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))
+      if (action === 'remove' && (code === 'EBUSY' || code === 'EPERM')) {
+        void window.showErrorMessage(l10n.t('Thư mục home đang bị khóa. Hãy đóng CLI và thử xóa lại.'))
+        return
+      }
       if (!signal.aborted) void window.showErrorMessage(action === 'remove' ?
         l10n.t('Không thể xóa tài khoản. Kiểm tra terminal, quyền và đường dẫn homeRoot.') :
         l10n.t('Không thể thực hiện lệnh. Kiểm tra CLI, thư mục home và Shell Integration.'))

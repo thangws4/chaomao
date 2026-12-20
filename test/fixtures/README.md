@@ -11,6 +11,7 @@ Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các m�
 | `claude-status-signed-out.json` | Claude 2.1.337 | Thật, §2.1, home rỗng, che đường dẫn. |
 | `credentials-expired-synthetic.json` | Claude 2.1.337 | Dựng tay từ schema §2.2, chỉ giữ epoch ms đã qua và placeholder. |
 | `claude-usage-window-synthetic.json` | CLI chưa rõ | Dựng tay từ schema cửa sổ §2.3, null và [ISO không phần lẻ](https://github.com/anthropics/claude-code/issues/13585). |
+| `codex-refresh-errors-synthetic.json` | Codex 0.179.0 | Dựng từ chuỗi lỗi trong review Phase 4 m2 và biến thể yêu cầu đăng nhập lại. |
 | `codex-ratelimits.json` | Codex 0.179.0 | Thật, §3.2, che định danh account. |
 | `codex-ratelimits-not-signed-in.json` | Codex 0.179.0 | Thật, §3.2, lỗi -32600 trên home rỗng, nguyên envelope. |
 | `codex-account-null.json` | Codex 0.179.0 | Thật, §3.2, nguyên phản hồi home rỗng, dàn lại dòng. |
@@ -24,4 +25,4 @@ Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các m�
 | `agy-usage-not-eligible-synthetic.txt` | agy 1.6.1 | Dựng tay từ schema thông báo trong changelog (review m9), bỏ tiền tố và URL của stderr thật. |
 | `agy-usage-buckets-synthetic.json` | agy 1.6.1 | Dựng tay từ schema Go §4.2 và changelog V8, nhóm rỗng, chỉ số lượng, thiếu cả hai số, thiếu reset, disabled. |
 
-Chưa có Claude 200 thật, 429, schema lỗi, chi tiết window theo model, key lạ, mảng limits hay credits bật. Chưa có lỗi hết hạn Codex/agy và text agy khi dùng API key. Không suy diễn các body này từ tên field hoặc status.
+Chưa có Claude 200 thật, 429, schema lỗi, chi tiết window theo model, key lạ, mảng limits hay credits bật. Chưa có lỗi hết hạn thật Codex/agy và text agy khi dùng API key. Không suy diễn các body này từ tên field hoặc status.

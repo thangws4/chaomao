@@ -7,6 +7,7 @@ const cacheKey = 'agentAccounts.usage.v1'
 interface Options {
   state: State
   accounts(): Account[]
+  removing?(id: string): boolean
   enabled(account: Account): boolean
   intervalMinutes(): number
   fetch(account: Account, signal: AbortSignal): Promise<UsageSnapshot>
@@ -72,6 +73,8 @@ export class UsageService {
   private readonly jobs = new Map<string, Job>()
   private readonly queue: Job[] = []
   private readonly active = new Map<string, AbortController>()
+  // Timeout nhả slot ngay, nhưng xóa home phải đợi cả các tiến trình đang thoát.
+  private readonly pending = new Map<string, Set<Promise<UsageSnapshot>>>()
   private timer?: NodeJS.Timeout
   private writes = Promise.resolve()
 
@@ -123,6 +126,7 @@ export class UsageService {
       this.jobs.delete(id)
     }
     await this.jobs.get(id)?.done
+    await Promise.allSettled(this.pending.get(id) ?? [])
   }
 
   refresh(id?: string) {
@@ -150,7 +154,7 @@ export class UsageService {
     let next = Infinity
     for (const account of accounts) {
       const id = account.id
-      if (!this.options.enabled(account) || this.jobs.has(id)) continue
+      if (this.options.removing?.(id) || !this.options.enabled(account) || this.jobs.has(id)) continue
       const cached = this.cache.get(id)
       const last = cached?.checkedAt
       const resets = resetTimes(cached?.snapshot).filter(t => t > (cached?.startedAt ?? 0))
@@ -166,7 +170,7 @@ export class UsageService {
   }
 
   private enqueue(id: string, manual: boolean) {
-    if (this.disposed) return Promise.resolve()
+    if (this.disposed || this.options.removing?.(id)) return Promise.resolve()
     const existing = this.jobs.get(id)
     if (existing) {
       existing.manual ||= manual
@@ -185,7 +189,7 @@ export class UsageService {
     while (this.queue.length && this.active.size < 2) {
       const job = this.queue.shift()!
       const account = this.options.accounts().find(a => a.id === job.id)
-      if (!account || this.disposed || (!job.manual && (!this.focused || !this.options.enabled(account)))) {
+      if (!account || this.disposed || this.options.removing?.(job.id) || (!job.manual && (!this.focused || !this.options.enabled(account)))) {
         this.jobs.delete(job.id)
         job.finish()
         continue
@@ -218,7 +222,16 @@ export class UsageService {
       const { signal } = controller
       const aborted = new Promise<never>((_, reject) =>
         signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true }))
-      const value = await Promise.race([this.options.fetch(account, signal), aborted])
+      const pending = this.pending.get(id) ?? new Set<Promise<UsageSnapshot>>()
+      const request = this.options.fetch(account, signal)
+      this.pending.set(id, pending)
+      pending.add(request)
+      const settled = () => {
+        pending.delete(request)
+        if (!pending.size) this.pending.delete(id)
+      }
+      void request.then(settled, settled)
+      const value = await Promise.race([request, aborted])
       snapshot = snapshotForCache(id, value)
     } catch (error) {
       const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Lỗi cập nhật hạn mức'
@@ -226,7 +239,7 @@ export class UsageService {
     } finally {
       clearTimeout(timer)
     }
-    if (this.disposed || !this.options.accounts().some(a => a.id === id)) return
+    if (this.disposed || this.options.removing?.(id) || !this.options.accounts().some(a => a.id === id)) return
     if (snapshot.status === 'error') {
       const message = snapshot.message || 'Lỗi cập nhật hạn mức'
       if (previous) snapshot = { ...previous.snapshot, status: 'error', message }
