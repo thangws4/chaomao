@@ -4,6 +4,9 @@
   "description": "%description%",
   "version": "0.1.0",
   "publisher": "agent-accounts",
+  "icon": "media/icon.png",
+  "license": "MIT",
+  "categories": ["Other"],
   "engines": { "vscode": "^1.95.0" },
   "extensionKind": ["workspace"],
   "main": "./dist/extension.cjs",
@@ -64,6 +67,7 @@
     "test": "vitest run",
     "test:integration": "pnpm build && node test/integration/run.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
+    "test:vsix": "node test/integration/vsix.mjs",
     "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
   },
   "dependencies": {

@@ -3,41 +3,49 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 
 async function until(read) {
   for (let i = 0; i < 150; i++) {
-    const value = read()
-    if (value) return value
+    if (read()) return
     await wait(100)
   }
-  assert.fail('Không thấy tab terminal hoặc marker sau 15 giây')
+  assert.fail('Thiếu terminal ở cột hai hoặc biến kế thừa chưa được gỡ')
 }
-
+const interact = action => promisify(execFile)(process.env.NODE_EXECUTABLE,
+  [path.join(__dirname, 'interact.mjs'), action], { timeout: 16000 })
+const command = vscode.commands.executeCommand
+async function choose(name, action) {
+  await Promise.all([command('agentAccounts.' + name), interact(action)])
+}
 exports.run = async () => {
-  const api = await vscode.extensions.getExtension('agent-accounts.agent-accounts').activate()
-  await vscode.commands.executeCommand('agentAccounts.sidebar.focus')
-  await vscode.commands.executeCommand('agentAccounts.refresh')
-  await vscode.commands.executeCommand('agentAccounts.openTerminal')
-  assert.equal(process.env.AGENT_ACCOUNTS_TEST, 'present')
-  const doc = await vscode.workspace.openTextDocument({ content: 'Agent Accounts' })
-  const terminals = []
-  try {
-    for (const name of ['Agent One', 'Agent Two']) {
-      await vscode.window.showTextDocument(doc, vscode.ViewColumn.One)
-      const marker = path.join(process.env.HOME, name)
-      const script = marker + '.cjs'
-      fs.writeFileSync(script, "require('node:fs').writeFileSync(" + JSON.stringify(marker) +
-        ", 'AGENT_ACCOUNTS_TEST' in process.env ? 'FAIL' : 'PASS')")
-      terminals.push(await api.openTest(name, script))
-      const group = await until(() => vscode.window.tabGroups.all.find(g =>
-        g.tabs.some(t => t.input instanceof vscode.TabInputTerminal && t.label === name)))
-      assert.equal(group.viewColumn, vscode.ViewColumn.Two)
-      await until(() => fs.existsSync(marker) && fs.statSync(marker).size)
-      assert.equal(fs.readFileSync(marker, 'utf8'), 'PASS')
-    }
-    const right = vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Two)
-    assert.equal(right.tabs.filter(t => t.input instanceof vscode.TabInputTerminal).length, 2)
-  } finally {
-    for (const terminal of terminals) terminal.dispose()
+  const extension = vscode.extensions.getExtension('agent-accounts.agent-accounts')
+  assert.ok(extension)
+  assert.equal(process.env.CODEX_HOME, path.join(process.env.HOME, 'inherited'))
+  assert.equal(process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME)
+  if (process.env.INSTALLED_TEST) {
+    assert.ok(extension.extensionPath.startsWith(path.join(process.env.HOME, 'extensions') + path.sep))
   }
+  await extension.activate()
+  assert.ok(extension.isActive)
+  const doc = await vscode.workspace.openTextDocument({ content: '' })
+  await vscode.window.showTextDocument(doc, vscode.ViewColumn.One)
+  await command('agentAccounts.sidebar.focus')
+  await interact('empty')
+  await choose('addAccount', 'add')
+  const marker = path.join(process.env.HOME, 'launch')
+  const right = () => vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Two)
+  const tabs = () => right()?.tabs.filter(t =>
+    t.input instanceof vscode.TabInputTerminal && t.label === 'Codex · System default').length
+  const passed = n => fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'PASS\n'.repeat(n)
+  await choose('openTerminal', 'open')
+  await until(() => tabs() === 1 && passed(1))
+  await choose('openTerminal', 'open')
+  assert.equal(vscode.window.terminals.length, 1)
+  await interact('shift')
+  await until(() => tabs() === 2 && passed(2))
+  await choose('remove', 'remove')
+  await until(() => !vscode.window.terminals.length)
+  await interact('empty')
 }

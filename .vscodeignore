@@ -9,3 +9,6 @@
 !README.md
 !scripts/verify-agy-isolation.sh
 !dist/webview/*.svg
+!media/icon.png
+!LICENSE
+!CHANGELOG.md

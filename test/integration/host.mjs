@@ -1,7 +1,9 @@
 import { runTests, downloadAndUnzipVSCode } from '@vscode/test-electron'
 import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 
 export async function host(version, suite, prepare) {
   const home = await mkdtemp(resolve(tmpdir(), 'agent-host-'))
@@ -14,7 +16,16 @@ export async function host(version, suite, prepare) {
     for (const cli of ['claude', 'codex', 'agy']) {
       await writeFile(dir('bin', cli), `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi
+if [ "$1" = "app-server" ]; then
+  read -r input
+  echo '{"id":1,"result":{"userAgent":"test"}}'
+  read -r input
+  read -r input
+  echo '{"id":2,"result":{"account":null}}'
+  exit 0
+fi
 if [ "$#" -ne 0 ]; then exit 1; fi
+if [ "\${CODEX_HOME+x}\${CLAUDE_CONFIG_DIR+x}" = "" ]; then echo PASS >> "$HOME/launch"; fi
 printf '\\033[36;1m  >_  ${cli}  \\033[0m  ·  Demo\\n\\n'
 printf '  CLI mô phỏng  /  Không kết nối mạng\\n\\n'
 printf '  Sẵn sàng. Nhập yêu cầu của bạn.\\n\\n  › '
@@ -24,8 +35,12 @@ read -r input
     process.env = {
       HOME: home, USERPROFILE: home, SHELL: '/bin/bash', PATH: bin + ':/usr/bin:/bin',
       LANG: 'C.UTF-8', DISPLAY: original.DISPLAY, XAUTHORITY: original.XAUTHORITY,
-      DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + dir('no-bus'), AGENT_ACCOUNTS_TEST: 'present',
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + dir('no-bus'),
       VSCODE_SKIP_GETTING_SHELL_ENV: '1', NODE_EXECUTABLE: process.execPath
+    }
+    if (suite === 'suite.cjs') {
+      process.env.CODEX_HOME = dir('inherited')
+      process.env.CLAUDE_CONFIG_DIR = dir('inherited')
     }
     const data = dir('data')
     await mkdir(dir('data/User'), { recursive: true })
@@ -41,7 +56,29 @@ read -r input
     const executable = await downloadAndUnzipVSCode({ version })
     const launchArgs = ['--user-data-dir', data, '--extensions-dir', dir('extensions'), '--disable-gpu',
       '--password-store=basic', '--remote-debugging-port=0', '--disable-telemetry']
-    const development = await prepare(dir, executable, launchArgs)
+    const development = await prepare(dir, executable)
+    if (suite === 'suite.cjs') {
+      await mkdir(dir('driver'))
+      await writeFile(dir('driver/package.json'), JSON.stringify({
+        name: 'account-test-driver', publisher: 'local', version: '1.0.0', engines: { vscode: '^1.95.0' },
+        activationEvents: ['onStartupFinished'], main: './driver.cjs'
+      }))
+      await copyFile('test/integration/driver.cjs', dir('driver/driver.cjs'))
+      process.env.TEST_SUITE = resolve('test/integration', suite)
+      const paths = [dir('driver'), ...[development].flat()]
+      const child = spawn(executable, [...launchArgs, '--no-sandbox', '--disable-updates', '--skip-welcome',
+        '--skip-release-notes', '--disable-workspace-trust', ...paths.map(p => '--extensionDevelopmentPath=' + p)],
+      { stdio: 'ignore', detached: true, env: { ...process.env } })
+      const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 90000)
+      try {
+        await once(child, 'close')
+        const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
+        if (!result.startsWith('PASS ')) throw new Error(result)
+        console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
+          ' · activate · add · openTerminal · reuse · Shift · env · remove')
+      } finally { clearTimeout(timer) }
+      return
+    }
     await runTests({
       vscodeExecutablePath: executable, extensionDevelopmentPath: development,
       extensionTestsPath: resolve('test/integration', suite), launchArgs

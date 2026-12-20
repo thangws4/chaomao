@@ -112,7 +112,11 @@ export async function activate(context: vscode.ExtensionContext) {
   }, id => { if (store.get(id)) usage.terminalClosed(id) }, refreshIdentity)
 
   const showGuide = async () => {
-    await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'README.md'))
+    // vsce đóng gói README.md thành readme.md trên Linux.
+    const files = await workspace.fs.readDirectory(context.extensionUri)
+    const readme = files.find(([name]) => name.toLowerCase() === 'readme.md')
+    if (!readme) throw new Error('Thiếu README')
+    await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
   const run = accountCommands({
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
@@ -228,10 +232,6 @@ export async function activate(context: vscode.ExtensionContext) {
         run(action, typeof id === 'string' ? id : undefined)))
   )
 
-  if (context.extensionMode === vscode.ExtensionMode.Test) return {
-    openTest: (name: string, script: string) =>
-      manager.create('test', name, { AGENT_ACCOUNTS_TEST: null }, ['node', script])
-  }
   if (context.extensionMode !== vscode.ExtensionMode.Development) return
   await commands.executeCommand('setContext', 'agentAccounts.development', true)
   context.subscriptions.push(commands.registerCommand('agentAccounts.openTestTerminal', async () => {
