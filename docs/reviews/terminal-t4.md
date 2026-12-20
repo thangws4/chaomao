@@ -143,3 +143,21 @@ Chủ dự án nên tự kiểm trước hoặc ngay sau khi phát hành:
 - Integration và VSIX dùng HOME/user-data/extensions tạm, Xvfb, `--ozone-platform=x11`. Không cài extension vào profile thật.
 - `pnpm package` ghi đè `agent-accounts-0.2.0.vsix` (bị gitignore) bằng bản cùng kích thước 298.091 byte.
 - Không có daemon Codex mới. Hai daemon 445863 và 445954 có từ trước vẫn còn và không bị đụng tới. Không còn `/tmp/agent-host-*`. Đã xoá các tệp tạm `/tmp/t4rev-*`.
+
+## 7. Xác minh bbd8912
+
+Đối tượng: `git diff b0bacce..bbd8912` (`fix(review-t4)`). Kết quả: **PASS**. Cả hai finding đều đã đóng.
+
+| # | Trạng thái | Bằng chứng của reviewer |
+|---|---|---|
+| 1 minor · phím chuyển tiếp theo layout | **Đã sửa** | `bindingKey()` (`src/terminalPanel/links.ts:29-34`) dùng `event.key` nếu đó là `[a-z0-9\`]`. Chỉ khi key là ký tự khác mới dùng `event.code`. Reviewer chạy lại `passthrough()` thật với 6 binding mặc định. **Chuyển cho VS Code:** US Ctrl+P/W/Shift+P/\`, AZERTY Ctrl+W (`KeyZ`), Dvorak Ctrl+P (`KeyR`), Cyrillic Ctrl+з (`KeyP`) và Ctrl+ц (`KeyW`). **Tới CLI:** US Ctrl+Z, AZERTY Ctrl+Z (`KeyW`), Dvorak Ctrl+L (`KeyP`) và Ctrl+X (`KeyB`), Cyrillic Ctrl+я (`KeyZ`). `ctrl+shift+5` (key `%`) và Option+X trên macOS (`≈`) vẫn khớp. Hành vi giờ giống cách VS Code ánh xạ theo layout. Unit test `it.each` lấy danh sách mặc định trực tiếp từ `package.json`. README và `package.nls.json` đã mô tả lại đúng. Còn một trường hợp biên không đáng kể: Colemak Ctrl+; (ký tự không phải chữ/số, nằm ở vị trí `KeyP`) vẫn được chuyển cho VS Code. Tổ hợp này không sinh mã điều khiển trong terminal. |
+| 2 nit · lọc `\e[201~` khi dán PRIMARY | **Đã sửa** | `cleanPaste()` dùng chung trong `protocol.ts`. `controls.ts` thêm listener `paste` ở pha capture trên `root`, chạy trước handler của textarea xterm. Listener gọi `preventDefault`, `stopImmediatePropagation`, rồi `term.paste(cleanPaste(…))`. Tab chỉ đọc không dán. `cleanPaste('a\e[201~\nb\x9b200~c\e\e[201~d')` cho ra `"a\nbcd"`. Integration phát một `ClipboardEvent('paste')` có `a\e[201~\nb\x9b200~` vào textarea xterm, và CLI giả nhận đúng 15 byte `\e[200~a\rb\e[201~` (`PRIMARY_OK`). Nếu không có listener mới, handler của xterm sẽ gửi chuỗi chưa lọc và test sẽ fail. Chưa thử bằng thao tác chuột giữa thật trên X11. |
+
+`suite.cjs` có thêm một thay đổi: chờ selection của link được áp dụng thay vì assert ngay. Thay đổi này hợp lý và không nới lỏng điều kiện kiểm tra.
+
+| Lệnh (`env -u CLAUDE_CONFIG_DIR -u CODEX_HOME`) | Kết quả |
+|---|---|
+| `pnpm test` | 15 file, **153 pass, 1 skip** |
+| `xvfb-run -a pnpm test:integration` (harness `--ozone-platform=x11`, HOME/user-data/extensions tạm) | `PASS 1.95.0 source`, `PASS 1.151.1 source` |
+
+Không còn finding mở. An toàn: không dùng credential, không có `/tmp/agent-host-*` sót lại, không có daemon Codex mới (445863 và 445954 có từ trước vẫn không bị đụng tới). Kết luận phát hành 0.2.0 cho Linux giữ nguyên. Việc chủ dự án cần tự kiểm vẫn như mục 5.
