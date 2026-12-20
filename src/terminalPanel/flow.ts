@@ -86,7 +86,7 @@ export class OutputFlow {
     this.regulate()
   }
 
-  restore(sendSnapshot: (data: string) => void) {
+  restore(sendSnapshot: (data: string) => void, onNormal?: () => void) {
     const generation = ++this.generation
     this.detached = false
     this.restoring = true
@@ -96,12 +96,28 @@ export class OutputFlow {
     this.ring.write('', () => {
       if (this.disposed || generation !== this.generation) return
       this.restoring = false
-      sendSnapshot(this.ring.snapshot())
+      sendSnapshot(this.ring.snapshot(onNormal && (() => {
+        if (!this.disposed && generation === this.generation) onNormal()
+      })))
       this.regulate()
     })
   }
 
   resize(cols: number, rows: number) { this.ring.resize(cols, rows) }
+
+  // Called only after the data listener is removed. Drain the parser without
+  // pausing a PTY which might already have exited.
+  finish(save: (snapshot: string) => void) {
+    this.detached = true
+    this.generation++
+    this.disposed = true
+    if (this.paused) this.pty.resume()
+    this.flush()
+    this.ring.write('', () => {
+      try { save(this.ring.snapshot()) }
+      finally { this.ring.dispose() }
+    })
+  }
 
   dispose() {
     this.disposed = true

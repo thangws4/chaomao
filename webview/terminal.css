@@ -1,8 +1,43 @@
-html, body, #terminal { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
-body { background: var(--vscode-terminal-background, var(--vscode-editor-background)); }
-#terminal { box-sizing: border-box; padding: 6px 0 4px 8px; }
-#terminal .xterm { height: 100%; }
-#ended { position: absolute; inset: auto 0 0; padding: 8px; background: var(--vscode-editor-background); }
-button { margin-left: 1em; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; padding: 5px 10px; cursor: pointer; }
-button:hover { background: var(--vscode-button-hoverBackground); }
-button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+html, body { width:100%; height:100%; margin:0; padding:0; overflow:hidden }
+body { display:flex; flex-direction:column; background:var(--vscode-editor-background); color:var(--vscode-foreground) }
+#terminal { flex:1; min-height:0; overflow:hidden; padding:6px 0 4px 8px; background:var(--vscode-terminal-background,var(--vscode-editor-background)) }
+#terminal .xterm { height:100% }
+button { font:inherit; color:inherit; background:none; border:0; border-radius:4px; padding:4px 6px; cursor:pointer }
+button:disabled { opacity:.4; cursor:default }
+button:hover:enabled { background:var(--vscode-toolbar-hoverBackground) }
+button:focus-visible { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px }
+nav,[role=tablist],.tab,button,.identity,.tools,.limits,footer,.ended,.summary { display:flex; align-items:center }
+nav { background:var(--vscode-editorGroupHeader-tabsBackground); border-bottom:1px solid var(--vscode-panel-border) }
+[role=tablist] { overflow:auto; scrollbar-width:thin }
+.tab { flex:none; padding:3px 4px; border-right:1px solid var(--vscode-tab-border); color:var(--vscode-tab-inactiveForeground) }
+.tab:has([aria-selected=true]) { background:var(--vscode-tab-activeBackground); color:var(--vscode-tab-activeForeground); box-shadow:inset 0 2px var(--vscode-focusBorder) }
+[role=tab] { gap:6px; font-size:12px }
+[role=tab] span,.identity strong,.email,.plan,.cwd { max-width:20ch; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.tab i { width:7px; height:7px; border-radius:50%; background:var(--vscode-descriptionForeground) }
+.running i { background:var(--vscode-testing-iconPassed) }
+.error i { background:var(--vscode-errorForeground) }
+.new,.close,.tools button { font-size:16px; width:26px; height:26px; justify-content:center; flex:none }
+svg { flex:none }
+.claude { color:var(--vscode-charts-orange) }
+.codex { color:var(--vscode-charts-green) }
+.antigravity { color:var(--vscode-charts-blue) }
+header { padding:6px 10px 6px 5px; border-bottom:1px solid var(--vscode-panel-border); max-height:35vh; overflow:auto }
+.identity { gap:6px }
+.email,small,footer { color:var(--vscode-descriptionForeground); font-size:11px }
+.plan { border-radius:4px; padding:1px 5px; font-size:11px; background:var(--vscode-badge-background); color:var(--vscode-badge-foreground) }
+.tools { margin-left:auto }
+.limits { flex-wrap:wrap; gap:5px 16px; padding-left:8px; font-size:11px }
+.limits:not(:empty) { margin-top:4px }
+.limit { display:grid; grid-template-columns:auto auto; gap:2px 7px; align-items:center; --bar:var(--vscode-progressBar-background) }
+.limit[aria-disabled=true] { opacity:.65 }
+.summary { gap:5px }
+.warning { --bar:var(--vscode-charts-orange) }
+.full { --bar:var(--vscode-errorForeground) }
+progress { grid-column:1/-1; grid-row:2; width:100%; height:4px; appearance:none; border:none }
+progress::-webkit-progress-bar { background:var(--vscode-widget-border,var(--vscode-toolbar-hoverBackground)); border-radius:4px }
+progress::-webkit-progress-value { background:var(--bar); border-radius:4px }
+footer { padding:3px 8px; gap:2px 10px; flex-wrap:wrap; border-top:1px solid var(--vscode-panel-border) }
+.cwd { direction:rtl; unicode-bidi:plaintext; max-width:32ch }
+.native { color:var(--vscode-textLink-foreground); margin-left:auto }
+.ended { justify-content:center; gap:10px; padding:10px }
+.ended button { color:var(--vscode-button-foreground); background:var(--vscode-button-background) }

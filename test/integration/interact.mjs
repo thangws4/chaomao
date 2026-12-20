@@ -16,7 +16,70 @@ async function enter() {
     { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
 }
 const picker = 'document.querySelector(".quick-input-widget")'
-if (action === 'panel' || action === 'restored') {
+if (action === 'serialized' || action === 'add-tab') {
+  const frame = (await Promise.all(contexts.map(async c =>
+    await evaluate('!!document.querySelector("#bar .new")', c) ? c : undefined))).find(Boolean)
+  assert.ok(frame, 'Thiếu panel được khôi phục')
+  if (action === 'serialized') {
+    await until('document.querySelectorAll(".tab.exited").length === 2 && document.querySelectorAll(".xterm").length === 0 && document.querySelector(".ended button")?.textContent === "Khởi động lại"',
+      'Serializer không khôi phục danh sách đã kết thúc', frame)
+    assert.equal(await evaluate('document.querySelectorAll("[role=tab]")[1].ariaSelected', frame), 'true')
+    assert.equal(await evaluate('document.querySelector("header button").ariaExpanded', frame), 'false')
+  } else {
+    await evaluate('document.querySelector("header button").click()', frame)
+    await until('document.querySelector("header button").ariaExpanded === "false"', 'Không thu gọn header', frame)
+    await evaluate('document.querySelector(".new").click()', frame)
+    await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("Demo")', 'Thiếu Demo')
+    await enter()
+  }
+} else if (['change-account', 'three-tabs', 'reused', 'only-demo', 'restart', 'force-stop'].includes(action)) {
+  const frame = (await Promise.all(contexts.map(async c =>
+    await evaluate('!!document.querySelector("#terminal .xterm-rows")', c) ? c : undefined))).find(Boolean)
+  assert.ok(frame, 'Thiếu terminal')
+  const tabs = 'document.querySelectorAll("[role=tab]")'
+  const terminal = 'document.querySelector(".xterm-rows")?.textContent'
+  const check = async (n, mode) => until(tabs + '.length === ' + n + ' && ' + terminal +
+    '.includes("PANEL_READY ' + mode + '")', 'Sai env hoặc mất nội dung ' + mode, frame)
+  if (action === 'change-account') {
+    await check(1, 'isolated')
+    assert.ok(await evaluate('document.querySelector("footer").textContent.includes("1.0.0")', frame))
+    await evaluate('document.querySelector(".switch").click()', frame)
+    const row = `[...document.querySelectorAll('.quick-input-widget .monaco-list-row .label-name')]
+      .find(r => r.offsetHeight && r.textContent.trim() === 'System default')`
+    await until('!!' + row, 'Thiếu System default')
+    const { x, y, width, height } = await evaluate(row + '.getBoundingClientRect().toJSON()')
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent',
+      { type, button: 'left', x: x + width / 2, y: y + height / 2, clickCount: 1 })
+    await check(2, 'default')
+  } else if (action === 'three-tabs') {
+    await check(3, 'isolated')
+    await until('document.activeElement?.tagName === "TEXTAREA"', 'Không focus sau reload', frame)
+    const pid = await evaluate(terminal + '.match(/PANEL_READY isolated (\\d+)/)?.[1]', frame)
+    assert.ok(pid)
+    execFileSync('xdotool', ['key', 'ctrl+Page_Up'])
+    await check(3, 'default')
+    await evaluate(tabs + '[0].click()', frame)
+    await check(3, 'isolated')
+    assert.ok(!await evaluate(terminal + '.includes("isolated ' + pid + '")', frame))
+    assert.equal(await evaluate('[...document.querySelectorAll("header progress")].map(p => p.value).join()', frame), '38,71')
+    await evaluate(tabs + '[2].dispatchEvent(new MouseEvent("auxclick",{button:1,bubbles:true}))', frame)
+  } else if (action === 'restart' || action === 'force-stop') {
+    await check(1, 'isolated')
+    await evaluate('document.querySelector(".tools button:last-child").click()', frame)
+    if (action === 'restart') {
+      await until(terminal + '.includes("INTERRUPTED") && document.querySelector("footer").textContent.includes("(130)")',
+        'Thiếu SIGINT hoặc mã thoát', frame)
+      await evaluate('document.querySelector(".restart").click()', frame)
+    } else {
+      await until('!!document.querySelector(".ended button")', 'Thiếu timeout khi CLI bỏ qua SIGINT', frame)
+      await check(1, 'isolated')
+    }
+  } else if (action === 'reused') {
+    await check(2, 'default')
+    await evaluate('document.querySelector("footer .native").click()', frame)
+  } else await check(1, 'isolated')
+  assert.equal(violations, 0)
+} else if (action === 'panel' || action === 'restored') {
   const frame = (await Promise.all(contexts.map(async c =>
     await evaluate('!!document.querySelector("#terminal .xterm-rows")', c) ? c : undefined))).find(Boolean)
   assert.ok(frame, 'Không thấy xterm DOM')
@@ -105,6 +168,16 @@ if (action === 'panel' || action === 'restored') {
   } else if (action === 'recovered') {
     await until('!document.querySelector(".note") && !!document.querySelector(".dot.not_signed_in")',
       'Vẫn báo thiếu CLI dù app-server đã trả lời', frame)
+  } else if (action === 'remove-default') {
+    const row = `document.querySelector('article .name[title="System default"]').closest('article')`
+    await evaluate(row + '.querySelector("button[aria-expanded]").click()', frame)
+    await until('!!' + row + '.querySelector(".remove")', 'Thiếu nút xóa', frame)
+    await evaluate(row + '.querySelector(".remove").click()', frame)
+    const button = `[...document.querySelectorAll('[role="button"],button')]
+      .find(b => b.textContent.includes('Chỉ xóa khỏi danh sách'))`
+    await until('!!' + button, 'Thiếu xác nhận xóa')
+    await evaluate(button + '.click()')
+    await until('document.querySelectorAll("article").length === 1', 'Thiếu cập nhật sau khi xóa', frame)
   } else if (action === 'switch') {
     const button = `document.querySelector('article .name[title="System default"]')`
     await until('!!' + button, 'Thiếu tài khoản mặc định', frame)

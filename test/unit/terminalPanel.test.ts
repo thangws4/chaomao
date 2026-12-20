@@ -1,3 +1,4 @@
+import { compact } from '../../webview/compact'
 import { join } from 'node:path'
 import { Terminal } from '@xterm/headless'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -79,13 +80,14 @@ it('gỡ biến Electron, login kế thừa và home khác cho từng lần spaw
 })
 
 it('loại resize sai, tab cũ và message giả mạo', () => {
-  const resize = { type: 'resize', cols: 80, rows: 24, tab: 'current' }
-  expect(valid(resize, 'current')).toBe(true)
+  const channel = { tab: 'current', epoch: 'first' }
+  const resize = { type: 'resize', cols: 80, rows: 24, ...channel }
+  expect(valid(resize, channel)).toBe(true)
   for (const m of [null, [], {}, { type: 'exec' }, { type: 'input', data: 'hi', tab: 'other' },
-    { type: 'input', data: 'a'.repeat(65537), tab: 'current' }, { ...resize, rows: 257 },
+    { type: 'input', data: 'a'.repeat(65537), ...channel }, { ...resize, rows: 257 },
     { ...resize, cols: 513 }, { ...resize, rows: -1 }, { ...resize, cols: 2.5 }, { ...resize, rows: NaN },
-    { ...resize, rows: '5' }, { type: 'ack', tab: 'current', units: Infinity }]) {
-    expect(valid(m, 'current')).toBe(false)
+    { ...resize, rows: '5' }, { type: 'ack', ...channel, units: Infinity }]) {
+    expect(valid(m, channel)).toBe(false)
   }
   expect(valid(resize)).toBe(false)
 })
@@ -170,14 +172,14 @@ it('sau reload không launch hai lần, input của webview cũ không vào phi�
   session.attach()
   await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
   const old = session.active!
-  session.receive({ type: 'resize', tab: old, rows: 30, cols: 90 })
-  for (const ch of '\x1b]633;D\x07') pty.push(ch)
-  expect(ended).toHaveBeenCalledOnce()
+  session.receive({ type: 'resize', ...old, rows: 30, cols: 90 })
+  for (const ch of '\x1b]633;D;42\x07') pty.push(ch)
+  expect(ended).toHaveBeenCalledWith(42)
   session.attach()
   const tab = session.active!
-  session.receive({ type: 'resize', tab, rows: 30, cols: 90 })
-  session.receive({ type: 'input', tab: old, data: 'wrong' })
-  session.receive({ type: 'input', tab, data: 'ok' })
+  session.receive({ type: 'resize', ...tab, rows: 30, cols: 90 })
+  session.receive({ type: 'input', ...old, data: 'wrong' })
+  session.receive({ type: 'input', ...tab, data: 'ok' })
   expect(pty.write.mock.calls.flat()).toEqual(["'cli'\r", 'ok'])
 })
 
@@ -243,4 +245,48 @@ it('ẩn tab đang pause hủy ACK và replay cũ, tiếp tục ghi vào headles
   expect(stale).not.toHaveBeenCalled()
   expect(snapshot).toContain('hidden')
   flow.dispose()
+})
+
+it('gom dòng lặp chỉ bỏ dòng ngoài scrollback, giữ echo, dòng dở và ký tự điều khiển', async () => {
+  const data = 'partial\r\n' + 'x\r\n'.repeat(20000) + 'Z\r\n' + 'y\r\n'.repeat(10000) + 'end'
+  const shortened = compact(data, 30)
+  expect(shortened.length).toBeLessThan(200)
+  expect(shortened).toContain('Z')
+  expect(compact(data + '\x1b[2J', 30)).toBe(data + '\x1b[2J')
+  expect(compact(data, 40000)).toBe(data)
+  async function render(text: string) {
+    const term = new Terminal({ cols: 20, rows: 10, scrollback: 20, allowProposedApi: true })
+    await new Promise<void>(resolve => term.write('prefix' + text, resolve))
+    const b = term.buffer.active
+    const screen = [b.cursorX, b.cursorY, ...Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString())]
+    term.dispose()
+    return screen
+  }
+  expect(await render(shortened)).toEqual(await render(data))
+})
+
+it('trở về shell sau replay alt screen khôi phục đủ lịch sử và chỉ gắn lại một lần', async () => {
+  const flow = new OutputFlow(handle(), vi.fn(), 80, 24, 2000)
+  flow.push(('a'.repeat(70) + '\r\n').repeat(1500) + '\x1b[?1049h\x1b[?2004hALT')
+  const restore = () => new Promise<string>(resolve => flow.restore(resolve))
+  const normal = vi.fn()
+  const alt = await new Promise<string>(resolve => flow.restore(resolve, normal))
+  expect(alt).toContain('ALT')
+  expect(alt).toContain('\x1b[?2004h')
+  expect(alt.length).toBeLessThan(4096)
+  flow.push('\x1b[?1049lSHELL')
+  await vi.waitFor(() => expect(normal).toHaveBeenCalledOnce())
+  const full = await restore()
+  expect(full.match(/a{70}/g)).toHaveLength(1500)
+  expect(full).toContain('SHELL')
+  flow.dispose()
+})
+
+it('chốt cả dữ liệu cuối chưa gửi khi shell thoát, không hồi sinh kênh ACK', async () => {
+  const send = vi.fn()
+  const flow = new OutputFlow(handle(), send, 40, 5, 10)
+  flow.push('LAST OUTPUT')
+  const screen = await new Promise<string>(resolve => flow.finish(resolve))
+  expect(screen).toContain('LAST OUTPUT')
+  expect(send).not.toHaveBeenCalled()
 })

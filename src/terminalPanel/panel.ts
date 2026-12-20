@@ -8,7 +8,7 @@ export class Panel {
   private panel?: WebviewPanel
 
   constructor(private readonly root: Uri, private readonly receive: (m: unknown) => void,
-    private readonly closed: () => void) {}
+    private readonly closed: () => void, private readonly focused: () => void) {}
 
   open(restored?: WebviewPanel) {
     if (this.panel) {
@@ -27,7 +27,10 @@ export class Panel {
     panel.iconPath = Uri.joinPath(media, 'accounts.svg')
     const message = web.onDidReceiveMessage(this.receive)
     const state = panel.onDidChangeViewState(() => {
-      if (panel.active) this.post({ type: 'focus' })
+      if (panel.active) {
+        this.post({ type: 'focus' })
+        this.focused()
+      }
     })
     panel.onDidDispose(() => {
       message.dispose()
@@ -41,7 +44,7 @@ export class Panel {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'">
 <link rel="stylesheet" href="${resource('terminal.css')}"></head>
-<body><main id="terminal"></main><div role="status" id="ended" hidden></div>
+<body><div id="bar"></div><main id="terminal"></main><div id="bottom"></div>
 <script nonce="${nonce}" src="${resource('terminal.js')}"></script></body></html>`
   }
 

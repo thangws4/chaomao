@@ -8,6 +8,7 @@ import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
 import { SessionManager } from './terminalPanel/sessionManager'
+import { header } from './terminalPanel/state'
 import { serializer } from './terminalPanel/serializer'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
@@ -122,11 +123,11 @@ export async function activate(context: vscode.ExtensionContext) {
     column: names => window.tabGroups.all.find(group => group.tabs.some(tab =>
       tab.input instanceof vscode.TabInputTerminal && names.has(tab.label)
     ))?.viewColumn ?? vscode.ViewColumn.Beside,
-    create: (name, env, viewColumn) => {
+    create: (name, env, viewColumn, cwd) => {
       const file = window.activeTextEditor?.document.uri
       const folder = (file && workspace.getWorkspaceFolder(file)) ?? workspace.workspaceFolders?.[0]
       return window.createTerminal({
-        name, env, cwd: folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
+        name, env, cwd: cwd ?? folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
         iconPath: new vscode.ThemeIcon('terminal'), color: new vscode.ThemeColor('terminal.ansiCyan')
       })
     },
@@ -142,9 +143,16 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!readme) throw new Error('Thiếu README')
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
-  const panel = sessions = new SessionManager(context.extensionUri,
-    id => { if (store.get(id) && !removing.has(id)) usage.terminalClosed(id) },
-    id => { void run('openTerminal', id, true) })
+  const collapsedKey = 'agentAccounts.terminal.collapsed'
+  const panel = sessions = new SessionManager(context.extensionUri, {
+    account: id => store.get(id),
+    header: a => header(a, usage.get(a.id), emails.get(a.id), usage.isLoading(a.id)),
+    refresh: id => { if (store.get(id) && !removing.has(id)) usage.terminalClosed(id) },
+    focus: id => usage.tabFocused(id),
+    launch: (id, options) => { void run('openTerminal', id, true, options) },
+    collapsed: () => context.globalState.get(collapsedKey, false),
+    remember: value => { void context.globalState.update(collapsedKey, value) }
+  })
   context.subscriptions.push(panel, serializer(() => store.list(), (view, id) => panel.restore(view, id)))
   const run = accountCommands({
     panel,
@@ -178,7 +186,7 @@ export async function activate(context: vscode.ExtensionContext) {
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
         email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : a.identity?.plan,
-        terminals: manager.terminals(a.id).length + Number(panel.owns(a.id)), loading: usage.isLoading(a.id)
+        terminals: manager.terminals(a.id).length + panel.count(a.id), loading: usage.isLoading(a.id)
       }
     })
     return {
@@ -194,7 +202,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const bar = statusBar(state, () => window.activeTerminal && manager.owner(window.activeTerminal))
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined, state,
     message => { void dispatch(message) })
-  const update = () => { sidebar.update(); bar.update() }
+  const update = () => { sidebar.update(); bar.update(); panel.update() }
   let detection: Promise<void> | undefined
   function detect() {
     detection ??= Promise.all([...providers].map(async ([id, provider]) => {

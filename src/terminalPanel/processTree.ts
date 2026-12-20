@@ -14,6 +14,23 @@ export function sharedServer(argv: string[]) {
     (argv.includes('daemon') && argv.includes('pid-update-loop')))
 }
 
+// Raw-mode TUIs can disable ISIG. Signal the foreground job directly on
+// POSIX, leaving the interactive shell alive to print the exit status.
+export async function interruptPty(pty: Pty, running: () => boolean) {
+  if (process.platform !== 'win32') {
+    try {
+      const { stdout } = await run('/bin/ps', ['-p', String(pty.pid), '-o', 'tpgid='], { timeout: 500 })
+      const group = Number(stdout.trim())
+      if (!running()) return
+      if (Number.isSafeInteger(group) && group > 1 && group !== pty.pid) {
+        process.kill(-group, 'SIGINT')
+        return
+      }
+    } catch { /* No job control. Try the terminal interrupt character. */ }
+  }
+  if (running()) pty.write('\x03')
+}
+
 // Interactive shells put jobs in separate process groups. Also find reparented
 // Linux jobs (including double forks) by a random marker unique to this PTY, never by CLI name.
 async function descendants(pid: number, marker: string) {
@@ -26,19 +43,20 @@ async function descendants(pid: number, marker: string) {
   const shared = new Set<number>()
   if (linux) {
     const key = Buffer.from('AGENT_ACCOUNTS_PTY=' + marker + '\0')
-    await Promise.all(rows.map(async ([id, , sid]) => {
-      if (sid === pid) found.add(id)
-      else {
-        try {
+    const inspect = async ([id, , sid]: number[]) => {
+      try {
+        if (sid !== pid) {
           const env = await readFile('/proc/' + id + '/environ')
           const at = env.indexOf(key)
           if (at < 0 || (at > 0 && env[at - 1] !== 0)) return
-          const args = await readFile('/proc/' + id + '/cmdline', 'utf8')
-          if (sharedServer(args.split('\0'))) shared.add(id)
-          else found.add(id)
-        } catch { /* already gone or inaccessible */ }
-      }
-    }))
+        }
+        const args = await readFile('/proc/' + id + '/cmdline', 'utf8')
+        if (sharedServer(args.split('\0'))) shared.add(id)
+        else found.add(id)
+      } catch { /* already gone or inaccessible */ }
+    }
+    // Several PTYs may close together. Bound open procfs descriptors.
+    for (let i = 0; i < rows.length; i += 32) await Promise.all(rows.slice(i, i + 32).map(inspect))
   }
   let count
   do {

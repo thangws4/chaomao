@@ -53,7 +53,12 @@ if [ -n "$AGENT_ACCOUNTS_PTY" ]; then
   else exit 4; fi
   echo "$PPID" > "$HOME/shell-pid"
   stty -echo
-  echo PANEL_READY
+  if [ -n "$CODEX_HOME" ]; then
+    stty -isig
+    trap 'stty isig echo; echo INTERRUPTED; exit 130' INT
+    if [ -f "$HOME/ignore-interrupt" ]; then trap "" INT; fi
+  fi
+  echo PANEL_READY "$(cat "$HOME/panel-ready")" "$PPID"
   for i in 0 1 2; do
     read -r input
     if [ "$input" = a ]; then echo "INPUT_ONCE_$i"; else echo BAD_INPUT; fi
@@ -88,6 +93,7 @@ read -r input
     await mkdir(dir('data/User'), { recursive: true })
     await writeFile(dir('data/User/settings.json'), JSON.stringify({
       'agentAccounts.terminal.renderer': 'dom',
+      ...(suite === 'bench.cjs' ? { 'agentAccounts.terminal.scrollback': 10000 } : {}),
       ...(suite === 'visual.cjs' ? { 'agentAccounts.terminal.location': 'native' } : {}),
       'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Default Dark+',
       'window.dialogStyle': 'custom', 'window.titleBarStyle': 'custom',
@@ -115,13 +121,13 @@ read -r input
       const child = spawn(executable, [...launchArgs, '--no-sandbox', '--disable-updates', '--skip-welcome',
         '--skip-release-notes', '--disable-workspace-trust', ...paths.map(p => '--extensionDevelopmentPath=' + p)],
       { stdio: 'ignore', detached: true, env: { ...process.env } })
-      const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 90000)
+      const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 150000)
       try {
         await once(child, 'close')
         const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
         if (!result.startsWith('PASS ')) throw new Error(result)
         console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
-          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · panel · Ctrl+P/Esc · echo · stty · cleanup · env · remove · simulated login · quota')
+          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · panel tabs · reload · switch · Ctrl+P/Esc · echo · stty · cleanup · env · remove · simulated login · quota')
       } finally { clearTimeout(timer) }
       return
     }

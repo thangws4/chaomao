@@ -1,22 +1,60 @@
+import type { ProviderId, UsageStatus, UsageWindow } from '../core/types'
+import type { SidebarStrings } from '../ui/protocol'
+
 export type Renderer = 'auto' | 'webgl' | 'dom'
 export interface Dimensions { cols: number, rows: number }
-
-export type HostMessage =
-  | ({ type: 'start', tab: string, reference?: string, renderer: Renderer, scrollback: number, snapshot: string } & Dimensions)
-  | { type: 'output', tab: string, data: ArrayBuffer }
+export interface Channel { tab: string, epoch: string }
+export interface TabView {
+  tab: string
+  reference: string
+  provider: ProviderId
+  label: string
+  cwd: string
+  shortCwd: string
+  started?: number
+  version?: string
+  status: 'running' | 'exited' | 'error'
+  code?: number
+  live: boolean
+}
+export interface Header {
+  email?: string
+  plan?: string
+  status?: UsageStatus
+  windows: UsageWindow[]
+}
+export type Strings = SidebarStrings & Record<'close' | 'change' | 'restart' | 'native' | 'stop' | 'collapse' |
+  'expand' | 'running' | 'exited' | 'error' | 'tabs' | 'shell', string>
+export interface Model {
+  tabs: TabView[]
+  active?: string
+  header?: Header
+  collapsed: boolean
+}
+export type Frame = { type: 'start', renderer: Renderer, scrollback: number, snapshot: ArrayBuffer, readOnly?: boolean } & Dimensions & Channel
+export type HostMessage = Frame
+  | ({ type: 'output', data: ArrayBuffer } & Channel)
   | { type: 'focus' }
-  | { type: 'ended', label: string, restart: string }
+  | { type: 'init', strings: Strings, language: string }
+  | ({ type: 'model' } & Model)
 
-export type ClientMessage = { type: 'ready' | 'restart' }
-  | { type: 'input', tab: string, data: string }
-  | { type: 'ack', tab: string, units: number }
-  | ({ type: 'resize', tab: string } & Dimensions)
+export type Action = 'select' | 'close' | 'restart' | 'native' | 'interrupt' | 'switch'
+export type ClientMessage = { type: 'ready' | 'new' | 'toggle' }
+  | { type: Action, tab: string }
+  | ({ type: 'input', data: string } & Channel)
+  | ({ type: 'ack', units: number } & Channel)
+  | ({ type: 'resize' } & Dimensions & Channel)
 
-export function valid(message: unknown, active?: string): message is ClientMessage {
+export function valid(message: unknown, active?: Channel, tabs?: ReadonlyMap<string, unknown>): message is ClientMessage {
   if (!message || typeof message !== 'object') return false
   const m = message as Partial<ClientMessage>
-  if (m.type === 'ready' || m.type === 'restart') return true
-  if (!active || !('tab' in m) || m.tab !== active) return false
+  if (m.type === 'ready' || m.type === 'new' || m.type === 'toggle') return true
+  if (!('tab' in m) || typeof m.tab !== 'string') return false
+  switch (m.type) {
+    case 'select': case 'close': case 'restart': case 'native': case 'interrupt': case 'switch':
+      return !!tabs?.has(m.tab)
+  }
+  if (!active || !('epoch' in m) || m.tab !== active.tab || m.epoch !== active.epoch) return false
   switch (m.type) {
     case 'input': return typeof m.data === 'string' && m.data.length > 0 && m.data.length <= 65536
     case 'ack': return Number.isSafeInteger(m.units) && !!m.units && m.units > 0

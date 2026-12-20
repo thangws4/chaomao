@@ -28,6 +28,12 @@ async function sample(version, lines) {
         BENCH: JSON.stringify({ workloads, lines })
       } })
     await build({ entryPoints: ['test/integration/benchView.ts'], bundle: true, minify: true, outfile: dir('bench/view.js') })
+    if (hidden) {
+      await build({ entryPoints: ['test/integration/benchTabs.ts'], bundle: true, minify: true,
+        outfile: dir('bench/dist/webview/terminal.js') })
+      await mkdir(dir('bench/media'))
+      await copyFile('media/accounts.svg', dir('bench/media/accounts.svg'))
+    }
     return dir('bench')
   })
 }

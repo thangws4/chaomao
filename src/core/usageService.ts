@@ -114,6 +114,13 @@ export class UsageService {
     this.schedule(regained)
   }
 
+  tabFocused(id: string) {
+    const account = this.options.accounts().find(a => a.id === id)
+    if (!account || !this.canCheck(account) || !this.isStale(id) ||
+      (this.retry.get(id)?.at ?? 0) > Date.now()) return
+    void this.enqueue(id, false)
+  }
+
   terminalClosed(id: string) {
     this.afterClose.set(id, Date.now() + 3000)
     this.schedule()

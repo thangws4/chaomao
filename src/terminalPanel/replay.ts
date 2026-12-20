@@ -6,6 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 export class Replay {
   private readonly terminal: Terminal
   private readonly serializer = new SerializeAddon()
+  private onNormal?: () => void
   private cursorHidden = false
   private mouseSgr = false
   private readonly tail: { text: string, lines: number }[] = []
@@ -20,6 +21,11 @@ export class Replay {
     term.loadAddon(new Unicode11Addon())
     term.unicode.activeVersion = '11'
     term.loadAddon(this.serializer)
+    term.buffer.onBufferChange(buffer => {
+      if (buffer.type !== 'normal' || !this.onNormal) return
+      queueMicrotask(this.onNormal)
+      this.onNormal = undefined
+    })
     // SerializeAddon 0.13 omits these two DEC private modes.
     for (const final of ['h', 'l']) {
       term.parser.registerCsiHandler({ prefix: '?', final }, params => {
@@ -91,8 +97,13 @@ export class Replay {
   resize(cols: number, rows: number) {
     this.write('', () => this.terminal.resize(cols, rows))
   }
-  snapshot() {
-    return this.serializer.serialize() + (this.cursorHidden ? '\x1b[?25l' : '') + (this.mouseSgr ? '\x1b[?1006h' : '')
+  snapshot(onNormal?: () => void) {
+    // Alternate screens cannot scroll into the shell history. Keep that
+    // history in the host and reattach it when the CLI returns to normal.
+    const buffer = this.terminal.buffer
+    this.onNormal = buffer.active.type === 'alternate' && buffer.normal.baseY > 1000 ? onNormal : undefined
+    return this.serializer.serialize(this.onNormal ? { scrollback: 0 } : undefined) +
+      (this.cursorHidden ? '\x1b[?25l' : '') + (this.mouseSgr ? '\x1b[?1006h' : '')
   }
   dispose() { this.terminal.dispose() }
 }

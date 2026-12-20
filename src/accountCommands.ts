@@ -1,7 +1,7 @@
 import { commands, Uri, l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
-import type { SessionManager } from './terminalPanel/sessionManager'
+import type { LaunchOptions, SessionManager } from './terminalPanel/sessionManager'
 import type { TerminalManager } from './core/terminalManager'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from './core/types'
 import type { UsageService } from './core/usageService'
@@ -38,7 +38,7 @@ export function accountCommands(context: CommandContext) {
     return true
   }
 
-  async function open(account: Account, login: boolean, newTab: boolean = false) {
+  async function open(account: Account, login: boolean, newTab: boolean = false, options?: LaunchOptions) {
     const adapter = providers.get(account.provider)
     if (!adapter || opening.has(account.id) || removing.has(account.id)) return
     opening.add(account.id)
@@ -50,8 +50,8 @@ export function accountCommands(context: CommandContext) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }
-      if (!login && await context.panel.open(account, adapter, newTab)) return
-      if (!signal.aborted) await manager.open(account, adapter, { login, newTab })
+      if (!login && !options?.native && await context.panel.open(account, adapter, newTab, cli.version, options)) return
+      if (!signal.aborted) await manager.open(account, adapter, { login, newTab, cwd: options?.cwd })
     } finally { opening.delete(account.id) }
   }
 
@@ -131,19 +131,34 @@ export function accountCommands(context: CommandContext) {
     }
   }
 
-  async function run(action: Action | 'addAccount', id?: string, newTab = false) {
+  async function run(action: Action | 'addAccount', id?: string, newTab = false, options?: LaunchOptions) {
     try {
       if (action === 'addAccount') return await add()
       if (action === 'refresh') {
         if (!id || store.get(id)) await usage.refresh(id)
         return
       }
-      const choices = store.list().filter(a => action === 'remove' || providers.has(a.provider))
+      let choices = store.list().filter(a => action === 'remove' || providers.has(a.provider))
+      if (options && !id) {
+        const available = new Set<ProviderId>()
+        await Promise.all([...new Set(choices.map(a => a.provider))].map(async provider => {
+          const cli = await providers.get(provider)?.detectCli(signal).catch(() => null)
+          context.onCliDetected(provider, !!cli)
+          if (cli) available.add(provider)
+        }))
+        choices = choices.filter(a => available.has(a.provider) && !removing.has(a.id) && a.id !== options.exclude)
+        if (!choices.length) {
+          void window.showInformationMessage(options.exclude
+            ? l10n.t('Không có tài khoản khác có CLI trong PATH.')
+            : l10n.t('Cần tài khoản có CLI trong PATH để mở phiên.'))
+          return
+        }
+      }
       if (!choices.length && !id) {
         void window.showInformationMessage(l10n.t('Chưa có tài khoản. Dùng nút + để thêm tài khoản.'))
         return
       }
-      const selected = id ? store.get(id) : await window.showQuickPick(choices)
+      const selected = id ? store.get(id) : await window.showQuickPick(choices.map(a => ({ ...a, description: providerNames[a.provider] })))
       if (!selected || !store.get(selected.id) || removing.has(selected.id)) return
       if (action === 'remove') await remove(selected)
       else if (action === 'rename') {
@@ -156,7 +171,7 @@ export function accountCommands(context: CommandContext) {
       } else if (action === 'activate') {
         const provider = providers.get(selected.provider)
         if (provider?.isolation === 'shared-switch') await provider.activate?.(selected)
-      } else await open(selected, action === 'login', newTab)
+      } else await open(selected, action === 'login', newTab, options)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
       log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))

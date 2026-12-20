@@ -128,7 +128,10 @@ async function run() {
       if (yes) {
         await wait(15000)
         const delta = (a: number[]) => a.map((v,i) => round(v - base[i]))
-        console.log(JSON.stringify({ ...metrics, base: base.map(round), top: delta(top), after: delta([rss(), renderer()]), retained: (collect(), delta([rss(), renderer()])) }))
+        const after = delta([rss(), renderer()])
+        collect()
+        console.log(JSON.stringify({ ...metrics, base: base.map(round), top: delta(top), after,
+          retained: delta([rss(), renderer()]) }))
       } else console.log(JSON.stringify(metrics))
       if (color) {
         await wait(500)

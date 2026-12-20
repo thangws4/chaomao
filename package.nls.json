@@ -12,6 +12,7 @@
   "renderer": "Trình kết xuất cho phiên mới. Tự động dùng DOM nếu WebGL không khả dụng.",
   "scrollback": "Số dòng cuộn lại cho phiên mới. Để trống để dùng terminal.integrated.scrollback (tối đa 50.000 dòng).",
   "daemon": "Cho phép Codex dùng daemon chia sẻ với tài khoản cô lập. Daemon có thể tiếp tục chạy sau khi đóng terminal.",
+  "confirmClose": "Hỏi trước khi đóng hoặc khởi động lại phiên Agent Terminal đang chạy.",
   "reuse": "Chuyển đến terminal đã mở của tài khoản.",
   "interval": "Số phút giữa hai lần cập nhật hạn mức khi cửa sổ đang được chọn.",
   "share": "Liên kết cấu hình Claude dùng chung vào home riêng.",

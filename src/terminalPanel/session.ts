@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { OutputFlow } from './flow'
-import { killPty } from './processTree'
+import { interruptPty, killPty } from './processTree'
 import type { Pty } from './ptyHost'
-import type { ClientMessage, HostMessage, Renderer } from './protocol'
+import type { Channel, ClientMessage, Frame, HostMessage, Renderer } from './protocol'
 
 export const initialSize = { cols: 80, rows: 24 }
 
@@ -10,7 +10,9 @@ export class Session {
   private readonly flow: OutputFlow
   private readonly listeners
   private readonly encoder = new TextEncoder()
-  private tab?: string
+  private channel?: Channel
+  private interruptTimer?: NodeJS.Timeout
+  private completed = false
   private size = initialSize
   private closed = false
   private exited = false
@@ -19,57 +21,75 @@ export class Session {
   private readonly done = new Promise<void>(resolve => { this.exit = resolve })
   private launched = false
 
-  constructor(readonly owner: string, private readonly pty: Pty, private readonly marker: string,
+  constructor(readonly tab: string, private readonly pty: Pty, private readonly marker: string,
     private readonly command: string, private readonly scrollback: number, private readonly renderer: Renderer,
-    private readonly post: (message: HostMessage) => void, ended: () => void, cliEnded: () => void) {
+    private readonly post: (message: HostMessage) => void, private readonly ended: (code: number) => void, cliEnded: (code: number) => void) {
     this.flow = new OutputFlow(pty, data => {
-      if (this.tab) post({ type: 'output', tab: this.tab, data: this.encoder.encode(data).buffer })
+      if (this.channel) post({ type: 'output', ...this.channel, data: this.encoder.encode(data).buffer })
     }, this.size.cols, this.size.rows, scrollback)
     this.flow.detach()
     let tail = ''
-    let watching = true
-    const completion = '\x1b]633;D\x07'
+    const completion = /(?:\x1b\]633;D;|AA_EXIT_)(-?\d{1,10})(?:\x07|_END)/
     this.listeners = [
       pty.onData(data => {
-        if (watching && this.launched) {
+        if (!this.completed && this.launched) {
           const chunk = tail + data
-          if (chunk.includes(completion)) {
-            watching = false
-            cliEnded()
+          const match = completion.exec(chunk)
+          if (match) {
+            this.completed = true
+            clearTimeout(this.interruptTimer)
+            cliEnded(Number(match[1]))
           }
-          tail = chunk.slice(1 - completion.length)
+          tail = chunk.slice(-40)
         }
         this.flow.push(data)
       }),
-      pty.onExit(() => {
+      pty.onExit(({ exitCode, signal }) => {
+        clearTimeout(this.interruptTimer)
         this.exited = true
         this.exit()
         if (!this.closed) {
           this.flow.flush()
-          ended()
+          this.ended(signal ? 128 + signal : exitCode)
         }
       })
     ]
   }
 
   detach() {
-    this.tab = undefined
+    this.channel = undefined
     this.flow.detach()
   }
 
-  attach() {
-    const tab = this.tab = randomUUID()
-    this.flow.restore(snapshot => {
-      if (this.tab === tab) this.post({
-        type: 'start', tab, snapshot, ...this.size, scrollback: this.scrollback, renderer: this.renderer
-      })
-    })
+  private frame(channel: Channel, snapshot: string): Frame {
+    return { type: 'start', ...channel, snapshot: this.encoder.encode(snapshot).buffer,
+      ...this.size, scrollback: this.scrollback, renderer: this.renderer }
   }
 
-  get active() { return this.tab }
+  attach() {
+    const channel = this.channel = { tab: this.tab, epoch: randomUUID() }
+    this.flow.restore(snapshot => {
+      if (this.channel === channel) this.post(this.frame(channel, snapshot))
+    }, () => this.attach())
+  }
+
+  get active() { return this.channel }
+
+  launch() {
+    if (this.launched || this.closed || this.exited) return
+    this.launched = true
+    this.pty.write(this.command + '\r')
+  }
+
+  interrupt() {
+    if (this.closed || this.exited || this.completed || this.interruptTimer) return
+    const running = () => !this.closed && !this.exited && !this.completed
+    void interruptPty(this.pty, running).catch(() => { if (running()) this.ended(130) })
+    this.interruptTimer = setTimeout(() => { if (running()) this.ended(130) }, 1500)
+  }
 
   receive(m: ClientMessage) {
-    if (this.closed || this.exited || !('tab' in m) || m.tab !== this.tab) return
+    if (this.closed || this.exited || !('epoch' in m) || m.tab !== this.tab || m.epoch !== this.channel?.epoch) return
     switch (m.type) {
       case 'ack': this.flow.ack(m.units); break
       case 'input':
@@ -84,21 +104,22 @@ export class Session {
           this.flow.resize(m.cols, m.rows)
           this.size = { cols: m.cols, rows: m.rows }
         }
-        if (!this.launched) {
-          this.launched = true
-          this.pty.write(this.command + '\r')
-        }
+        this.launch()
         break
     }
   }
 
-  stop() { return this.stopping ??= this.terminate() }
+  stop(save?: (frame: Frame) => void) { return this.stopping ??= this.terminate(save) }
 
-  private async terminate() {
+  private async terminate(save?: (frame: Frame) => void) {
+    clearTimeout(this.interruptTimer)
     this.closed = true
-    this.tab = undefined
+    this.channel = undefined
     this.listeners[0].dispose()
-    this.flow.dispose()
+    if (save) this.flow.finish(snapshot => {
+      save({ ...this.frame({ tab: this.tab, epoch: randomUUID() }, snapshot), readOnly: true })
+    })
+    else this.flow.dispose()
     let timer: NodeJS.Timeout | undefined
     try {
       await killPty(this.pty, this.marker, () => this.exited)
