@@ -1,0 +1,3 @@
+body { background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground); }
+main { text-align: center; padding: 3rem 0; }
+main .codicon { font-size: 28px; color: var(--vscode-descriptionForeground); }

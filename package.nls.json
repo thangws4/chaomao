@@ -1,0 +1,14 @@
+{
+  "description": "Quản lý nhiều tài khoản AI và mở terminal riêng cho từng tài khoản.",
+  "accounts": "Tài khoản",
+  "open": "Mở terminal",
+  "add": "Thêm tài khoản",
+  "refresh": "Làm mới tất cả",
+  "sort": "Sắp xếp tài khoản",
+  "root": "Thư mục gốc chứa các home riêng của tài khoản.",
+  "reuse": "Chuyển đến terminal đã mở của tài khoản.",
+  "interval": "Số phút giữa hai lần cập nhật hạn mức khi cửa sổ đang được chọn.",
+  "share": "Liên kết cấu hình Claude dùng chung vào home riêng.",
+  "poll": "Tự động cập nhật hạn mức của nhà cung cấp này.",
+  "links": "Công cụ con của agy dùng HOME riêng. Chọn cấu hình dùng chung. Bật .ssh sẽ cho phép truy cập cả thư mục SSH."
+}

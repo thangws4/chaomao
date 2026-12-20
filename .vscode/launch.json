@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [{
+    "name": "Agent Accounts",
+    "type": "extensionHost",
+    "request": "launch",
+    "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+    "env": { "AGENT_ACCOUNTS_TEST": "inherited" },
+    "outFiles": ["${workspaceFolder}/dist/**/*.cjs"],
+    "preLaunchTask": "Agent Accounts build"
+  }]
+}

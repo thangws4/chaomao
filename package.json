@@ -1,0 +1,86 @@
+{
+  "name": "agent-accounts",
+  "displayName": "Agent Accounts",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "agent-accounts",
+  "engines": { "vscode": "^1.95.0" },
+  "extensionKind": ["workspace"],
+  "main": "./dist/extension.cjs",
+  "type": "module",
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "activationEvents": [
+    "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
+    "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.refresh",
+    "onCommand:agentAccounts.sort", "onCommand:agentAccounts.openTestTerminal"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "agentAccounts", "title": "Agent Accounts", "icon": "media/accounts.svg" }]
+    },
+    "views": {
+      "agentAccounts": [{ "type": "webview", "id": "agentAccounts.sidebar", "name": "%accounts%" }]
+    },
+    "commands": [
+      { "command": "agentAccounts.openTerminal", "title": "%open%", "category": "Agent Accounts", "icon": "$(terminal)" },
+      { "command": "agentAccounts.addAccount", "title": "%add%", "category": "Agent Accounts", "icon": "$(add)" },
+      { "command": "agentAccounts.refresh", "title": "%refresh%", "category": "Agent Accounts", "icon": "$(refresh)" },
+      { "command": "agentAccounts.sort", "title": "%sort%", "category": "Agent Accounts", "icon": "$(list-ordered)" },
+      { "command": "agentAccounts.openTestTerminal", "title": "Open test terminal", "category": "Agent Accounts" }
+    ],
+    "menus": {
+      "editor/title": [{ "command": "agentAccounts.openTerminal", "group": "navigation" }],
+      "view/title": [
+        { "command": "agentAccounts.addAccount", "when": "view == agentAccounts.sidebar", "group": "navigation@1" },
+        { "command": "agentAccounts.refresh", "when": "view == agentAccounts.sidebar", "group": "navigation@2" },
+        { "command": "agentAccounts.sort", "when": "view == agentAccounts.sidebar", "group": "navigation@3" }
+      ],
+      "commandPalette": [{ "command": "agentAccounts.openTestTerminal", "when": "agentAccounts.development" }]
+    },
+    "keybindings": [{
+      "command": "agentAccounts.openTerminal", "key": "ctrl+escape", "mac": "cmd+escape",
+      "when": "focusedView == agentAccounts.sidebar && !inputFocus"
+    }],
+    "configuration": {
+      "title": "Agent Accounts",
+      "properties": {
+        "agentAccounts.homeRoot": { "type": "string", "default": "~/.agent-accounts", "scope": "machine", "description": "%root%" },
+        "agentAccounts.terminal.reuseExisting": { "type": "boolean", "default": true, "description": "%reuse%" },
+        "agentAccounts.usage.refreshIntervalMinutes": { "type": "number", "default": 10, "minimum": 3, "description": "%interval%" },
+        "agentAccounts.claude.shareConfig": { "type": "boolean", "default": true, "scope": "machine", "description": "%share%" },
+        "agentAccounts.claude.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
+        "agentAccounts.codex.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
+        "agentAccounts.antigravity.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
+        "agentAccounts.antigravity.linkHomeEntries": {
+          "type": "array", "uniqueItems": true, "scope": "machine",
+          "items": { "type": "string", "enum": [".gitconfig", ".config/git", ".ssh"] },
+          "default": [".gitconfig", ".config/git"], "description": "%links%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:integration": "pnpm build && node test/integration/run.mjs",
+    "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.36",
+    "preact": "^10.26.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/vscode": "~1.95.0",
+    "@vscode/test-electron": "^2.5.0",
+    "@vscode/vsce": "^3.3.0",
+    "esbuild": "^0.28.0",
+    "eslint": "^9.20.0",
+    "typescript": "~5.9.0",
+    "typescript-eslint": "^8.30.0",
+    "vitest": "^4.0.0"
+  }
+}
