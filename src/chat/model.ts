@@ -1,5 +1,7 @@
 import type { AvailableCommand, PermissionOption, PlanEntry, SessionConfigOption, SessionUpdate, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable'
-import { outputLimit } from './host'
+import { l10n } from 'vscode'
+
+export const outputLimit = 20 * 1024
 
 export type Attachment = { name: string; uri: string }
 export type ChatItem =
@@ -13,6 +15,7 @@ export type ChatItem =
   | { kind: 'permission'; id: string; toolCallId: string; title: string;
       options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
   | { kind: 'subagent'; id: string; name: string; task: string; state: string }
+  | { kind: 'auth'; id: string; state: 'unauthenticated' }
   | { kind: 'error'; id: string; message: string; retryable: boolean }
   | { kind: 'notice'; id: string; text: string }
 
@@ -24,9 +27,27 @@ function clip(text: string) {
   return bytes.subarray(0, end).toString() + '…'
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function steps(input: unknown) {
+  if (!record(input) || !Array.isArray(input.steps)) return
+  const entries: PlanEntry[] = []
+  for (const step of input.steps) {
+    if (!record(step) || typeof step.title !== 'string') return
+    const status = step.status === 'done' ? 'completed' : step.status === 'in_progress' ? 'in_progress' : 'pending'
+    const content = step.status === 'failed' ? l10n.t('Thất bại · {0}', step.title) :
+      step.status === 'skipped' ? l10n.t('Đã bỏ qua · {0}', step.title) : step.title
+    entries.push({ content, priority: 'medium', status })
+  }
+  return entries
+}
+
 export class Transcript {
   readonly items: ChatItem[] = []
   private readonly tools = new Map<string, number>()
+  private readonly stepTools = new Set<string>()
   private plan?: number
   private chunk?: { index: number; messageId?: string | null }
   configOptions: SessionConfigOption[] = []
@@ -58,6 +79,17 @@ export class Transcript {
 
   update(u: SessionUpdate) {
     switch (u.sessionUpdate) {
+      case 'session_info_update': {
+        const codex = u._meta?.codex
+        const error = record(codex) && codex.error
+        if (!record(error) || typeof error.message !== 'string') return
+        this.finish()
+        const retryable = error.willRetry === true
+        // Never send the arbitrary error string (which can contain account data).
+        this.put({ kind: 'error', id: this.nextId, retryable, message: retryable ?
+          l10n.t('Codex gặp lỗi và sẽ thử lại.') : l10n.t('Codex gặp lỗi trong lượt này.') })
+        return
+      }
       case 'available_commands_update': this.commands = u.availableCommands; return
       case 'usage_update': this.usage = { used: u.used, size: u.size }; return
       case 'config_option_update': this.configOptions = u.configOptions; return
@@ -84,6 +116,15 @@ export class Transcript {
       case 'tool_call':
       case 'tool_call_update': {
         this.finish()
+        if (u.name === 'update_steps' || this.stepTools.has(u.toolCallId)) {
+          const entries = steps(u.rawInput)
+          if (entries) {
+            this.stepTools.add(u.toolCallId)
+            this.update({ sessionUpdate: 'plan', entries })
+            return
+          }
+          if (this.stepTools.has(u.toolCallId)) return
+        }
         const index = this.tools.get(u.toolCallId) ?? this.items.length
         this.tools.set(u.toolCallId, index)
         const last = this.items[index]

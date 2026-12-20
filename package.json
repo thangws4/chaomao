@@ -1,5 +1,6 @@
 {
   "name": "agent-accounts",
+  "private": true,
   "displayName": "Agent Accounts",
   "description": "%description%",
   "version": "0.2.0",

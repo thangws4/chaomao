@@ -52,7 +52,7 @@ export function resolveCli(file: string, env: NodeJS.ProcessEnv, windows = proce
       const candidate = join(dir, file + suffix)
       try {
         if (!windows) accessSync(candidate, constants.X_OK)
-        if (statSync(candidate).isFile()) return windows ? nativeCodex(candidate) ?? candidate : candidate
+        if (statSync(candidate).isFile()) return candidate
       } catch { /* thử thư mục tiếp theo */ }
     }
   }
@@ -73,7 +73,7 @@ export function spawnCli(file: string, args: readonly string[], patch: Env, cwd?
   const windows = process.platform === 'win32'
   const path = windows ? resolveCli(file, env) : file
   if (!path) throw new Error('ENOENT')
-  const command = windows ? windowsCommand(path, args) : { file: path, args }
+  const command = windows ? windowsCommand(nativeCodex(path) ?? path, args) : { file: path, args }
   try {
     return spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !windows, stdio: 'pipe',

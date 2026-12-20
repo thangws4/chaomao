@@ -16,8 +16,18 @@ export function inheritedOverrides(env: NodeJS.ProcessEnv) {
   return Object.keys(env).filter(key => keys.has(key.toUpperCase()) && env[key])
 }
 
+// Include the launcher and hook variables inherited by VS Code from Orca.
+// Use names only. Explicit account and adapter values take precedence.
+function launcherOverrides(): Env {
+  return Object.fromEntries(Object.keys(process.env)
+    .filter(key => /^(?:ORCA(?:_|$)|ASTRA_CODEX_HOME$|CLAUDECODE$|ELECTRON_RUN_AS_NODE$)/i.test(key) ||
+      /^CLAUDE_CODE_(?:PLUGIN_DIRS|SSE_PORT|EXECUTABLE|REMOTE|SESSION_ID)$/i.test(key) ||
+      /^CODEX_(?:MANAGED_.*|PATH|THREAD_ID|SESSION_ID|TOOL_CALL_ID|VERSION|CI)$/i.test(key))
+    .map(key => [key, null]))
+}
+
 export function accountEnv(account: Account, target: 'shell' | 'process' = 'shell'): Env {
-  const env: Env = { CLAUDE_CONFIG_DIR: null, CLAUDE_SECURESTORAGE_CONFIG_DIR: null, CODEX_HOME: null }
+  const env: Env = { ...launcherOverrides(), CLAUDE_CONFIG_DIR: null, CLAUDE_SECURESTORAGE_CONFIG_DIR: null, CODEX_HOME: null }
   for (const key of overrides[account.provider]) env[key] = null
   if (account.isSystemDefault) return env
 
@@ -53,5 +63,5 @@ export function processEnv(patch: Env, base = process.env, windows = process.pla
 // Xóa override trước khi áp dụng patch tường minh của adapter.
 export function childEnv(patch: Env) {
   const clear = Object.fromEntries(inheritedOverrides(process.env).map(name => [name, null]))
-  return processEnv({ ...clear, ...patch })
+  return processEnv({ ...clear, ...launcherOverrides(), ...patch })
 }

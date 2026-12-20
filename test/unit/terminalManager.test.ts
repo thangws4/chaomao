@@ -207,3 +207,33 @@ it('rời tab login sendText nhiều lần chỉ báo kết thúc một lần', 
     vi.useRealTimers()
   }
 })
+
+it('resume dùng terminal mới, cwd của chat và argv an toàn kể cả khi bật daemon cho ▶', async () => {
+  const create = vi.fn(() => ({ name: 'test', show: vi.fn(), sendText: vi.fn(), dispose: vi.fn() }))
+  const subscribe = () => ({ dispose() {} })
+  const manager = new TerminalManager({
+    shell: () => 'bash', reuse: () => true, column: () => 2, create,
+    onIntegration: subscribe, onEnd: subscribe, onClose: subscribe
+  }, vi.fn(), vi.fn())
+  const a = account('test', 'codex')
+  const adapter: ProviderAdapter = {
+    id: 'codex', isolation: 'isolated', prepareHome: vi.fn(async () => {}),
+    env: accountEnv, launchArgs: () => ['codex'], loginArgs: vi.fn(),
+    readIdentity: vi.fn(), detectCli: vi.fn(), fetchUsage: vi.fn()
+  }
+  const resume = (sessionId: string) => manager.open(a, adapter, { resume: { sessionId, cwd: home } })
+  vi.useFakeTimers()
+  try {
+    for (const id of ['', '--help', '..', 'test;echo', 'id\n', '../file', 'x'.repeat(129)]) {
+      expect(() => resume(id)).toThrow()
+    }
+    expect(adapter.prepareHome).not.toHaveBeenCalled()
+    for (const id of ['first', 'second.test-1']) {
+      const pending = resume(id)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect((await pending).sendText).toHaveBeenCalledWith("'codex' '--no-daemon' 'resume' '" + id + "'")
+    }
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ CODEX_HOME: a.homeDir }), 2, home)
+  } finally { manager.dispose(); vi.useRealTimers() }
+})

@@ -1,17 +1,20 @@
+import { writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { account, home } from './helpers'
 import { accountEnv, childEnv } from '../../src/core/env'
-import { launchSpec } from '../../src/chat/agents'
-import { ChatHost, outputLimit } from '../../src/chat/host'
-import { Transcript } from '../../src/chat/model'
+import { launchSpec, OutdatedClaude } from '../../src/chat/agents'
+import { outputLimit, Transcript } from '../../src/chat/model'
 import { PatchQueue, project } from '../../src/chat/patch'
 import { applyPatch, validate } from '../../src/chat/protocol'
 import { Session } from '../../src/chat/session'
 import { createProviders } from '../../src/providers'
 
 vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
+
+const providers = () => createProviders(vi.fn(), vi.fn(), () => false,
+  { isolatedAccounts: () => false, linkHomeEntries: () => [] }, () => false)
 
 it('tách messageId, kết thúc thought, giữ tool trước cập nhật một phần và thay plan', () => {
   const model = new Transcript(vi.fn())
@@ -66,23 +69,30 @@ it('từ chối payload kèm cwd, lựa chọn sai kiểu và kích thước kh�
   const tab = randomUUID()
   const msg = { tab, type: 'permission', id: '0', option: 1 }
   expect(validate(msg)).toBe(true)
+  expect(validate({ type: 'resume', tab, sessionId: 'forged' })).toBe(false)
+  expect(validate({ type: 'login', tab, cwd: home })).toBe(false)
   for (const bad of [null, { ...msg, cwd: home }, { ...msg, option: 1.5 }, { ...msg, option: '0' },
     { type: 'prompt', tab, text: ' ' }, { type: 'prompt', tab, text: 'a'.repeat(100001) },
     { type: 'close', tab: '../../' }, { type: 'new', env: {} }]) expect(validate(bad)).toBe(false)
 })
 
 it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập env %s', async provider => {
-  const adapter = createProviders(vi.fn(), vi.fn(), () => false,
-    { isolatedAccounts: () => false, linkHomeEntries: () => [] }, () => false).get(provider)!
+  const forbidden = ['ORCA_AGENT_HOOK_TOKEN', 'orca_runtime', 'ASTRA_CODEX_HOME', 'CLAUDECODE',
+    'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_SSE_PORT', 'CODEX_THREAD_ID', 'DEFAULT_AUTH_REQUEST',
+    'APP_SERVER_LOGS', 'CLAUDE_AGENT_LOGS', 'CODEX_CONFIG', 'INITIAL_AGENT_MODE']
+  for (const name of forbidden) vi.stubEnv(name, 'inherited')
+  const adapter = providers().get(provider)!
   const a = { ...account('demo', provider), isSystemDefault: provider === 'antigravity' }
   const path = join(home, 'bin', provider)
-  vi.spyOn(adapter, 'detectCli').mockResolvedValueOnce(null).mockResolvedValue({ path, version: '1' })
+  vi.spyOn(adapter, 'detectCli').mockResolvedValueOnce(null).mockResolvedValue({ path, version: '2.1.327' })
   const prepare = vi.spyOn(adapter, 'prepareHome').mockResolvedValue()
   const signal = new AbortController().signal
   expect(await launchSpec(home, a, adapter, signal)).toBeUndefined()
   expect(prepare).not.toHaveBeenCalled()
   const spec = (await launchSpec(home, a, adapter, signal))!
   const env = childEnv(spec.env)
+  if (provider === 'codex') expect(spec.untestedCodex).toBe(true)
+  for (const name of forbidden) expect(Object.hasOwn(env, name)).toBe(false)
   expect(spec.env).toMatchObject(accountEnv(a, 'process'))
   if (provider === 'antigravity') {
     expect(spec).toMatchObject({ file: path, args: ['acp'] })
@@ -102,15 +112,14 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
 it('ACP hủy lúc chờ quyền, bỏ lựa chọn sai và không ghi payload', async () => {
   const trace = vi.fn()
   const observe = vi.fn()
-  const host = new ChatHost(home, [], { read: vi.fn(), write: vi.fn(), confirm: vi.fn() })
-  const session = new Session(host, vi.fn(), trace)
+  const session = new Session(home, vi.fn(), trace)
   session.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {}, observe }))
   try {
     await vi.waitFor(() => expect(session.status).toBe('idle'), { timeout: 5000 })
     const turn = session.prompt('permission')
     await vi.waitFor(() => expect(session.status).toBe('permission'))
     const item = session.model.items.at(-1)!
-    session.choose(item.id, 9)
+    await session.choose(item.id, 9)
     expect(session.status).toBe('permission')
     await session.cancel()
     await turn
@@ -119,10 +128,91 @@ it('ACP hủy lúc chờ quyền, bỏ lựa chọn sai và không ghi payload',
     expect(session.model.items[Number(item.id)]).toMatchObject({ resolved: '' })
     const next = session.prompt('wait')
     await vi.waitFor(() => expect(session.model.items.at(-1)?.kind).toBe('thinking'))
+    session.enqueue('must-not-run')
     await session.dispose()
     await next
+    expect(session.model.items.filter(i => i.kind === 'user')).toHaveLength(2)
     expect(observe.mock.calls.map(([event]) => event.type)).toEqual(expect.arrayContaining(['initialize', 'open', 'update', 'turn']))
     expect(trace.mock.calls.filter(([line]) => line === '→ session/cancel')).toHaveLength(2)
-    expect(JSON.stringify(trace.mock.calls)).not.toMatch(/c0-empty|fake-|blue boat|Thinking/)
+    expect(observe.mock.calls.filter(([e]) => e.method?.includes('auth/status_update'))).toHaveLength(2)
+    expect(JSON.stringify(trace.mock.calls)).not.toMatch(/private-|c0-empty|fake-|blue boat|Thinking|outside/)
   } finally { await session.dispose() }
+})
+
+async function withAgent(test: (session: Session) => Promise<void>) {
+  const session = new Session(home, vi.fn(), vi.fn())
+  session.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {} }))
+  try {
+    await vi.waitFor(() => expect(session.status).toBe('idle'))
+    await test(session)
+  } finally { await session.dispose() }
+}
+
+it('từ chối RPC fs và terminal, nhận liên kết và chuyển steps, lỗi retry thành item', () => withAgent(async s => {
+  await s.prompt('read')
+  expect(s.model.items.at(-1)).toMatchObject({ markdown: 'sample.txt:2' })
+  await s.prompt('extensions')
+  expect(s.model.items.slice(-2)).toMatchObject([
+    { kind: 'plan', entries: [{ content: 'Check', status: 'completed' }] },
+    { kind: 'error', retryable: true }
+  ])
+  expect(JSON.stringify(s.model.items)).not.toContain('private detail')
+}))
+
+it('đóng card khi agent rút yêu cầu và chỉ gửi lượt chờ sau response cũ', () => withAgent(async s => {
+  const turn = s.prompt('withdraw')
+  s.enqueue('next')
+  expect(s.hasQueuedPrompt).toBe(true)
+  await turn
+  expect(s.status).toBe('idle')
+  expect(s.model.items).toContainEqual(expect.objectContaining({ kind: 'permission', resolved: '' }))
+  expect(s.model.items.filter(i => i.kind === 'user').map(i => i.text)).toEqual(['withdraw', 'next'])
+  expect(s.model.items.at(-1)).toMatchObject({ markdown: 'blue boat' })
+}))
+
+it('yêu cầu xác nhận riêng cho execpolicy, trả đúng allow_once khi người dùng đổi lựa chọn', () => withAgent(async s => {
+  const turn = s.prompt('allow')
+  await vi.waitFor(() => expect(s.status).toBe('permission'))
+  const item = s.model.items.at(-1)!
+  const confirm = vi.fn(async () => false)
+  await s.choose(item.id, 1, confirm)
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(s.status).toBe('permission')
+  await s.choose(item.id, 0)
+  await turn
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'tool', toolKind: 'edit', status: 'completed' })
+}))
+
+it.each(['auth', 'signed-out'])('yêu cầu đăng nhập khi nhận %s', scenario => withAgent(async s => {
+  await s.prompt(scenario)
+  expect(s.status).toBe('failed')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'auth', state: 'unauthenticated' })
+}))
+
+it('ngắt phiên khi agent chuyển sang auto trong lượt', () => withAgent(async s => {
+  await s.prompt('mode')
+  expect(s.status).toBe('failed')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false })
+}))
+
+it.skipIf(process.platform === 'win32')('báo thiếu node trước khi npm shim chạy --version', async () => {
+  const adapter = providers().get('codex')!
+  await writeFile(join(home, 'codex'), '#!/usr/bin/env node\n', { mode: 0o700 })
+  const detect = vi.spyOn(adapter, 'detectCli')
+  vi.stubEnv('PATH', home)
+  const session = new Session(home, vi.fn(), vi.fn())
+  try {
+    session.start(launchSpec(home, account('demo', 'codex'), adapter, session.lifetime.signal))
+    await vi.waitFor(() => expect(session.status).toBe('failed'))
+    expect(session.model.items[0]).toMatchObject({ message: expect.stringMatching(/node.*PATH/) })
+    expect(detect).not.toHaveBeenCalled()
+  } finally { await session.dispose() }
+})
+
+it('chặn Claude Code cũ trước khi chuẩn bị home', async () => {
+  const adapter = providers().get('claude')!
+  vi.spyOn(adapter, 'detectCli').mockResolvedValue({ path: join(home, 'claude'), version: '2.1.326' })
+  const prepare = vi.spyOn(adapter, 'prepareHome')
+  await expect(launchSpec(home, account(), adapter, new AbortController().signal)).rejects.toBeInstanceOf(OutdatedClaude)
+  expect(prepare).not.toHaveBeenCalled()
 })

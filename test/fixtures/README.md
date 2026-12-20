@@ -44,3 +44,7 @@ Chưa có mẫu Claude 429 thật, window theo model có dữ liệu hay credits
 - `agy-abs`, `agy-relative`, `agy-file` kiểm tra thư mục dữ liệu tuyệt đối, tương đối, rồi kho file rỗng cùng XDG riêng. Hai lỗi thật lần lượt nằm ở `abs` và `file`.
 
 Bộ thu lọc trong bộ nhớ trước khi ghi. Thay định danh phiên, message và tool bằng bí danh cục bộ, chuẩn hoá cwd thành `/tmp/acp/work` cả khi đường dẫn bị chia qua nhiều chunk. Che dữ liệu tài khoản, nhãn, URL, mô tả, tiêu đề hội thoại và tên lệnh cục bộ. Giữ tên trường, kiểu id RPC, optionId, model, số usage, mốc thời gian và nội dung thử vô hại. Không có stderr hay bản ghi TUI. Tổng cộng 15 file, 262 dòng. Đối chiếu schema v1 unstable của `@agentclientprotocol/sdk` 2.15.0 và kiểm riêng lỗi cùng extension ngoài chuẩn trong C0.
+
+### Bổ sung tổng hợp sau review C0 · 2026-12-21
+
+`chat/synthetic.json` dựng tay theo SDK ACP v1 2.15.0, cấu trúc auth của các adapter đã ghim và `ext.rs` của Tern. Đây là các sự kiện rời cho agent giả, gồm thought, plan, đổi mode, update_steps, diff, auth với nhãn giả và enum plan, lỗi quota, yêu cầu đăng nhập và retry Codex. Agent giả ghép với lựa chọn `allow_once` từ codex-perm và mô phỏng tool thành công trong bộ nhớ. Không thực thi công cụ. Giữ nguyên 15 bản thu C0. Mẫu mới chỉ giữ enum plan/kind đã kiểm tra và phải lọc thông tin cá nhân. C2–C4 lấy mẫu thật khi đủ điều kiện [PLAN-chat §4](../../docs/PLAN-chat.md), không cấp quyền ghi để lấy diff.

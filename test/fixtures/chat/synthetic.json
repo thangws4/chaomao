@@ -1,0 +1,13 @@
+{
+  "thought": { "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "Thinking" } },
+  "plan": { "sessionUpdate": "plan", "entries": [{ "content": "Check", "priority": "high", "status": "pending" }] },
+  "mode": { "sessionUpdate": "current_mode_update", "currentModeId": "auto" },
+  "steps": { "sessionUpdate": "tool_call", "name": "update_steps", "title": "Run update_steps", "toolCallId": "steps", "rawInput": { "steps": [{ "title": "Check", "status": "done" }] } },
+  "diff": { "sessionUpdate": "tool_call", "toolCallId": "edit", "kind": "edit", "title": "Edit sample.txt", "status": "completed",
+    "content": [{ "type": "diff", "path": "sample.txt", "oldText": "one", "newText": "two" }] },
+  "auth": { "method": "auth/status_update", "params": { "state": "authenticated", "accounts": [{ "label": "private-label", "active": true, "email": "private-mail", "organization": "private-org", "_meta": { "claudeCode": { "kind": "account", "plan": "pro" } } }] } },
+  "legacy": { "method": "_auth/status_update", "params": { "authStatus": { "kind": "account", "label": "private-label", "account": { "email": "private-mail", "organization": "private-org", "plan": "pro" } } } },
+  "quota": { "code": -32001, "message": "quota exceeded (private detail)" },
+  "login": { "code": -32000, "message": "Authentication required" },
+  "retry": { "sessionUpdate": "session_info_update", "_meta": { "codex": { "error": { "message": "private detail", "willRetry": true } } } }
+}

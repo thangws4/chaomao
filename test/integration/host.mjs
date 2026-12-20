@@ -19,6 +19,10 @@ export async function host(version, suite, prepare) {
     if (suite === 'suite.cjs') await writeFile(dir('version-failure'), '')
     for (const cli of ['claude', 'codex', 'agy']) {
       await writeFile(dir('bin', cli), `#!/bin/sh
+if [ -n "$CHECK_BUNDLE" ] && [ "$1" != "--version" ]; then
+  if [ "\${ELECTRON_RUN_AS_NODE+x}" = x ]; then echo leak > "$HOME/$CHECK_BUNDLE-env"
+  else echo clean > "$HOME/$CHECK_BUNDLE-env"; fi
+fi
 if [ "$1" = "--version" ] && [ "${cli}" = codex ] && [ -f "$HOME/version-failure" ]; then
   unlink "$HOME/version-failure"
   exit 1

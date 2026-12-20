@@ -121,11 +121,11 @@ export async function activate(context: vscode.ExtensionContext) {
     column: names => window.tabGroups.all.find(group => group.tabs.some(tab =>
       tab.input instanceof vscode.TabInputTerminal && names.has(tab.label)
     ))?.viewColumn ?? vscode.ViewColumn.Beside,
-    create: (name, env, viewColumn) => {
+    create: (name, env, viewColumn, cwd) => {
       const file = window.activeTextEditor?.document.uri
       const folder = (file && workspace.getWorkspaceFolder(file)) ?? workspace.workspaceFolders?.[0]
       return window.createTerminal({
-        name, env, cwd: folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
+        name, env, cwd: cwd ?? folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
         iconPath: new vscode.ThemeIcon('terminal'), color: new vscode.ThemeColor('terminal.ansiCyan')
       })
     },
@@ -142,7 +142,8 @@ export async function activate(context: vscode.ExtensionContext) {
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
   const panel = sessions = new ChatPanel(context, () => store.list().filter(a => !removing.has(a.id)), providers,
-    line => { if (settings().get('chat.logTraffic', false)) log.write(line) })
+    line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
+    (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) })
   context.subscriptions.push(panel)
   const run = accountCommands({
     closeChat: id => panel.closeAccount(id),

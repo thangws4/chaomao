@@ -2,6 +2,8 @@
 
 Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh bên của VS Code. Chọn tài khoản để mở CLI trong terminal bên phải. Mỗi tài khoản có thể dùng nhiều tab.
 
+> **Chỉ dùng cá nhân hoặc nội bộ. Không phát hành lên Marketplace hoặc phân phối lại công khai.** VSIX chứa cả hai adapter ACP. Tệp `dist/agents/claude.mjs` chứa mã Claude Agent SDK của Anthropic, “All rights reserved”. Xem `ThirdPartyNotices.txt` trong gói để biết điều khoản từng thành phần.
+
 ## Cài đặt
 
 1. Dùng VS Code từ **1.95.0**. Với Remote SSH, WSL hoặc Dev Container, cài extension và CLI ở máy chạy workspace. Extension tắt trong Restricted Mode.
@@ -26,6 +28,12 @@ Trên Windows, nếu đối số có `%` hoặc `!`, hãy dùng PowerShell thay 
 Nếu Windows không cho tạo symlink, file cấu hình chia sẻ của Claude chỉ được sao chép lần đầu. Các thay đổi tiếp theo ở file nguồn sẽ không tự đồng bộ.
 
 Sau khi đăng nhập, extension kiểm tra hạn mức một lần khi cửa sổ VS Code có focus, kể cả khi tắt cập nhật nền. Nếu đang trong thời gian chờ sau lỗi, lượt kiểm tra sẽ đợi hết hạn chờ. Khi terminal thiếu Shell Integration, hãy chuyển sang terminal khác hoặc đóng tab sau khi đăng nhập xong. Khi đã có dữ liệu, thanh bên giữ nguyên nội dung trong lúc kiểm tra và hiện tuổi dữ liệu theo phút, giờ hoặc ngày nếu quá một chu kỳ cập nhật.
+
+## Quyền trong Agent Chat
+
+CLI tự chạy lệnh và sửa tệp theo chế độ quyền, quyết định của bạn và sandbox của CLI. Kiểm tra kỹ trước khi cho phép. Thay đổi ngoài trình soạn thảo có thể không hoàn tác được trong VS Code. Với Codex, từ chối có thể hủy cả lượt. **Luôn cho phép** có thể thay đổi quy tắc cho các phiên sau.
+
+Claude Code cần phiên bản từ 2.1.327. Adapter tự gọi `claude auth status --json` khi kết nối và đầu mỗi lượt, có thể ghi cấu hình và bản sao lưu. Codex cài qua npm cần `node` trong PATH của VS Code. **Mở trong terminal** đóng tab chat rồi mở lại phiên Claude hoặc Codex ở đúng thư mục. Với Codex cô lập, thao tác này luôn dùng `--no-daemon`.
 
 ## Dữ liệu và quyền truy cập
 
@@ -65,6 +73,8 @@ Chọn **Antigravity · System default** để dùng phiên agy hiện tại tr�
 
 Chỉ agy và công cụ con nhận HOME, XDG riêng và `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Shell vẫn đọc cấu hình cũ. Cấu hình agy, MCP, Git và SSH trong công cụ con có thể khác phiên mặc định. `agentAccounts.antigravity.linkHomeEntries` mặc định liên kết `.gitconfig` và `.config/git`. Chỉ thêm `.ssh` nếu chấp nhận cho công cụ con truy cập **toàn bộ thư mục SSH**. Chỉnh sửa qua liên kết ảnh hưởng tệp gốc. Thay đổi danh sách có hiệu lực khi tạo terminal mới. Tắt thử nghiệm không tự đóng terminal đang chạy. Khi xóa tài khoản riêng, extension dừng server agy trong HOME đó trước khi xóa.
 
+> **Chỉ dùng cá nhân hoặc nội bộ. Không phát hành lên Marketplace hoặc phân phối lại công khai.** VSIX chứa cả hai adapter ACP. Tệp `dist/agents/claude.mjs` chứa mã Claude Agent SDK của Anthropic, “All rights reserved”. Xem `ThirdPartyNotices.txt` trong gói để biết điều khoản từng thành phần.
+
 ## Cài đặt trong VS Code
 
 Tìm `agentAccounts` trong Settings. Các khóa bên dưới đều có tiền tố `agentAccounts.`.
@@ -93,7 +103,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm package
 ```
 
-`pnpm package` tạo VSIX ở thư mục gốc. Bản cài nội bộ dùng `publisher` mẫu `agent-accounts`. Trước khi phát hành trên Marketplace, đặt ID publisher đã đăng ký và URL `repository` trong `package.json`, rồi đóng gói và kiểm thử lại. Kiểm thử tự lấy ID extension từ manifest. Đổi publisher làm thay đổi ID extension và vùng metadata VS Code sử dụng.
+`pnpm package` tạo VSIX nội bộ ở thư mục gốc. Giữ `"private": true` trong manifest. Khi đổi phiên bản phụ thuộc, đối chiếu mã trong bundle với `ThirdPartyNotices.txt` trước khi đóng gói lại.
 
 Các lệnh sau chạy trên Linux với Xvfb, Bash và CLI giả trong HOME tạm. Bộ kiểm thử mở VS Code thật với cổng DevTools cục bộ tạm thời. Chỉ chạy trên máy phát triển đáng tin cậy.
 
@@ -105,7 +115,7 @@ xvfb-run -a pnpm test:vsix
 
 Integration và kiểm thử VSIX chạy trên 1.95.0 và stable. Dùng `VSCODE_VERSION` để chọn một bản. Mỗi lượt có thư mục dữ liệu và extension riêng, chạy trên X11. Lệnh chụp ảnh dùng Noto Sans Mono và dữ liệu mô phỏng. Lệnh cuối cài VSIX vừa đóng gói, kiểm tra phiên bản, mở terminal, kiểm tra chat với agent giả và dọn tiến trình.
 
-### Kiểm tra thủ công trước khi phát hành
+### Kiểm tra thủ công trước khi dùng bản nội bộ
 
 - Trong VS Code thử nghiệm với thư mục dữ liệu, extension và home riêng, thêm lần lượt **Claude** và **Codex** bằng tài khoản thử. Hoàn tất đăng nhập trong trình duyệt rồi quay lại VS Code. Kiểm tra email, gói, hai hạn mức 5 giờ và tuần, thời điểm reset và tab terminal bên phải. Thử cả khi tắt cập nhật nền. Chỉ ghi kết quả đạt hay lỗi, không chia sẻ thông tin tài khoản.
 - Trên macOS, kiểm tra quyền đọc Keychain của phiên thử. Trên Windows, kiểm tra mở và đóng terminal bằng cmd và PowerShell, xóa home thử trong lúc đọc quota và chia sẻ cấu hình khi thiếu quyền tạo symlink.

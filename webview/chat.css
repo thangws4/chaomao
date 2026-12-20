@@ -26,3 +26,6 @@ article.permission { border: 1px solid var(--vscode-editorWarning-foreground) }
 .link { background: transparent; color: var(--vscode-textLink-foreground); padding: 0; text-decoration: underline }
 footer { flex: none; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px }
 textarea { grid-column: 1/-1; grid-row: 1; resize: vertical; width: 100%; max-height: 40vh; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border-color: var(--vscode-input-border, var(--vscode-focusBorder)) }
+aside { padding: 6px 14px 0; font-size: .92em; color: var(--vscode-descriptionForeground); border-top: 1px solid var(--vscode-panel-border) }
+aside button { float: right; margin-left: 8px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
+footer div { display: flex; align-items: center; gap: 6px }

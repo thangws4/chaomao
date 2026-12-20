@@ -1,5 +1,6 @@
+import type { Stats } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, realpath, stat, readFile, readlink, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, realpath, stat, open, readlink, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Account, ProviderId } from './types'
@@ -40,8 +41,15 @@ async function inspect(path: string) {
 }
 
 // Không ghi xuyên link đích. Chỉ thay bản cũ khi bản tạm đã ghi xong.
-async function copyFile(source: string, dest: string, replace: boolean) {
-  const data = await readFile(source)
+async function copyFile(source: { target: string; info: Stats }, dest: string, replace: boolean) {
+  const file = await open(source.target, 'r')
+  let data: Buffer
+  try {
+    const info = await file.stat()
+    if (info.dev !== source.info.dev || info.ino !== source.info.ino ||
+        !info.isFile() || info.nlink !== 1) throw new Error('Nguồn cấu hình không hợp lệ')
+    data = await file.readFile()
+  } finally { await file.close() }
   if (!data.length) throw new Error('Cấu hình nguồn rỗng')
   if (!replace) return writeFile(dest, data, { flag: 'wx', mode: 0o600 })
   const tmp = dest + '.' + randomUUID()
@@ -56,11 +64,15 @@ async function copyFile(source: string, dest: string, replace: boolean) {
 async function configSource(path: string) {
   if (!await inspect(path)) return
   const target = await realpath(path)
-  if (/^(?:\.credentials\.json|\.claude(?:\.json)?|\.codex|auth\.json|\.gemini|antigravity-cli|credential-user-scope|projects|history.*|antigravity-oauth-token.*)$/i.test(basename(target)) ||
+  if (/[\\/]credential-user-scope[\\/]|[\\/]\.config[\\/]orca(?:[\\/]|$)/i.test(target) ||
+      /^(?:\.credentials\.json|\.claude(?:\.json)?|\.codex|auth\.json|\.gemini|antigravity-cli|credential-user-scope|projects|history.*|antigravity-oauth-token.*)$/i.test(basename(target)) ||
       /[\\/]\.claude[\\/](?:projects|history[^\\/]*)[\\/]/i.test(target)) {
     throw new Error('Nguồn cấu hình trỏ tới dữ liệu riêng')
   }
-  return { target, info: await stat(target) }
+  const info = await stat(target)
+  // realpath cannot reveal a credential hard-linked under an allowed name.
+  if (info.isFile() && info.nlink > 1) throw new Error('Cấu hình nguồn có liên kết cứng')
+  return { target, info }
 }
 
 export async function mirrorCodexConfig(sourceHome: string, home: string) {
@@ -70,7 +82,7 @@ export async function mirrorCodexConfig(sourceHome: string, home: string) {
   await directory(home)
   const dest = join(home, 'config.toml')
   if ((await inspect(dest))?.isSymbolicLink()) throw new Error('Đích config.toml là liên kết')
-  await copyFile(source.target, dest, true)
+  await copyFile(source, dest, true)
   return 'copied'
 }
 
@@ -103,7 +115,7 @@ export async function linkConfig(provider: keyof typeof allowed, sourceHome: str
   } catch (error) {
     if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
     if (stat.isDirectory()) await symlink(target, dest, 'junction')
-    else await copyFile(target, dest, false)
+    else await copyFile(resolved, dest, false)
   }
   return true
 }

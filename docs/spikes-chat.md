@@ -2,6 +2,8 @@
 
 Ngày 2026-12-21 · [PLAN-chat §4](PLAN-chat.md) · [Nguồn fixture](../test/fixtures/README.md#chat-acp--2026-12-21)
 
+> **Đính chính sau review C0**. Chỉ dùng [PLAN-chat §4](PLAN-chat.md#4-kết-luận-c0-và-quy-tắc-smoke-c2c4) cho smoke. Những mô tả về bản sao, symlink hay home tạm có credential dưới đây là lịch sử thử nghiệm đã phát hiện rủi ro. Không tái sử dụng cho bất kỳ CLI nào.
+
 **Chọn hai bundle ESM một file trong VSIX và gọi trực tiếp `agy acp`.** Ghim `@agentclientprotocol/claude-agent-acp` 0.118.1, `@agentclientprotocol/codex-acp` 2.16.1 và `@agentclientprotocol/sdk` 2.15.0. Cả ba nói ACP v1. CLI trên máy là Claude Code 2.1.353, codex-cli 0.179.0 và agy 1.6.1.
 
 | Trạng thái | Giả thuyết | Kết quả |
@@ -32,7 +34,7 @@ Chọn model nhẹ trong danh sách và mức suy luận thấp khi có. ACP kh�
 
 ### Cài và bundle
 
-Các lệnh dưới đây mô tả phép đo, với R là repo, T là thư mục tạm, chạy trong T. Ba prefix riêng cài song song. Adapter npm chạy qua chính entry `dist/index.js`. Thư mục `out` nằm ngoài mọi cây `node_modules` vừa cài.
+Các lệnh dưới đây đã cập nhật banner theo review n1. Số đo trong bảng vẫn là bản gốc C0, với R là repo, T là thư mục tạm, chạy trong T. Ba prefix riêng cài song song. Adapter npm chạy qua chính entry `dist/index.js`. Thư mục `out` nằm ngoài mọi cây `node_modules` vừa cài.
 
 ```bash
 time npm install --prefix "$T/npm/claude-agent-acp" --no-fund --no-audit --loglevel=silent @agentclientprotocol/claude-agent-acp@0.118.1
@@ -41,20 +43,16 @@ time npm install --prefix "$T/npm/sdk" --no-fund --no-audit --loglevel=silent @a
 du -sh npm/*
 for package in claude-agent-acp codex-acp; do
   name=${package%%-*}
-  banner=''
-  if [ "$name" = claude ]; then
-    banner='import {createRequire as c0require} from "node:module";const require=c0require(import.meta.url);'
-  fi
   "$R/node_modules/.bin/esbuild" "npm/$package/node_modules/@agentclientprotocol/$package/dist/index.js" \
     --platform=node --target=node20.18 --bundle --minify --format=esm \
     --external:@openai/codex '--external:@anthropic-ai/claude-agent-sdk-*' \
-    --banner:js="$banner" --outfile="out/$name.mjs"
+    --banner:js='delete process.env.ELECTRON_RUN_AS_NODE;' --outfile="out/$name.mjs"
   wc -c < "out/$name.mjs"
   gzip -9nc "out/$name.mjs" | wc -c
 done
 ```
 
-esbuild 0.28.2. Bản CJS dùng cùng tham số với `--format=cjs`, banner rỗng và đuôi `.cjs`. Codex ESM đã có `createRequire` ở entry. Claude ESM giữ `import.meta` và thêm cầu nối require cho dependency CJS. Không cần copy worker, package.json hay file hỗ trợ vào `out` cho các luồng đã chạy.
+esbuild 0.28.2. Bản CJS dùng cùng tham số với `--format=cjs`, banner rỗng và đuôi `.cjs`. Codex ESM đã có `createRequire` ở entry. Bản đo Claude ESM có banner createRequire. Review n1 xác minh SDK tự tạo require, nên bản build hiện tại bỏ banner đó và cả hai entry xóa ELECTRON_RUN_AS_NODE ngay khi chạy. Không cần copy worker, package.json hay file hỗ trợ vào `out` cho các luồng đã chạy.
 
 | Adapter | JS ESM (byte) | gzip -9 (byte) | Thời gian build | CJS |
 |---|---:|---:|---:|---|
@@ -81,7 +79,7 @@ Claude npm cảnh báo JSON modules experimental trên 1.95.0. Package khai báo
 - `available_commands_update` có 34 tên riêng ở phiên đầu, 35 ở phiên thử quyền, gồm compact, goal, usage, context, model, effort, rename, mcp và plugin. Danh sách đầy đủ nằm trong [main](../test/fixtures/chat/claude-main.jsonl) và [perm](../test/fixtures/chat/claude-perm.jsonl). Cập nhật theo từng phiên.
 - `usage_update._meta["_claude/rateLimit"]` có status, rateLimitType, resetsAt epoch giây và unifiedWindows. Ví dụ utilization 0,88 trùng 88 trong `quota/status_update.params.pools[].meters[].usedPercent`. Trường sau dùng phần trăm và resetsAt ISO. Không nhân 100 hai lần. `result._meta.quota` chứa token_count và model_usage ở lượt hoàn tất, thiếu ở lượt huỷ Claude.
 
-**Sự cố cần lưu ý cho lần thử sau.** Theo cách smoke được phép ở C0, home tạm ban đầu có symlink `.credentials.json` tới mặc định. Khi gần hết hạn, CLI tự refresh. Đường dẫn tạm trở thành file thường, thời hạn tăng và refresh token khác bản gốc khi so trong bộ nhớ. Mốc sửa file gốc không đổi. Nếu máy chủ vô hiệu hoá bản cũ, lần refresh mặc định sau có thể thất bại. Không thử lại token cũ, không đồng bộ ngược và không giữ credential tạm. Với smoke System default sau này, dùng HOME mặc định và **unset** CLAUDE_CONFIG_DIR cùng các biến override, tránh symlink và tránh đặt biến này thành đường dẫn `~/.claude`. Extension không tự refresh.
+**Sự cố cần lưu ý cho lần thử sau.** Theo cách smoke được phép ở C0, home tạm ban đầu có symlink `.credentials.json` tới mặc định. Khi gần hết hạn, CLI tự refresh. Đường dẫn tạm trở thành file thường, thời hạn tăng và refresh token khác bản gốc khi so trong bộ nhớ. Mốc sửa file gốc không đổi. Nếu máy chủ vô hiệu hoá bản cũ, lần refresh mặc định sau có thể thất bại. Không thử lại token cũ, không đồng bộ ngược và không giữ credential tạm. Khi được chủ dự án cho phép smoke System default theo PLAN-chat §4, dùng HOME mặc định và **unset** CLAUDE_CONFIG_DIR cùng các biến override, tránh symlink và tránh đặt biến này thành đường dẫn `~/.claude`. Extension không tự refresh.
 
 ## 2. Codex
 
@@ -134,8 +132,8 @@ Chưa thử hai prompt đồng thời. C1 nên giữ một tiến trình mỗi p
 
 ## 6. Đề xuất sửa PLAN-chat
 
-1. **§3, C1** · Dùng `dist/agents/claude.mjs` và `dist/agents/codex.mjs` với phiên bản ghim đầu tài liệu. Chạy bằng process.execPath và ELECTRON_RUN_AS_NODE=1 trên desktop. Bắt buộc resolve CLI trước khi spawn, báo thiếu rõ ràng vì bundle không chứa binary dự phòng. Kiểm tiếp Windows shim, Remote và giấy phép tại phase tích hợp.
-2. **§3, §5** · SDK 2.15.0 đã thử bằng `client().onNotification('*', handler).connectWith(ndJsonStream(output, input), async ctx => …)` rồi `ctx.request('initialize', params)` trên cả ba. Dùng Web Streams, output ghi vào stdin và input đọc stdout. Đối chiếu thêm export `/unstable` cho các phương thức v1 chưa ổn định. Giữ thứ tự xử lý update và tách request id hai chiều.
+1. **§3, C1** · Dùng `dist/agents/claude.mjs` và `dist/agents/codex.mjs` với phiên bản ghim đầu tài liệu. Chạy bằng process.execPath và ELECTRON_RUN_AS_NODE=1 trên desktop. Bắt buộc resolve CLI trước khi spawn, báo thiếu rõ ràng vì bundle không chứa binary dự phòng. Giữ shim .cmd cho adapter. Chỉ đóng gói nội bộ, kiểm tiếp Windows và Remote ở C6.
+2. **§3, §5** · SDK 2.15.0 đã thử bằng `client().onNotification('*', handler).connectWith(ndJsonStream(output, input), async ctx => …)` rồi `ctx.request('initialize', params)` trên cả ba. Dùng Web Streams, output ghi vào stdin và input đọc stdout. Đối chiếu thêm export `/unstable` cho các phương thức v1 chưa ổn định. Giữ thứ tự xử lý update và tách request id hai chiều. Dùng connect cho phiên dài, connectWith cho probe.
 3. **§5–§7** · Đọc configOptions ngay cả khi thiếu models. Chọn quyền theo kind, trả optionId gốc. Đảm bảo mode hỏi quyền trước prompt vì Claude có thể khởi tạo ở auto. Không suy ra thành công từ end_turn hay suy ra người dùng bấm Dừng chỉ từ cancelled. Mỗi provider ở dưới đều phát **đủ** các update `available_commands_update`, `config_option_update`, `session_info_update`, `agent_message_chunk`, `usage_update`, `tool_call`, `tool_call_update` và `user_message_chunk` khi tính cả load. Không quan sát thấy plan hay agent_thought_chunk ở các lượt ngắn.
 
 | Provider | RPC permission → optionId đã chọn | Sau từ chối · tool / lượt | Sự kiện bổ sung thực thấy |
@@ -145,7 +143,7 @@ Chưa thử hai prompt đồng thời. C1 nên giữ một tiến trình mỗi p
 | agy | id chuỗi "1" → deny | failed / end_turn | turnUsage trong usage_update |
 
 4. **§3, §7** · Dùng quota/status_update cho cửa sổ khi có, phân biệt context với quota tài khoản và giữ polling v1. Chỉ đưa dữ liệu cần hiển thị sang webview. Hai dạng thông báo auth có thể cùng chứa dữ liệu cá nhân. Tránh log chuỗi thô hoặc lọc từng chunk độc lập vì đường dẫn trong câu trả lời Claude đã bị chia giữa các chunk.
-5. **§4, C2–C4** · Tránh symlink credential Claude như §1, giữ home tạm cho Codex và cổng M2 như §3. Trong C0 không thử login, logout, bypass, steering, chạy tool sau khi cho phép hay sửa credential mặc định.
+5. **§4, C2–C4** · Cả Claude và Codex chỉ được chạy có credential tại chỗ theo PLAN-chat §4. Giữ cổng M2 agy như §3. Trong C0 không thử login, logout, bypass, steering, chạy tool sau khi cho phép hay sửa credential mặc định.
 
 ### Kiểm tra dữ liệu và dọn dẹp
 

@@ -1,7 +1,7 @@
 import { commands, Uri, l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
-import type { TerminalManager } from './core/terminalManager'
+import type { Resume, TerminalManager } from './core/terminalManager'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from './core/types'
 import type { UsageService } from './core/usageService'
 import type { Action } from './ui/protocol'
@@ -37,7 +37,7 @@ export function accountCommands(context: CommandContext) {
     return true
   }
 
-  async function open(account: Account, login: boolean, newTab: boolean = false) {
+  async function open(account: Account, login: boolean, newTab: boolean = false, resume?: Resume) {
     const adapter = providers.get(account.provider)
     if (!adapter || opening.has(account.id) || removing.has(account.id)) return
     opening.add(account.id)
@@ -49,7 +49,7 @@ export function accountCommands(context: CommandContext) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }
-      if (!signal.aborted) await manager.open(account, adapter, { login, newTab })
+      if (!signal.aborted) await manager.open(account, adapter, { login, newTab, resume })
     } finally { opening.delete(account.id) }
   }
 
@@ -129,7 +129,7 @@ export function accountCommands(context: CommandContext) {
     }
   }
 
-  async function run(action: Action | 'addAccount', id?: string, newTab = false) {
+  async function run(action: Action | 'addAccount', id?: string, newTab = false, resume?: Resume) {
     try {
       if (action === 'addAccount') return await add()
       if (action === 'refresh') {
@@ -154,7 +154,7 @@ export function accountCommands(context: CommandContext) {
       } else if (action === 'activate') {
         const provider = providers.get(selected.provider)
         if (provider?.isolation === 'shared-switch') await provider.activate?.(selected)
-      } else await open(selected, action === 'login', newTab)
+      } else await open(selected, action === 'login', newTab, resume)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
       log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))

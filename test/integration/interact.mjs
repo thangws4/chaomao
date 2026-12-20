@@ -65,6 +65,7 @@ if (action === 'isolated') {
   const ready = 'document.querySelector("footer small").textContent === "Sẵn sàng"'
   await check(ready, 'Chưa mở được phiên')
   if (action === 'chat') {
+    await check('document.querySelector("aside")?.textContent.includes("không thể hoàn tác")', 'Thiếu cảnh báo quyền CLI')
     await prompt('permission')
     await check('!!document.querySelector(".permission button:enabled")', 'Thiếu quyền')
     await check('document.querySelector(".assistant")?.textContent.includes("blue boat") && !!document.querySelector(".thinking") && !!document.querySelector(".plan")', 'Không nhận đủ stream')

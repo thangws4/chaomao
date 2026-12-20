@@ -38,6 +38,13 @@ export function quoteArgv(argv: readonly string[], shell: Shell) {
   }
 }
 
+export interface Resume { sessionId: string; cwd: string }
+
+export function canResume(provider: Account['provider'], id: unknown): id is string {
+  return provider !== 'antigravity' && typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) &&
+    !id.startsWith('-') && id !== '.' && id !== '..'
+}
+
 interface Terminal {
   readonly name: string
   readonly shellIntegration?: { executeCommand(command: string, args: string[]): unknown }
@@ -50,7 +57,7 @@ interface TerminalHost<T extends Terminal> {
   shell(): string
   reuse(): boolean
   column(names: Set<string>): number
-  create(name: string, env: Env, column: number): T
+  create(name: string, env: Env, column: number, cwd?: string): T
   onIntegration(handler: (terminal: T) => void): { dispose(): void }
   onEnd(handler: (terminal: T, execution: unknown) => void): { dispose(): void }
   onClose(handler: (terminal: T) => void): { dispose(): void }
@@ -105,10 +112,12 @@ export class TerminalManager<T extends Terminal> {
     return [...this.owners.keys()].filter(t => this.owner(t) === id)
   }
 
-  open(account: Account, adapter: ProviderAdapter, options: { newTab?: boolean, login?: boolean } = {}) {
+  open(account: Account, adapter: ProviderAdapter, options: { newTab?: boolean, login?: boolean, resume?: Resume } = {}) {
     if (adapter.id !== account.provider) throw new Error('Sai nhà cung cấp')
     const id = account.id
-    const reuse = !options.newTab && !options.login && this.host.reuse()
+    const resume = options.resume
+    if (resume && (options.login || !canResume(account.provider, resume.sessionId))) throw new Error('Phiên không hợp lệ')
+    const reuse = !resume && !options.newTab && !options.login && this.host.reuse()
     if (reuse) {
       const existing = this.terminals(id).filter(t => !this.loginTabs.has(t)).at(-1)
       if (existing) {
@@ -119,10 +128,14 @@ export class TerminalManager<T extends Terminal> {
       if (pending) return pending
     }
     const creating = adapter.prepareHome(account).then(() => {
-      const argv = options.login ? adapter.loginArgs(account) : adapter.launchArgs(account)
+      const argv = options.login ? adapter.loginArgs(account) : [...adapter.launchArgs(account)]
+      if (resume) {
+        if (account.provider === 'codex' && !account.isSystemDefault && !argv.includes('--no-daemon')) argv.push('--no-daemon')
+        argv.push(account.provider === 'codex' ? 'resume' : '--resume', resume.sessionId)
+      }
       const env = adapter.env(account, 'shell')
       const name = providerNames[account.provider]
-      return this.create(id, name + ' · ' + account.label, env, argv, options.login)
+      return this.create(id, name + ' · ' + account.label, env, argv, options.login, resume?.cwd)
     })
     if (!reuse) return creating
     this.pending.set(id, creating)
@@ -144,12 +157,12 @@ export class TerminalManager<T extends Terminal> {
     })
   }
 
-  async create(id: string, name: string, env: Env, argv: string[], login = false) {
+  async create(id: string, name: string, env: Env, argv: string[], login = false, cwd?: string) {
     if (this.disposed) throw new Error('Terminal manager đã đóng')
     const shell = shellKind(this.host.shell())
     const command = shell === 'unknown' ? undefined : quoteArgv(argv, shell)
     const names = new Set([...this.owners.keys()].map(t => t.name))
-    const terminal = this.host.create(name, env, this.host.column(names))
+    const terminal = this.host.create(name, env, this.host.column(names), cwd)
     if (login) this.loginTabs.add(terminal)
     this.owners.set(terminal, id)
     this.changed.fire(id)
@@ -158,7 +171,7 @@ export class TerminalManager<T extends Terminal> {
     if (!this.owners.has(terminal)) return terminal
     try {
       let execution: unknown
-      // Chỉ dùng overload argv với đối số cố định của adapter.
+      // Chỉ dùng overload argv với đối số đã kiểm tra.
       if (terminal.shellIntegration && argv.every(arg => /^[a-zA-Z0-9._-]+$/.test(arg))) {
         execution = terminal.shellIntegration.executeCommand(argv[0], argv.slice(1))
       } else terminal.sendText(command ?? quoteArgv(argv, shell))

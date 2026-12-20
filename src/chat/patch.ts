@@ -30,6 +30,7 @@ export function project(item: ChatItem, cwd: string): ChatItem {
     }
     case 'plan': return { ...item, entries: item.entries.map(e => ({ ...e, content: display(e.content) })) }
     case 'subagent': return { ...item, name: display(item.name), task: display(item.task), state: display(item.state) }
+    case 'auth': return { kind: item.kind, id: item.id, state: item.state }
     case 'error': return { ...item, message: display(item.message) }
   }
 }

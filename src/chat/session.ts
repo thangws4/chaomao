@@ -1,8 +1,8 @@
 import type { ClientContext, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
+import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
 import { connect } from './acpClient'
-import type { LaunchSpec } from './agents'
-import type { ChatHost } from './host'
+import { MissingNode, OutdatedClaude, type LaunchSpec } from './agents'
 import { Transcript } from './model'
 import type { Status } from './protocol'
 
@@ -16,12 +16,13 @@ export class Session {
   private ctx?: ClientContext
   private spec?: LaunchSpec
   private turn?: AbortController
+  private queued?: string
+  get hasQueuedPrompt() { return this.queued !== undefined }
   private readonly pending = new Map<string, (index?: number) => void>()
   private task?: Promise<void>
   private timeout?: NodeJS.Timeout
-  private release?: () => void
 
-  constructor(readonly host: ChatHost, private readonly change: (index?: number) => void,
+  constructor(readonly cwd: string, private readonly change: (index?: number) => void,
     private readonly trace: (line: string) => void) {
     this.model = new Transcript(change)
   }
@@ -37,26 +38,32 @@ export class Session {
       const spec = await launch
       if (signal.aborted) return
       if (!spec) return this.fail(l10n.t('Không tìm thấy CLI trong PATH.'))
+      if (spec.untestedCodex) this.model.put({ kind: 'notice', id: this.model.nextId,
+        text: l10n.t('Bản Codex này khác bản 0.179.0 đã kiểm thử với adapter.') })
       this.spec = spec
       this.sessionId = load
-      await connect(spec, this.host, {
+      await connect(spec, this.cwd, {
         trace: this.trace,
         update: ({ sessionId, update }) => {
           if (signal.aborted || (this.sessionId && sessionId !== this.sessionId)) return
           this.model.update(update)
+          if (update.sessionUpdate === 'current_mode_update' && this.ctx && this.model.mode !== spec.mode) {
+            this.fail(l10n.t('Chế độ quyền đã thay đổi. Hãy mở phiên mới.'))
+          }
           spec.observe?.({ type: 'update', update })
         },
         permission: (p, s) => this.ask(p, s),
-        authorize: id => {
-          if (id !== this.sessionId || !this.turn) throw Error('session')
-          return this.turn.signal
+        notification: (method, params) => {
+          if (method === 'auth/status_update' && params && typeof params === 'object' &&
+              'state' in params && params.state === 'unauthenticated') this.requireLogin()
+          spec.observe?.({ type: 'notification', method, params })
         }
       }, signal, async ctx => {
         const init = await ctx.request('initialize', { protocolVersion: 1,
-          clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true } })
+          clientCapabilities: {} })
         if (init.protocolVersion !== 1 || (load && !init.agentCapabilities?.loadSession)) throw Error('ACP')
         spec.observe?.({ type: 'initialize', result: init })
-        const params = { cwd: this.host.cwd, mcpServers: [], _meta: spec.meta }
+        const params = { cwd: this.cwd, mcpServers: [], _meta: spec.meta }
         const result = load ? await ctx.request<LoadSessionResponse>('session/load', { ...params, sessionId: load })
           : await ctx.request<NewSessionResponse>('session/new', params)
         const sessionId = load ?? (result && 'sessionId' in result ? result.sessionId : undefined)
@@ -74,22 +81,30 @@ export class Session {
         clearTimeout(this.timeout)
         this.model.finish()
         this.set('idle')
-        await new Promise<void>(resolve => { this.release = resolve })
       })
       if (!signal.aborted) this.fail(l10n.t('Mất kết nối với CLI.'))
-    } catch {
-      if (!signal.aborted) this.fail(load ? l10n.t('Không thể khôi phục phiên. Hãy mở phiên mới.') :
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof RequestError && error.code === -32000) return this.requireLogin()
+      if (error instanceof MissingNode) return this.fail(l10n.t('Codex cài bằng npm cần node trong PATH của VS Code.'))
+      if (error instanceof OutdatedClaude) return this.fail(l10n.t('Hãy cập nhật Claude Code lên 2.1.327 hoặc mới hơn.'))
+      this.fail(load ? l10n.t('Không thể khôi phục phiên. Hãy mở phiên mới.') :
         l10n.t('Không mở được phiên. Kiểm tra CLI, đăng nhập và chế độ quyền.'))
     } finally {
       clearTimeout(this.timeout)
-      this.release?.()
-      await this.host.dispose()
     }
   }
 
   private set(status: Status) {
     this.status = status
     this.change()
+  }
+
+  private requireLogin() {
+    this.lifetime.abort()
+    this.finish()
+    this.model.put({ kind: 'auth', id: this.model.nextId, state: 'unauthenticated' })
+    this.set('failed')
   }
 
   private fail(message: string) {
@@ -124,8 +139,12 @@ export class Session {
     })
   }
 
-  choose(id: string, index: number) {
-    if (this.pending.keys().next().value === id) this.pending.get(id)?.(index)
+  async choose(id: string, index: number, confirmAlways?: () => Promise<boolean>) {
+    if (this.pending.keys().next().value !== id) return
+    const item = this.model.items[Number(id)]
+    if (item?.kind !== 'permission' || !item.options[index]) return
+    if (item.options[index].kind === 'allow_always' && !await confirmAlways?.()) return
+    this.pending.get(id)?.(index)
   }
 
   private finish() {
@@ -136,7 +155,13 @@ export class Session {
     this.model.finish()
   }
 
-  async prompt(text: string) {
+  enqueue(text: string) {
+    if (this.status !== 'running' || this.hasQueuedPrompt) return
+    this.queued = text
+    this.change()
+  }
+
+  async prompt(text: string): Promise<void> {
     if (this.status !== 'idle' || !this.ctx || !this.sessionId || this.lifetime.signal.aborted) return
     if (!this.spec || this.model.mode !== this.spec.mode) {
       this.fail(l10n.t('Chế độ quyền đã thay đổi. Hãy mở phiên mới.'))
@@ -145,23 +170,31 @@ export class Session {
     this.model.begin(text)
     this.turn = new AbortController()
     this.set('running')
+    let next: string | undefined
     try {
       const response = await this.ctx.request('session/prompt', {
         sessionId: this.sessionId, prompt: [{ type: 'text', text }]
       })
       this.spec.observe?.({ type: 'turn', result: response })
+      if (response.stopReason === 'end_turn' && !this.lifetime.signal.aborted && !this.turn.signal.aborted) next = this.queued
       if (response.stopReason === 'cancelled') this.model.put({
         id: this.model.nextId, kind: 'notice', text: l10n.t('Lượt đã bị hủy.')
       })
     } catch (error) {
       if (this.lifetime.signal.aborted) return
+      if (error instanceof RequestError && error.code === -32000) return this.requireLogin()
       const quota = error instanceof Error && /quota|rate.limit|429/i.test(error.message)
       this.model.put({ kind: 'error', id: this.model.nextId, retryable: true, message: quota
         ? l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.') : l10n.t('CLI không hoàn thành lượt. Hãy thử lại.') })
     } finally {
       this.finish()
+      if (this.queued && !next && !this.lifetime.signal.aborted) {
+        this.model.put({ kind: 'notice', id: this.model.nextId, text: l10n.t('Đã hủy yêu cầu đang chờ gửi.') })
+      }
+      this.queued = undefined
       if (!this.lifetime.signal.aborted) this.set('idle')
     }
+    if (next) await this.prompt(next)
   }
 
   async cancel() {
@@ -181,7 +214,6 @@ export class Session {
     }
     this.lifetime.abort()
     this.finish()
-    this.release?.()
     await this.task
   }
 }

@@ -6,7 +6,7 @@ const entries = [
     entryPoints: [`node_modules/@agentclientprotocol/${pkg}/dist/index.js`],
     outfile: `dist/agents/${pkg.split("-")[0]}.mjs`, platform: "node", target: "node20.18", format: "esm",
     external: ["@openai/codex", "@anthropic-ai/claude-agent-sdk-*"],
-    banner: pkg.startsWith("claude") ? { js: 'import {createRequire} from "node:module";const require=createRequire(import.meta.url);' } : undefined
+    banner: { js: 'delete process.env.ELECTRON_RUN_AS_NODE;' }
   })),
   { entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs',
     platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'] },

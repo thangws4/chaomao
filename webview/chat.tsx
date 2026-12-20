@@ -23,7 +23,7 @@ function Text({ tab, text }: { tab: string; text: string }) {
   </>)}{text.slice(links.at(-1)?.end ?? 0)}</>
 }
 
-function Message({ item, tab, first }: { item: ChatItem; tab: string; first: boolean }) {
+function Message({ item, tab, first, readOnly }: { item: ChatItem; tab: string; first: boolean; readOnly: boolean }) {
   const t = strings
   switch (item.kind) {
     case 'user': return <><strong>{t.user}</strong><div>{item.text}</div></>
@@ -37,8 +37,10 @@ function Message({ item, tab, first }: { item: ChatItem; tab: string; first: boo
     case 'permission': return <><strong>{t.permission}</strong><div>{item.title}</div>
       {item.resolved === undefined ? item.options.map(({ kind, name }, option) =>
         <button disabled={!first} title={name} data-kind={kind}
-          onClick={() => send({ type: 'permission', tab, id: item.id, option })}>{t[kind]}</button>) :
+          onClick={() => send({ type: 'permission', tab, id: item.id, option })}>{readOnly && kind === 'reject_once' ? t.rejectCancel : t[kind]}</button>) :
         <small>{item.options[Number(item.resolved)] ? t[item.options[Number(item.resolved)].kind] : t.cancelled}</small>}</>
+    case 'auth': return <><div>{t.signedOut}</div>
+      <button onClick={() => send({ type: 'login', tab })}>{t.login}</button></>
     case 'error': return <div role="alert">{item.message}</div>
     case 'notice': return <small>{item.text}</small>
     case 'subagent': return <div>{item.name} · {item.task} · {item.state}</div>
@@ -65,9 +67,10 @@ function Conversation({ current, items }: { current: Tab; items: ChatItem[] }) {
     }
   }, [first?.id])
   const running = ['running', 'permission', 'stopping'].includes(current.status)
+  const canQueue = current.status === 'running' && !current.queued
   const submit = () => {
-    if (!draft.trim() || current.status !== 'idle') return
-    send({ type: 'prompt', tab, text: draft })
+    if (!draft.trim() || (current.status !== 'idle' && !canQueue)) return
+    send({ type: canQueue ? 'enqueue' : 'prompt', tab, text: draft })
     setDraft('')
     drafts.delete(tab)
     setOffset(0)
@@ -80,10 +83,16 @@ function Conversation({ current, items }: { current: Tab; items: ChatItem[] }) {
     }}>
       {start > 0 && <button onClick={() => setOffset(offset + 300)}>{strings.earlier}</button>}
       {items.slice(start, end).map(item => <article key={item.id} class={item.kind}>
-        <Message tab={tab} item={item} first={first === item}/>
+        <Message tab={tab} item={item} first={first === item} readOnly={current.readOnly}/>
       </article>)}
       {offset > 0 && <button onClick={() => setOffset(Math.max(0, offset - 300))}>{strings.later}</button>}
     </main>
+    <aside>
+      {current.canResume && <button onClick={() => send({ type: 'resume', tab })}>{strings.resume}</button>}
+      {current.status !== 'starting' && current.status !== 'failed' &&
+        <strong>{current.readOnly ? strings.readOnly : strings.manual} · </strong>}
+      {strings.safety}
+    </aside>
     <footer>
       <small role="status">{strings.status[current.status]}</small>
       <textarea rows={3} maxLength={100000} value={draft} placeholder={strings.input} aria-label={strings.input}
@@ -91,8 +100,12 @@ function Conversation({ current, items }: { current: Tab; items: ChatItem[] }) {
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
         }}/>
-      {running ? <button disabled={current.status === 'stopping'} onClick={() => send({ type: 'cancel', tab })}>{strings.stop}</button>
-        : <button disabled={current.status !== 'idle' || !draft.trim()} onClick={submit}>{strings.send}</button>}
+      <div>
+        {current.queued && <small>{strings.queued}</small>}
+        {canQueue && !!draft.trim() && <button onClick={submit}>{strings.enqueue}</button>}
+        {running ? <button disabled={current.status === 'stopping'} onClick={() => send({ type: 'cancel', tab })}>{strings.stop}</button>
+          : <button disabled={current.status !== 'idle' || !draft.trim()} onClick={submit}>{strings.send}</button>}
+      </div>
     </footer>
   </>
 }

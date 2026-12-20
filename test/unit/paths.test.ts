@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { link, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { homeRoot, linkConfig, mirrorCodexConfig, prepareDirectory } from '../../src/core/paths'
@@ -56,4 +56,29 @@ it.skipIf(process.platform === 'win32')('phân biệt thiếu, symlink dotfiles,
   await mkdir(linked)
   await symlink(join(source, 'dotfile'), join(linked, 'config.toml'))
   await expect(mirrorCodexConfig(source, linked)).rejects.toThrow()
+})
+
+it('từ chối hard link credential mang tên cấu hình hợp lệ của cả hai CLI', async () => {
+  const source = join(home, 'hard-links')
+  const dest = join(home, 'no-copy')
+  await mkdir(source)
+  for (const [file, alias] of [['auth.json', 'config.toml'], ['.credentials.json', 'settings.json']]) {
+    await writeFile(join(source, file), '{}')
+    await link(join(source, file), join(source, alias))
+  }
+  await expect(mirrorCodexConfig(source, dest)).rejects.toThrow(/liên kết cứng/)
+  await expect(linkConfig('claude', source, dest, 'settings.json')).rejects.toThrow(/liên kết cứng/)
+  await expect(lstat(dest)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it.skipIf(process.platform === 'win32')('không sao chép config.toml trỏ vào credential hay profile Orca', async () => {
+  for (const path of ['auth.json', '.credentials.json', 'credential-user-scope/data', '.config/orca/profile']) {
+    const dir = join(home, randomUUID())
+    const dest = join(dir, 'copy')
+    await mkdir(join(dir, path, '..'), { recursive: true })
+    await writeFile(join(dir, path), '{}')
+    await symlink(path, join(dir, 'config.toml'))
+    await expect(mirrorCodexConfig(dir, dest)).rejects.toThrow(/dữ liệu riêng/)
+    await expect(lstat(dest)).rejects.toMatchObject({ code: 'ENOENT' })
+  }
 })
