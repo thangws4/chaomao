@@ -1,12 +1,13 @@
 # Nguồn fixture
 
-Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các mục “thật” lấy trên Linux trong [spike](../../docs/spikes.md). Số id trong envelope Codex là số thứ tự request. Mẫu dựng tay chỉ kiểm cấu trúc và các nhánh parser.
+Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các mục “thật” lấy trên Linux trong [spike v1](../../docs/spikes.md) hoặc ghi nguồn riêng bên dưới. Số id trong envelope Codex là số thứ tự request. Mẫu dựng tay chỉ kiểm cấu trúc và các nhánh parser.
 
 | File | Phiên bản | Nguồn và xử lý |
 |---|---|---|
+| `claude-usage-200.json` | User-Agent 2.1.337 | Phản hồi thật GET usage ngày 2026-12-20, HTTP 200. Đã redact bằng `scripts/capture-claude-usage.mjs`, giữ cấu trúc, mốc ISO, hai số `utilization`, boolean và null. Che cả `limits[].percent` và tên nhóm. [Kiểm lại tại T0](../../docs/spikes-terminal.md#m1). |
 | `claude-usage-401-revoked.json` | Claude 2.1.337 | Thật, GET usage trả 401 revoked, lọc request_id (§2.3). |
 | `claude-usage-401-invalid.json` | Claude 2.1.337 | Thật, GET với bearer sai chủ đích, lọc request_id (§2.3). |
-| `claude-usage-public.json` | CLI chưa rõ | Mẫu công khai [Caleb, tháng 1/2026](https://caleb.software/posts/claude-usage-api.html), giữ các trường gốc. Chưa đạt M1. |
+| `claude-usage-public.json` | CLI chưa rõ | Mẫu công khai [Caleb, tháng 1/2026](https://caleb.software/posts/claude-usage-api.html), giữ các trường gốc. |
 | `claude-status-signed-in.json` | Claude 2.1.337 | Thật, §2.1, che đường dẫn, thời hạn, email và tổ chức. |
 | `claude-status-signed-out.json` | Claude 2.1.337 | Thật, §2.1, home rỗng, che đường dẫn. |
 | `credentials-expired-synthetic.json` | Claude 2.1.337 | Dựng tay từ schema §2.2, chỉ giữ epoch ms đã qua và placeholder. |
@@ -25,4 +26,4 @@ Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các m�
 | `agy-usage-not-eligible-synthetic.txt` | agy 1.6.1 | Dựng tay từ schema thông báo trong changelog (review m9), bỏ tiền tố và URL của stderr thật. |
 | `agy-usage-buckets-synthetic.json` | agy 1.6.1 | Dựng tay từ schema Go §4.2 và changelog V8, nhóm rỗng, chỉ số lượng, thiếu cả hai số, thiếu reset, disabled. |
 
-Chưa có Claude 200 thật, 429, schema lỗi, chi tiết window theo model, key lạ, mảng limits hay credits bật. Chưa có lỗi hết hạn thật Codex/agy và text agy khi dùng API key. Không suy diễn các body này từ tên field hoặc status.
+Chưa có mẫu Claude 429 thật, window theo model có dữ liệu hay credits bật. Chưa có lỗi hết hạn thật Codex/agy và text agy khi dùng API key. Không suy diễn các body này từ tên field hoặc status.

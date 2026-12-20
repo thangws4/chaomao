@@ -96,3 +96,4 @@ Chat UI có cấu trúc (bỏ — chủ dự án không cần), chia đôi màn 
 
 ## 7. Nhật ký thay đổi
 - 2026-12-20: Thay thế `docs/PLAN-chat.md` (hiểu sai yêu cầu — chủ dự án muốn giao diện cho terminal, không phải chat). Fixture `claude-usage-200.json` thu được trong lúc chạy C0 bị huỷ được giữ để đóng cổng M1.
+- 2026-12-20 · [T0](spikes-terminal.md) đóng M1. Hai đường dẫn §2 không đủ trên stable 1.151.1. Prototype thử thêm `node_modules.asar/node-pty` sau `node_modules.asar.unpacked/node-pty` và nạp thành công. Xterm 5.5.0 cần style inline ở cả thẻ và thuộc tính, script vẫn chỉ nonce. Spike dùng ngưỡng đọc lại 512 KiB dưới watermark 1 MiB. Chỉ cài dependency trong thư mục tạm. Smoke chạy trực tiếp CLI với home tường minh theo yêu cầu T0, tách khỏi phép thử Bash. Claude dừng ở chọn theme. Xem đề xuất cho T1–T3 cuối báo cáo, chưa thay đổi code sản phẩm.
