@@ -1,0 +1,7 @@
+{
+  "id": 3,
+  "error": {
+    "code": -32603,
+    "message": "error sending request to backend"
+  }
+}

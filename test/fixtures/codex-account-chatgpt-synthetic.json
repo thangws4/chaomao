@@ -1,0 +1,13 @@
+{
+  "id": 2,
+  "result": {
+    "account": {
+      "type": "chatgpt",
+      "email": null,
+      "planType": "team",
+      "workspaceName": null
+    },
+    "userId": null,
+    "requiresOpenaiAuth": true
+  }
+}

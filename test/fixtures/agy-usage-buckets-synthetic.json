@@ -1,0 +1,34 @@
+{
+  "status": "SUCCESS",
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Empty",
+          "buckets": []
+        },
+        {
+          "name": "Mixed",
+          "buckets": [
+            {
+              "name": "Count",
+              "remaining_amount": 3
+            },
+            {
+              "name": "Unknown"
+            },
+            {
+              "name": "Disabled",
+              "disabled": true
+            },
+            {
+              "name": "No reset",
+              "remaining_fraction": 0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
