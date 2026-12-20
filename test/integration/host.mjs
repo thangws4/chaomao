@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 
 export async function host(version, suite, prepare) {
+  const manifest = JSON.parse(await readFile('package.json', 'utf8'))
   const home = await mkdtemp(resolve(tmpdir(), 'agent-host-'))
   const dir = (...args) => resolve(home, ...args)
   const original = process.env
@@ -13,14 +14,31 @@ export async function host(version, suite, prepare) {
     const bin = dir('bin')
     await mkdir(bin)
     await symlink(process.execPath, dir('bin/node'))
+    if (suite === 'suite.cjs') await writeFile(dir('version-failure'), '')
     for (const cli of ['claude', 'codex', 'agy']) {
       await writeFile(dir('bin', cli), `#!/bin/sh
+if [ "$1" = "--version" ] && [ "${cli}" = codex ] && [ -f "$HOME/version-failure" ]; then
+  unlink "$HOME/version-failure"
+  exit 1
+fi
 if [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi
+if [ "$1" = login ] && [ "${cli}" = codex ]; then
+  case "$CODEX_HOME" in
+    "$HOME"/.agent-accounts/codex/*) touch "$CODEX_HOME/demo-ready"; exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
 if [ "$1" = "app-server" ]; then
   read -r input
   echo '{"id":1,"result":{"userAgent":"test"}}'
   read -r input
   read -r input
+  if [ -n "$CODEX_HOME" ] && [ -f "$CODEX_HOME/demo-ready" ]; then
+    echo '{"id":2,"result":{"account":{"type":"chatgpt","planType":"team"}}}'
+    read -r input
+    echo '{"id":3,"result":{"rateLimits":{"primary":{"usedPercent":38,"windowDurationMins":300},"secondary":{"usedPercent":71,"windowDurationMins":10080}}}}'
+    exit 0
+  fi
   echo '{"id":2,"result":{"account":null}}'
   exit 0
 fi
@@ -36,7 +54,8 @@ read -r input
       HOME: home, USERPROFILE: home, SHELL: '/bin/bash', PATH: bin + ':/usr/bin:/bin',
       LANG: 'C.UTF-8', DISPLAY: original.DISPLAY, XAUTHORITY: original.XAUTHORITY,
       DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + dir('no-bus'),
-      VSCODE_SKIP_GETTING_SHELL_ENV: '1', NODE_EXECUTABLE: process.execPath
+      VSCODE_SKIP_GETTING_SHELL_ENV: '1', NODE_EXECUTABLE: process.execPath,
+      TEST_EXTENSION_ID: manifest.publisher + '.' + manifest.name
     }
     if (suite === 'suite.cjs') {
       process.env.CODEX_HOME = dir('inherited')
@@ -75,7 +94,7 @@ read -r input
         const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
         if (!result.startsWith('PASS ')) throw new Error(result)
         console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
-          ' · activate · add · openTerminal · reuse · Shift · env · remove')
+          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · env · remove · simulated login · quota')
       } finally { clearTimeout(timer) }
       return
     }

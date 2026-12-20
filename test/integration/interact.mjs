@@ -15,7 +15,16 @@ async function enter() {
     { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
 }
 const picker = 'document.querySelector(".quick-input-widget")'
-if (action === 'add') {
+if (action === 'isolated') {
+  await until(picker + '?.innerText.includes("Codex")', 'Chưa mở QuickPick')
+  await send('Input.insertText', { text: 'Codex' })
+  await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.trim() === "Codex"',
+    'Thiếu lựa chọn Codex riêng')
+  await enter()
+  await until(picker + '?.innerText.includes("Tên tài khoản")', 'Chưa mở InputBox')
+  await send('Input.insertText', { text: 'Demo' })
+  await enter()
+} else if (action === 'add') {
   await until(picker + '?.innerText.includes("Codex")', 'Chưa mở QuickPick')
   await send('Input.insertText', { text: 'Codex System default' })
   await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("Codex · System default")',
@@ -39,6 +48,15 @@ if (action === 'add') {
   assert.ok(frame, 'Không tìm thấy sidebar')
   if (action === 'empty') {
     await until('!!document.querySelector(".empty") && !document.querySelector("article")', 'Sidebar chưa rỗng', frame)
+  } else if (action === 'missing') {
+    await until('document.querySelector(".note code")?.textContent === "codex"', 'Thiếu cảnh báo khi dò CLI lỗi', frame)
+  } else if (action === 'recovered') {
+    await until('!document.querySelector(".note") && !!document.querySelector(".dot.not_signed_in")',
+      'Vẫn báo thiếu CLI dù app-server đã trả lời', frame)
+  } else if (action === 'quota') {
+    await until(`document.querySelector("article .plan")?.textContent === "team" &&
+      [...document.querySelectorAll("article progress")].map(p => p.value).join() === "38,71"`,
+      'Chưa cập nhật gói và hai hạn mức sau đăng nhập khi tắt polling', frame)
   } else {
     assert.equal(action, 'shift')
     await until('!!document.querySelector("article .name")', 'Thiếu nút mở', frame)

@@ -19,6 +19,7 @@ interface CommandContext {
   cancelIdentity(id: string): Promise<void>
   refreshIdentity(id: string): Promise<void>
   onRemoved(id: string): void
+  onCliDetected(provider: ProviderId, installed: boolean): void
   showGuide(): Promise<void>
 }
 
@@ -41,7 +42,9 @@ export function accountCommands(context: CommandContext) {
     opening.add(account.id)
     try {
       if (!account.isSystemDefault && await blocked(account.provider)) return
-      if (!await adapter.detectCli(signal)) {
+      const cli = await adapter.detectCli(signal)
+      context.onCliDetected(account.provider, !!cli)
+      if (!cli) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }

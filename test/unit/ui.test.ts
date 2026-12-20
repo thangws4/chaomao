@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import type { UsageSnapshot, UsageWindow } from '../../src/core/types'
-import { validate, type StateMessage } from '../../src/ui/protocol'
+import { statusOf, validate, type StateMessage } from '../../src/ui/protocol'
 import { byQuota } from '../../src/ui/quota'
-import { countdown, localTime, percent } from '../../webview/format'
+import { countdown, localTime, percent, relativeAge } from '../../webview/format'
 import { move, reduce, type Model } from '../../webview/state'
 
 const accounts = ['a','b','c','d'].map((id,i) => ({
@@ -38,10 +38,33 @@ it('tick theo độ lệch đồng hồ host, đổi nhóm được giữ qua sn
   expect(first.collapsed).toEqual([])
 })
 it('đếm ngược làm tròn lên, giữ giờ địa phương và không báo cạn sớm', () => {
-  const units = { hour: 'g', minute: 'p' }
+  const units = { day: 'n', hour: 'g', minute: 'p' }
   expect([1, -1, 3900000, 7980000].map(ms => countdown(ms, units))).toEqual(['1p','0p','1g 05p','2g 13p'])
-  expect(localTime(new Date(2026, 5, 3, 14, 30).getTime(), 'en-US')).toBe('14:30')
+  expect(countdown(24 * 3600000, units)).toBe('1n 00g')
+  expect(countdown(123 * 3600000, units)).toBe('5n 03g')
   expect([0, 33.8, 99.99, 104].map(percent)).toEqual(['0%', '34%', '99%', '100%'])
+})
+it('qua nửa đêm thêm ngày địa phương ngay cả khi chỉ còn vài phút', () => {
+  const now = new Date(2026, 11, 31, 23, 55).getTime()
+  const next = new Date(2027, 0, 1, 0, 5).getTime()
+  expect(localTime(next, now, 'en-GB')).toMatch(/01\/01.*00:05/)
+  expect(localTime(next, next - 60_000, 'en-GB')).toBe('00:05')
+  expect(localTime(next, now, 'invalid_locale')).not.toBe('00:05')
+})
+it('đổi đơn vị tuổi dữ liệu theo số phút, giờ và ngày đã qua', () => {
+  expect([59, 60, 1439, 4320].map(m => relativeAge(m * 60_000, 'vi'))).toEqual([
+    '59 phút trước', '1 giờ trước', '23 giờ trước', '3 ngày trước'
+  ])
+})
+it('chỉ báo đang tải ở lần đầu và giữ cả trạng thái lỗi trong lúc cập nhật', () => {
+  const row = { ...accounts[0], loading: true }
+  const provider = state.providers[0]
+  expect(statusOf(row, provider)).toBe('loading')
+  expect(statusOf(row, provider, state.usage.a)).toBe('ok')
+  expect(statusOf(row, provider, { ...state.usage.a, status: 'not_signed_in' })).toBe('not_signed_in')
+  const missing = { ...state.usage.a, status: 'cli_missing' as const }
+  expect(statusOf(accounts[0], { ...provider, installed: true }, missing)).toBeUndefined()
+  expect(statusOf(accounts[0], { ...provider, installed: false }, state.usage.a)).toBe('cli_missing')
 })
 it('từ chối message giả, home mặc định, shared-switch sai provider, hoán vị thiếu hoặc trùng', () => {
   for (const data of [null, {}, { type: 'constructor' }, { type: 'refresh', accountId: null },

@@ -69,6 +69,7 @@ export class UsageService {
   private readonly cache = new Map<string, Cached>()
   private readonly retry = new Map<string, { failures: number, at: number }>()
   private readonly afterClose = new Map<string, number>()
+  private readonly pendingLogin = new Set<string>()
   private readonly listeners = new Set<(value: UsageSnapshot) => void>()
   private readonly jobs = new Map<string, Job>()
   private readonly queue: Job[] = []
@@ -130,8 +131,13 @@ export class UsageService {
   }
 
   afterLogin(id: string) {
-    if ((this.retry.get(id)?.at ?? 0) > Date.now()) return
-    return this.enqueue(id, false)
+    // Chỉ tiêu thụ khi bắt đầu đọc phiên mới, kể cả khi đang chờ focus hoặc còn lượt đọc cũ.
+    this.pendingLogin.add(id)
+    this.schedule()
+  }
+
+  private canCheck(account: Account) {
+    return this.focused && (this.pendingLogin.has(account.id) || this.options.enabled(account))
   }
 
   refresh(id?: string) {
@@ -146,11 +152,12 @@ export class UsageService {
     const accounts = this.options.accounts()
     const ids = new Set(accounts.map(a => a.id))
     for (const [id, controller] of this.active) if (!ids.has(id)) controller.abort()
+    for (const id of this.pendingLogin) if (!ids.has(id)) this.pendingLogin.delete(id)
+    for (const id of this.afterClose.keys()) if (!ids.has(id)) this.afterClose.delete(id)
     for (const id of this.cache.keys()) {
       if (ids.has(id)) continue
       this.cache.delete(id)
       this.retry.delete(id)
-      this.afterClose.delete(id)
       this.persist()
     }
     if (!this.focused) return
@@ -159,13 +166,13 @@ export class UsageService {
     let next = Infinity
     for (const account of accounts) {
       const id = account.id
-      if (this.options.removing?.(id) || !this.options.enabled(account) || this.jobs.has(id)) continue
+      if (this.options.removing?.(id) || !this.canCheck(account) || this.jobs.has(id)) continue
       const cached = this.cache.get(id)
       const last = cached?.checkedAt
       const resets = resetTimes(cached?.snapshot).filter(t => t > (cached?.startedAt ?? 0))
         .map(t => Math.max(t, (last ?? now) + minute))
       const due = this.retry.get(id)?.at ?? Math.min(
-        last === undefined ? now : last + interval,
+        this.pendingLogin.has(id) || last === undefined ? now : last + interval,
         regained && last !== undefined && now - last > 5 * minute ? now : Infinity,
         this.afterClose.get(id) ?? Infinity, ...resets)
       if (due <= now) void this.enqueue(id, false)
@@ -194,12 +201,13 @@ export class UsageService {
     while (this.queue.length && this.active.size < 2) {
       const job = this.queue.shift()!
       const account = this.options.accounts().find(a => a.id === job.id)
-      if (!account || this.disposed || this.options.removing?.(job.id) || (!job.manual && (!this.focused || !this.options.enabled(account)))) {
+      if (!account || this.disposed || this.options.removing?.(job.id) || (!job.manual && !this.canCheck(account))) {
         this.jobs.delete(job.id)
         job.finish()
         continue
       }
       const controller = new AbortController()
+      this.pendingLogin.delete(job.id)
       this.active.set(job.id, controller)
       for (const listener of this.listeners) listener({
         accountId: job.id, windows: [], fetchedAt: 0, ...this.get(job.id), status: 'loading'

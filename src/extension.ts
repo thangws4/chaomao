@@ -31,6 +31,13 @@ export async function activate(context: vscode.ExtensionContext) {
       linkHomeEntries: () => settings().get('antigravity.linkHomeEntries', ['.gitconfig', '.config/git'])
     })
   const removing = new Set<string>()
+  const installed = new Map<ProviderId, boolean>()
+  const probing = new Set<ProviderId>()
+  function recordCli(id: ProviderId, found: boolean) {
+    // Kết quả mới từ terminal hoặc CLI thắng lần dò --version còn đang chạy.
+    probing.delete(id)
+    installed.set(id, found)
+  }
   let root: string
   let store: AccountStore
   let usage: UsageService
@@ -49,8 +56,16 @@ export async function activate(context: vscode.ExtensionContext) {
       accounts: () => store.list(), removing: id => removing.has(id),
       enabled: a => providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
-      fetch: async (a, signal, manual) => providers.get(a.provider)?.fetchUsage(a, signal, manual) ?? {
-        status: 'cli_missing', accountId: a.id, windows: [], fetchedAt: Date.now()
+      fetch: async (a, signal, manual) => {
+        const provider = providers.get(a.provider)
+        if (!provider) return { status: 'cli_missing', accountId: a.id, windows: [], fetchedAt: Date.now() }
+        const snapshot = await provider.fetchUsage(a, signal, manual)
+        // Claude đọc HTTP trực tiếp nên kết quả của nó không xác nhận CLI trong PATH.
+        if (!signal.aborted && a.provider !== 'claude' &&
+            ['ok', 'not_signed_in', 'not_eligible', 'token_expired', 'cli_missing'].includes(snapshot.status)) {
+          recordCli(a.provider, snapshot.status !== 'cli_missing')
+        }
+        return snapshot
       },
       onError: message => log.write(message),
       onCacheError: () => { void window.showWarningMessage(l10n.t('Không thể đọc hoặc lưu một phần bộ nhớ đệm hạn mức.')) }
@@ -90,7 +105,7 @@ export async function activate(context: vscode.ExtensionContext) {
     identities.set(id, { controller: request, done })
     try { await done }
     finally { if (identities.get(id)?.controller === request) identities.delete(id) }
-    if (!request.signal.aborted) await usage.afterLogin(id)
+    if (!request.signal.aborted) usage.afterLogin(id)
   }
   const manager = new TerminalManager<vscode.Terminal>({
     shell: () => vscode.env.shell,
@@ -126,6 +141,11 @@ export async function activate(context: vscode.ExtensionContext) {
       await current?.done
     },
     onRemoved: id => emails.delete(id),
+    onCliDetected(id, found) {
+      if (lifetime.signal.aborted) return
+      recordCli(id, found)
+      sidebar.update()
+    },
     showGuide
   })
   const cli = { claude: 'claude', codex: 'codex', antigravity: 'agy' }
@@ -134,7 +154,6 @@ export async function activate(context: vscode.ExtensionContext) {
     codex: 'https://developers.openai.com/codex/cli/',
     antigravity: 'https://antigravity.google/docs/cli/'
   }
-  const installed = new Map<ProviderId, boolean>()
   const sortKey = 'agentAccounts.sort.v1'
   const state = (): StateMessage => {
     const usageById: StateMessage['usage'] = {}
@@ -165,8 +184,9 @@ export async function activate(context: vscode.ExtensionContext) {
   let detection: Promise<void> | undefined
   function detect() {
     detection ??= Promise.all([...providers].map(async ([id, provider]) => {
+      probing.add(id)
       const result = await provider.detectCli(lifetime.signal).catch(() => null)
-      if (!lifetime.signal.aborted) installed.set(id, !!result)
+      if (probing.delete(id) && !lifetime.signal.aborted) installed.set(id, !!result)
     })).then(() => { if (!lifetime.signal.aborted) sidebar.update() }).finally(() => { detection = undefined })
     return detection
   }

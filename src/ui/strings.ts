@@ -11,9 +11,10 @@ export function sidebarStrings() {
     up: l10n.t('Đưa lên'), down: l10n.t('Đưa xuống'), terminals: l10n.t('terminal đang mở'),
     open: l10n.t('Mở terminal'), refresh: l10n.t('Làm mới'), login: l10n.t('Đăng nhập'),
     remove: l10n.t('Xóa tài khoản'), used: l10n.t('đã dùng'), reset: l10n.t('Reset sau'),
-    elapsed: l10n.t('Đã đến giờ reset'), hour: l10n.t('g'), minute: l10n.t('p'),
+    elapsed: l10n.t('Đã đến giờ reset'), day: l10n.t('n'), hour: l10n.t('g'), minute: l10n.t('p'),
     credits: l10n.t('Tín dụng'), unlimited: l10n.t('Không giới hạn'), updated: l10n.t('Cập nhật'),
-    ago: l10n.t('phút trước'), noData: l10n.t('Không có dữ liệu'),
+    // Cụm thời gian tương đối phải cùng ngôn ngữ với "Cập nhật".
+    relativeLanguage: l10n.t('vi'), noData: l10n.t('Không có dữ liệu'),
     duration: { week: l10n.t('Tuần'), primary: l10n.t('Chính'), secondary: l10n.t('Phụ'),
       hours: l10n.t('giờ'), minutes: l10n.t('phút') },
     remaining: l10n.t('còn lại'), disabled: l10n.t('Đã tắt'), pending: l10n.t('Chưa cập nhật'),

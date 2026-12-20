@@ -7,7 +7,7 @@ exports.activate = async context => {
   const samples = [
     ['claude', 'Công việc', 'Max', [
       { windowMinutes: 300, usedPercent: 72, resetsAt: after(133) },
-      { windowMinutes: 10080, usedPercent: 86, resetsAt: after(970) }
+      { windowMinutes: 10080, usedPercent: 86, resetsAt: after(5 * 1440 + 195) }
     ]],
     ['claude', 'Cá nhân', undefined, []],
     ['codex', 'Dự án', 'Team', [
@@ -24,7 +24,7 @@ exports.activate = async context => {
   }))
   const cache = samples.map(([, , plan, windows], i) => ({
     checkedAt: now, startedAt: now, snapshot: {
-      accountId: accounts[i].id, fetchedAt: i === 3 ? after(-16) : now, plan,
+      accountId: accounts[i].id, fetchedAt: i === 3 ? after(-3 * 1440) : now, plan,
       status: windows.length ? 'ok' : 'not_signed_in',
       windows: windows.map((w, j) => ({ key: String(j), label: '', ...w }))
     }

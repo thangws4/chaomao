@@ -8,5 +8,5 @@ export function createProviders(warn: (message: string) => void, onEmail: (id: s
   const codex = new CodexAdapter(warn, onEmail)
   const claude = new ClaudeAdapter(shareConfig)
   const agy = new AntigravityAdapter(settings)
-  return new Map<ProviderId, ProviderAdapter>([[codex.id, codex], [claude.id, claude], [agy.id, agy]])
+  return new Map<ProviderId, ProviderAdapter>([[claude.id, claude], [codex.id, codex], [agy.id, agy]])
 }

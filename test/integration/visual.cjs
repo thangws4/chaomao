@@ -6,7 +6,7 @@ const { setTimeout: wait } = require('node:timers/promises')
 const path = require('node:path')
 
 exports.run = async () => {
-  const extension = vscode.extensions.getExtension('agent-accounts.agent-accounts')
+  const extension = vscode.extensions.getExtension(process.env.TEST_EXTENSION_ID)
   const api = await extension.activate()
   const command = vscode.commands.executeCommand
   const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content:

@@ -13,7 +13,7 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 - Mỗi nhóm có thể thu gọn. Chọn **Thủ công** để đổi thứ tự trong nhóm bằng **⋯ → Đưa lên / Đưa xuống** hoặc Alt+↑/↓ khi đang chọn tài khoản. **Gần cạn nhất** ưu tiên phần trăm đã dùng cao nhất trong các hạn mức đang bật.
 - Chọn tên hoặc ▶ để mở terminal. Dùng Shift khi nhấn hoặc chọn **⋯ → Mở terminal mới** để mở thêm tab. Tab mới dùng chung nhóm trình soạn thảo bên phải. Dùng Tab, Enter và Space để thao tác, Escape để đóng menu.
-- Chấm màu biểu thị trạng thái cập nhật. Số cạnh biểu tượng terminal đếm tab đang mở. Mỗi thanh biểu thị **phần trăm đã dùng**, cảnh báo từ 80% và báo cạn ở 100%. Giờ sau dấu · là giờ địa phương. Đếm ngược cập nhật mỗi 30 giây. Khi chỉ có số lượng còn lại, giao diện hiển thị con số đó.
+- Chấm màu biểu thị trạng thái cập nhật. Số cạnh biểu tượng terminal đếm tab đang mở. Mỗi thanh biểu thị **phần trăm đã dùng**, cảnh báo từ 80% và báo cạn ở 100%. Sau dấu · là giờ địa phương, kèm ngày và tháng nếu khác hôm nay. Đếm ngược cập nhật mỗi 30 giây và dùng ngày, giờ khi còn từ 24 giờ. Khi chỉ có số lượng còn lại, giao diện hiển thị con số đó.
 - Bấm ⟳ ở dòng tài khoản để cập nhật riêng, hoặc ở đầu danh sách để kiểm tra lại CLI và cập nhật tất cả. Khi lỗi, số liệu cũ có thể được giữ lại. Làm mới thủ công bỏ qua thời gian chờ khi gặp lỗi.
 - Thanh trạng thái hiển thị hạn mức gần cạn nhất của tài khoản trong terminal đang chọn. Nếu thiếu dữ liệu, extension chọn trên toàn bộ danh sách. Bấm vào đó để mở thanh bên.
 - **⋯** còn có đổi tên, đăng nhập lại, mở thư mục home riêng và xóa. Chỉ xóa khỏi danh sách sẽ giữ nguyên home. Nếu chọn xóa cả home riêng, dữ liệu đăng nhập và lịch sử trong đó có thể mất vĩnh viễn. Extension đóng các terminal liên quan trước khi xóa. Không có tùy chọn xóa home của **System default**.
@@ -24,7 +24,7 @@ Trên Windows, nếu đối số có `%` hoặc `!`, hãy dùng PowerShell thay 
 
 Nếu Windows không cho tạo symlink, file cấu hình chia sẻ của Claude chỉ được sao chép lần đầu. Các thay đổi tiếp theo ở file nguồn sẽ không tự đồng bộ.
 
-Khi terminal thiếu Shell Integration, chuyển sang terminal khác hoặc đóng tab đăng nhập để cập nhật danh tính và hạn mức.
+Sau khi đăng nhập, extension kiểm tra hạn mức một lần khi cửa sổ VS Code có focus, kể cả khi tắt cập nhật nền. Nếu đang trong thời gian chờ sau lỗi, lượt kiểm tra sẽ đợi hết hạn chờ. Khi terminal thiếu Shell Integration, hãy chuyển sang terminal khác hoặc đóng tab sau khi đăng nhập xong. Khi đã có dữ liệu, thanh bên giữ nguyên nội dung trong lúc kiểm tra và hiện tuổi dữ liệu theo phút, giờ hoặc ngày nếu quá một chu kỳ cập nhật.
 
 ## Dữ liệu và quyền truy cập
 
@@ -93,7 +93,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm package
 ```
 
-`pnpm package` tạo VSIX ở thư mục gốc. `publisher` hiện là `agent-accounts`, một giá trị mẫu. Trước khi phát hành, thay trường này trong `package.json` bằng ID publisher của bạn, cập nhật ID extension trong các kiểm thử tích hợp rồi đóng gói lại. Đổi publisher làm thay đổi ID extension và vùng metadata VS Code sử dụng.
+`pnpm package` tạo VSIX ở thư mục gốc. Bản cài nội bộ dùng `publisher` mẫu `agent-accounts`. Trước khi phát hành trên Marketplace, đặt ID publisher đã đăng ký và URL `repository` trong `package.json`, rồi đóng gói và kiểm thử lại. Kiểm thử tự lấy ID extension từ manifest. Đổi publisher làm thay đổi ID extension và vùng metadata VS Code sử dụng.
 
 Các lệnh sau chạy trên Linux với Xvfb, Bash và CLI giả trong HOME tạm. Bộ kiểm thử mở VS Code thật với cổng DevTools cục bộ tạm thời. Chỉ chạy trên máy phát triển đáng tin cậy.
 
@@ -103,4 +103,10 @@ xvfb-run -a pnpm test:visual
 xvfb-run -a pnpm test:vsix
 ```
 
-Lệnh đầu thử 1.95.0 và stable. Biến `VSCODE_VERSION` chọn riêng một bản. Lệnh thứ hai tạo ảnh Dark+, Light+ và High Contrast trong `docs/reviews/phase-6/`. Lệnh cuối cần tệp VSIX đã đóng gói và kiểm tra bản cài mới trên stable. Các phép thử UI không thay thế M1 và M2.
+Lệnh đầu thử 1.95.0 và stable. Biến `VSCODE_VERSION` chọn riêng một bản. Lệnh thứ hai tạo ảnh Dark+, Light+ và High Contrast trong `docs/reviews/phase-6/`. Lệnh cuối cần tệp VSIX đã đóng gói và kiểm tra bản cài mới trên stable. Cả bản nguồn và bản cài đều kiểm tra tình huống dò CLI lỗi tạm thời và đăng nhập Codex mô phỏng khi tắt cập nhật nền.
+
+### Kiểm tra thủ công trước khi phát hành
+
+- Trong VS Code thử nghiệm với thư mục dữ liệu, extension và home riêng, thêm lần lượt **Claude** và **Codex** bằng tài khoản thử. Hoàn tất đăng nhập trong trình duyệt rồi quay lại VS Code. Kiểm tra email, gói, hai hạn mức 5 giờ và tuần, thời điểm reset và tab terminal bên phải. Thử cả khi tắt cập nhật nền. Chỉ ghi kết quả đạt hay lỗi, không chia sẻ thông tin tài khoản.
+- Trên macOS, kiểm tra quyền đọc Keychain của phiên thử. Trên Windows, kiểm tra mở và đóng terminal bằng cmd và PowerShell, xóa home thử trong lúc đọc quota và chia sẻ cấu hình khi thiếu quyền tạo symlink.
+- Trong Remote SSH hoặc WSL, kiểm tra CLI chạy ở máy workspace và **Mở thư mục home** trỏ đúng thư mục trên máy đó. Các kiểm tra này độc lập với M1 và M2.

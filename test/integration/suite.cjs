@@ -20,7 +20,7 @@ async function choose(name, action) {
   await Promise.all([command('agentAccounts.' + name), interact(action)])
 }
 exports.run = async () => {
-  const extension = vscode.extensions.getExtension('agent-accounts.agent-accounts')
+  const extension = vscode.extensions.getExtension(process.env.TEST_EXTENSION_ID)
   assert.ok(extension)
   assert.equal(process.env.CODEX_HOME, path.join(process.env.HOME, 'inherited'))
   assert.equal(process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME)
@@ -33,7 +33,9 @@ exports.run = async () => {
   await vscode.window.showTextDocument(doc, vscode.ViewColumn.One)
   await command('agentAccounts.sidebar.focus')
   await interact('empty')
+  await interact('missing')
   await choose('addAccount', 'add')
+  await interact('recovered')
   const marker = path.join(process.env.HOME, 'launch')
   const right = () => vscode.window.tabGroups.all.find(g => g.viewColumn === vscode.ViewColumn.Two)
   const tabs = () => right()?.tabs.filter(t =>
@@ -48,4 +50,14 @@ exports.run = async () => {
   await choose('remove', 'remove')
   await until(() => !vscode.window.terminals.length)
   await interact('empty')
+  await choose('addAccount', 'isolated')
+  const login = vscode.window.terminals.find(t => t.name === 'Codex · Demo')
+  assert.ok(login)
+  const profiles = path.join(process.env.HOME, '.agent-accounts', 'codex')
+  await until(() => fs.readdirSync(profiles).some(dir => fs.existsSync(path.join(profiles, dir, 'demo-ready'))))
+  // Khi Bash chạy với --norc, VS Code có thể không gửi sự kiện kết thúc lệnh.
+  login.dispose()
+  await until(() => !vscode.window.terminals.length)
+  assert.ok(vscode.window.state.focused)
+  await interact('quota')
 }

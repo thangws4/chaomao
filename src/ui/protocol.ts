@@ -71,5 +71,6 @@ export function validate(message: unknown, state: Pick<StateMessage, 'providers'
 export function statusOf(a: AccountView, provider: ProviderView, usage?: UsageSnapshot): UsageStatus | undefined {
   if (!a.isSystemDefault && provider.warning) return 'unavailable'
   if (provider.installed === false) return 'cli_missing'
-  return a.loading ? 'loading' : usage?.status
+  if (usage && !(provider.installed && usage.status === 'cli_missing')) return usage.status
+  return a.loading ? 'loading' : undefined
 }

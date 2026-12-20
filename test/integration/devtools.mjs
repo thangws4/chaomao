@@ -11,6 +11,10 @@ for (const context of contexts) {
 assert.ok(frame, 'Không thấy webview tài khoản')
 const bars = await evaluate('document.querySelectorAll("progress").length', frame)
 assert.equal(bars, 5)
+assert.deepEqual(await evaluate('[...document.querySelectorAll("section [role=list]")].map(g => g.ariaLabel)', frame),
+  ['Claude', 'Codex', 'Antigravity'])
+assert.ok(await evaluate('document.querySelector("article").textContent.includes("5n 03g")', frame))
+assert.ok(await evaluate('document.querySelector(".stale").textContent.includes("3 ngày trước")', frame))
 assert.ok(await evaluate('document.body.classList.contains("vscode-' + (mode === 'contrast' ? 'high-contrast' : mode) + '")', frame))
 await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1050, deviceScaleFactor: 1, mobile: false })
 await wait(500)

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { statusOf, type AccountView, type ProviderView } from '../../src/ui/protocol'
 import type { Props } from '../App'
+import { relativeAge } from '../format'
 import { move } from '../state'
 import { Button, Icon } from './Button'
 import { UsageBar } from './UsageBar'
@@ -27,9 +28,10 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
   }
   const warning = !a.isSystemDefault && p.warning
   const description = warning || (status ? t.statuses[status] : t.pending)
+  const indicator = a.loading ? t.statuses.loading : description
   const auxiliary = (status === 'error' || status === 'unavailable') && !warning && usage?.message
   const count = a.terminals + ' ' + t.terminals
-  return <article ref={row} role="listitem" aria-label={a.label}
+  return <article ref={row} role="listitem" aria-label={a.label} aria-busy={a.loading}
     onBlur={e => { if (!row.current?.contains(e.relatedTarget as Node | null)) expand(false) }}
     onKeyDown={e => {
       if (e.key === 'Escape' && expanded) {
@@ -63,18 +65,18 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
       <button class="remove" onClick={() => command('remove')}><Icon name="trash"/>{t.remove}</button>
     </div>}
     <div class="meta">
-      <span class={'dot ' + status} role="img" title={description} aria-label={description}/>
+      <span class={'dot ' + (a.loading ? 'loading' : status)} role="img" title={indicator} aria-label={indicator}/>
       {a.email && <span class="email" title={a.email}>{a.email}</span>}
       {plan && <span class="plan">{plan}</span>}
       <span class="terminals" title={count} aria-label={count}><Icon name="terminal"/>{a.terminals}</span>
     </div>
-    {status !== 'ok' && <p class="status" role="status">{auxiliary || description}{' '}
+    {status !== 'ok' && <p class="status" role={status && status !== 'loading' ? 'status' : undefined}>{auxiliary || description}{' '}
       {status === 'not_signed_in' && <button class="link" onClick={() => command('login')}>{t.login}</button>}
       {(warning || status === 'not_eligible' || status === 'cli_missing') &&
         <button class="link" onClick={() => send({ type: 'guide' })}>{t.guide}</button>}
     </p>}
     {usage?.windows.map(w => <UsageBar key={w.key} limit={w} {...props}/>)}
     {(credits?.unlimited || credits?.balance) && <p>{t.credits} · {credits.unlimited ? t.unlimited : credits.balance}</p>}
-    {age > state.intervalMs && <small class="stale">{t.updated} {Math.floor(age / 60000)} {t.ago}</small>}
+    {age > state.intervalMs && <small class="stale">{t.updated} {relativeAge(age, t.relativeLanguage)}</small>}
   </article>
 }

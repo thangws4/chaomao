@@ -51,7 +51,7 @@ async function setup(cancelIdentity = async () => {}) {
       ['codex', adapter], ['antigravity', agy]
     ]),
     cancelIdentity, onRemoved: vi.fn(), log: new Log({ appendLine: vi.fn(), dispose: vi.fn() }),
-    refreshIdentity: vi.fn(), showGuide: guide
+    refreshIdentity: vi.fn(), showGuide: guide, onCliDetected: vi.fn()
   })
   return { run, store, manager, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
 }
