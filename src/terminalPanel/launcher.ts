@@ -3,8 +3,10 @@ import type { Shell } from './ptyHost'
 
 // Pass the launcher as an argument, never as a line for readline to echo
 // or save. A blank read synchronizes POSIX startup with the first resize.
-export function launcher(profile: Shell, argv: string[]): Shell {
+export function launcher(profile: Shell, argv: string[]): Shell | undefined {
   const kind = shellKind(profile.file)
+  // node-pty escapes argv for the CRT, which corrupts nested cmd /K quotes.
+  if (kind === 'cmd') return undefined
   const cli = quoteArgv(argv, kind)
   const args = [...profile.args]
   const marker = "printf '\\033]633;D;%d\\007' "
@@ -19,9 +21,9 @@ export function launcher(profile: Shell, argv: string[]): Shell {
         `_aa_exit=$?; if [ -n "$_aa_tty" ]; then stty "$_aa_tty"; fi; ${reset}; ${marker}$_aa_exit; exec ${shell}`)
       break
     }
-    case 'fish': args.push('-C', cli + '; ' + marker + '$status'); break
+    // SIGINT cancels the current fish command, including any trailing printf.
+    case 'fish': args.push('-C', cli, '-C', marker + '$status'); break
     case 'powershell': args.push('-NoExit', '-Command', cli + '; [Console]::Write([char]27 + "]633;D;" + $LASTEXITCODE + [char]7)'); break
-    case 'cmd': args.push('/V:ON', '/K', cli + ' & echo \x1b]633;D;!errorlevel!\x07'); break
   }
   return { file: profile.file, args }
 }

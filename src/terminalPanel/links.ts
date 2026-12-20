@@ -20,14 +20,17 @@ export function externalUrl(text: string) {
 
 interface Key {
   key: string
+  code?: string
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
   shiftKey: boolean
 }
 export function passthrough(event: Key, bindings: string[], mac: boolean) {
+  const code = event.code?.toLowerCase()
+  const key = code === 'backquote' ? '`' : code?.match(/^(?:key|digit)([a-z0-9])$/)?.[1] ?? event.key.toLowerCase()
   const chord = [event.ctrlKey && 'ctrl', event.metaKey && 'cmd', event.altKey && 'alt',
-    event.shiftKey && 'shift', event.key.toLowerCase()].filter(Boolean).sort().join('+')
+    event.shiftKey && 'shift', key].filter(Boolean).sort().join('+')
   return bindings.some(binding => binding.toLowerCase().replace('ctrlcmd', mac ? 'cmd' : 'ctrl')
     .split('+').map(part => part.trim()).sort().join('+') === chord)
 }

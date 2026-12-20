@@ -4,6 +4,7 @@ import type { SidebarStrings } from '../ui/protocol'
 export interface Preferences {
   fontFamily: string
   fontSize: number
+  minimumContrastRatio: number
   lineHeight: number
   cursorStyle: 'block' | 'bar' | 'underline'
   cursorBlink: boolean
@@ -34,7 +35,7 @@ export interface Header {
   windows: UsageWindow[]
 }
 export type Strings = SidebarStrings & Record<'close' | 'change' | 'restart' | 'native' | 'stop' | 'collapse' |
-  'expand' | 'running' | 'exited' | 'error' | 'tabs' | 'shell' | 'copy' | 'paste' | 'clear' | 'selectAll' | 'search' | 'next' | 'previous' |
+  'openLink' | 'expand' | 'running' | 'exited' | 'error' | 'tabs' | 'shell' | 'copy' | 'paste' | 'clear' | 'selectAll' | 'search' | 'next' | 'previous' |
   'dismiss' | 'notFound' | 'menu', string>
 export interface Model {
   tabs: TabView[]
@@ -44,12 +45,17 @@ export interface Model {
 }
 export type Frame = { type: 'start', renderer: Renderer, scrollback: number, snapshot: ArrayBuffer, readOnly?: boolean } & Dimensions & Channel
 export type HostMessage = Frame
-  | ({ type: 'output', data: ArrayBuffer, skip?: number } & Channel)
+  | ({ type: 'output', data: ArrayBuffer, skip?: number, limit?: number } & Channel)
   | { type: 'focus' }
   | { type: 'settings', preferences: Preferences }
   | ({ type: 'paste', data: string } & Channel)
   | { type: 'init', strings: Strings, language: string }
   | ({ type: 'model' } & Model)
+
+// A resize or scrollback change can overtake an in-flight output batch.
+export function safeSkip(skip: number, limit: number, rows: number, scrollback: number) {
+  return rows + scrollback + 1 <= limit ? skip : 0
+}
 
 export type Action = 'select' | 'close' | 'restart' | 'native' | 'interrupt' | 'switch'
 export type ClientMessage = { type: 'ready' | 'new' | 'toggle' }

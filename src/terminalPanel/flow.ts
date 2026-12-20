@@ -23,7 +23,7 @@ export class OutputFlow {
   private readonly ring: Replay
 
   constructor(private readonly pty: Pick<Pty, 'pause' | 'resume'>,
-    private readonly send: (data: string, skip?: number) => void, cols: number, rows: number, scrollback: number) {
+    private readonly send: (data: string, skip?: number, limit?: number) => void, cols: number, rows: number, scrollback: number) {
     this.ring = new Replay(cols, rows, scrollback)
   }
 
@@ -76,6 +76,7 @@ export class OutputFlow {
     this.pending = split ? this.pending.slice(-1) : ''
     if (!data) return
     const skip = this.sent && !this.detached ? Math.min(data.length - protectTail, this.ring.superseded(data)) : 0
+    const limit = skip ? this.ring.lineLimit : undefined
     this.parsing += data.length
     this.ring.write(data, () => {
       this.parsing -= data.length
@@ -83,7 +84,7 @@ export class OutputFlow {
     })
     if (!this.restoring && !this.detached) {
       this.sent += data.length
-      if (skip) this.send(data, skip)
+      if (skip) this.send(data, skip, limit)
       else this.send(data)
     }
   }

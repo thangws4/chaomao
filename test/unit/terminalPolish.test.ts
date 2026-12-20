@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
 import { externalUrl, fileLinks, passthrough } from '../../src/terminalPanel/links'
 import { quoteDrop, resolveLink, selectionText } from '../../src/terminalPanel/paths'
+import { safeSkip } from '../../src/terminalPanel/protocol'
 import { Replay } from '../../src/terminalPanel/replay'
 
 it('liên kết dùng offset UTF-16, hỗ trợ Windows và tách dấu câu', () => {
@@ -56,6 +57,9 @@ it('Alt+K bỏ dòng cuối nếu cột 0, không gửi Enter hoặc ký tự đ
 it('chuyển đúng tổ hợp, giữ Ctrl+C, Ctrl+Shift+B và phím tuỳ chỉnh', () => {
   const keys = ['ctrlcmd+b', 'CtrlCmd+Shift+P', 'Alt+x']
   const ctrl = { key: 'b', ctrlKey: true, altKey: false, metaKey: false, shiftKey: false }
+  expect(passthrough({ ...ctrl, key: '~', code: 'Backquote', shiftKey: true }, ['ctrl+shift+`'], false)).toBe(true)
+  expect(passthrough({ ...ctrl, key: '%', code: 'Digit5', shiftKey: true }, ['ctrl+shift+5'], false)).toBe(true)
+  expect(passthrough({ ...ctrl, key: '≈', code: 'KeyX', ctrlKey: false, altKey: true }, keys, true)).toBe(true)
   expect(passthrough(ctrl, keys, false)).toBe(true)
   expect(passthrough(ctrl, keys, true)).toBe(false)
   expect(passthrough({ ...ctrl, key: 'c' }, keys, false)).toBe(false)
@@ -91,15 +95,19 @@ it('bỏ khung bị cuộn khuất giữ nguyên từng ô và con trỏ kể c�
   const cut = replay.superseded(data)
   expect(cut).toBeGreaterThan(0)
   expect(replay.superseded(data + '\x1b[0m')).toBe(0)
-  const render = async (text: string) => {
-    const term = new Terminal({ allowProposedApi: true, cols: 24, rows: 8, scrollback: 256 })
+  const render = async (text: string, rows = 8, scrollback = 256) => {
+    const term = new Terminal({ allowProposedApi: true, cols: 24, rows, scrollback })
     await write(term, '\x1b[31mfirst' + text)
     const b = term.buffer.active
     const values = [b.cursorX, b.cursorY, ...Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString())]
     term.dispose()
     return values
   }
-  expect(await render(data.slice(cut))).toEqual(await render(data))
+  expect(safeSkip(cut, replay.lineLimit, 8, 256)).toBe(cut)
+  for (const [rows, history] of [[8, 256], [14, 256], [8, 512]]) {
+    const start = safeSkip(cut, replay.lineLimit, rows, history)
+    expect(await render(data.slice(start), rows, history)).toEqual(await render(data, rows, history))
+  }
   await write(replay, '\x1b[2;4r')
   await write(replay, data)
   expect(replay.superseded(data)).toBe(0)

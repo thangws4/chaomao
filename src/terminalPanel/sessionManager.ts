@@ -196,7 +196,7 @@ export class SessionManager {
         ...sidebarStrings(), copy: l10n.t('Sao chép'), paste: l10n.t('Dán'), clear: l10n.t('Xóa màn hình'),
         selectAll: l10n.t('Chọn tất cả'), search: l10n.t('Tìm trong terminal'), previous: l10n.t('Trước'),
         next: l10n.t('Tiếp'), dismiss: l10n.t('Đóng'), notFound: l10n.t('Không tìm thấy'), menu: l10n.t('Thao tác terminal'),
-        close: l10n.t('Đóng phiên'), change: l10n.t('Đổi tài khoản'),
+        openLink: l10n.t('{0} + nhấp để mở'), close: l10n.t('Đóng phiên'), change: l10n.t('Đổi tài khoản'),
         restart: l10n.t('Khởi động lại'), native: l10n.t('Mở terminal VS Code'), stop: l10n.t('Dừng'),
         collapse: l10n.t('Thu gọn'), expand: l10n.t('Mở rộng'), running: l10n.t('Đang chạy'),
         exited: l10n.t('Đã kết thúc'), error: l10n.t('Lỗi'), tabs: l10n.t('Các phiên'), shell: l10n.t('Shell đang chạy')
@@ -221,7 +221,10 @@ export class SessionManager {
         case 'paste': {
           const channel = session?.active
           return void env.clipboard.readText().then(data => {
-            if (channel && this.selected?.session?.active === channel) this.panel.post({ type: 'paste', ...channel, data })
+            if (channel && this.selected?.session?.active === channel) {
+              // Embedded delimiters could terminate xterm's bracketed paste early.
+              this.panel.post({ type: 'paste', ...channel, data: data.replace(/(?:\x1b\[|\x9b)20[01]~|[\x1b\x80-\x9f]/g, '') })
+            }
           }, () => this.clipboardError())
         }
         case 'select': return this.select(tab)
@@ -294,6 +297,10 @@ export class SessionManager {
     }
     await adapter.prepareHome(account)
     const program = launcher(profile, adapter.launchArgs(account))
+    if (!program) {
+      this.host.fallback('Agent Terminal chưa hỗ trợ Command Prompt (cmd.exe)')
+      return false
+    }
     const lines = preferences().scrollback
     const marker = randomUUID()
     const patch = adapter.env(account, 'shell')

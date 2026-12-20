@@ -92,11 +92,11 @@ if (action === 'serialized' || action === 'add-tab') {
   assert.ok(frame, 'Không có DOM terminal')
   const rows = 'document.querySelector(".xterm-rows")'
   const key = (...keys) => execFileSync('xdotool', ['key', '--clearmodifiers', ...keys])
-  const red = 'document.querySelector(".xterm-rows .xterm-fg-2")'
+  const green = '[...document.querySelectorAll(".xterm-rows > div")].find(d => d.textContent.includes("NEEDLE")).querySelector("span")'
   if (action === 'search-copy') {
     await until(rows + '.textContent.includes("NEEDLE")', 'Thiếu màu thử', frame)
     assert.ok(!await evaluate(rows + '.textContent.includes("printf")', frame))
-    await evaluate('window.darkGreen = getComputedStyle(' + red + ').color', frame)
+    await evaluate('window.darkGreen = getComputedStyle(' + green + ').color', frame)
     key('ctrl+f')
     await until('document.activeElement === document.querySelector(".find input")', 'Thiếu tìm kiếm', frame)
     await send('Input.insertText', { text: 'NEEDLE' })
@@ -108,15 +108,23 @@ if (action === 'serialized' || action === 'add-tab') {
     await until(rows + '.textContent.includes("PASTE_OK")', 'Sai byte bracketed paste', frame)
   } else if (action === 'theme-link') {
     await wait(600)
-    const diag = await evaluate('[window.darkGreen,getComputedStyle(' + red + ').color,getComputedStyle(' + red + ').fontSize,document.body.className,getComputedStyle(document.body).getPropertyValue("--vscode-terminal-ansiGreen")].join("/")', frame)
-    await until('window.darkGreen && getComputedStyle(' + red + ').color !== window.darkGreen && getComputedStyle(' + red +
+    const diag = await evaluate('[window.darkGreen,getComputedStyle(' + green + ').color,getComputedStyle(' + green + ').fontSize,document.body.className,getComputedStyle(document.body).getPropertyValue("--vscode-terminal-ansiGreen")].join("/")', frame)
+    await until('window.darkGreen && getComputedStyle(' + green + ').color !== window.darkGreen && getComputedStyle(' + green +
       ').fontSize === "16px"', 'Màu hoặc font không đổi ' + diag, frame)
     const rect = await evaluate('[...document.querySelectorAll(".xterm-rows > div")].find(d => d.textContent.includes("sample.txt")).getBoundingClientRect().toJSON()', frame)
     const iframe = await evaluate('[...document.querySelectorAll("iframe")].find(f => f.getBoundingClientRect().x > innerWidth / 3).getBoundingClientRect().toJSON()')
     const point = { x: iframe.x + rect.x + 25, y: iframe.y + rect.y + rect.height/2 }
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
     await wait(200)
-    for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...point })
+    for (const modifiers of [0, 2]) {
+      for (const type of ['mousePressed','mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, modifiers, ...point })
+      }
+      if (!modifiers) {
+        await wait(300)
+        assert.equal(await evaluate('document.hasFocus()', frame), true, 'Click thường đã mở file')
+      }
+    }
   } else {
     key('alt+k')
     await until(rows + '.textContent.includes("SELECTION_OK")', 'Alt+K hoặc dán hai lần', frame)

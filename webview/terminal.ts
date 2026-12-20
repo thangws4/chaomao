@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { createTerminal, mount, theme, writer } from './screen'
 import { bars } from './terminalBar'
 import { nextTab, persist } from '../src/terminalPanel/state'
-import type { ClientMessage, HostMessage, Model, Preferences } from '../src/terminalPanel/protocol'
+import { safeSkip, type ClientMessage, type HostMessage, type Model, type Preferences } from '../src/terminalPanel/protocol'
 
 declare function acquireVsCodeApi(): {
   postMessage(message: ClientMessage): void
@@ -143,7 +143,8 @@ window.addEventListener('message', ({ data: m }: MessageEvent<HostMessage>) => {
       if (active?.tab === m.tab && active.epoch === m.epoch) {
         const term = active.term
         const skip = m.skip && !term.hasSelection() && !term.options.screenReaderMode &&
-          term.buffer.active.type === 'normal' && term.buffer.active.viewportY === term.buffer.active.baseY ? m.skip : 0
+          term.buffer.active.type === 'normal' && term.buffer.active.viewportY === term.buffer.active.baseY
+          ? safeSkip(m.skip, m.limit ?? 0, term.rows, term.options.scrollback ?? 0) : 0
         active.output.write(decoder.decode(m.data), undefined, skip)
       }
       break

@@ -11,6 +11,7 @@ export function preferences(): Preferences {
   return {
     fontFamily: terminal.get<string>('fontFamily') || editor.get('fontFamily', 'monospace'),
     fontSize: terminal.get('fontSize', 14) || editor.get('fontSize', 14),
+    minimumContrastRatio: Math.max(1, Math.min(21, terminal.get('minimumContrastRatio', 4.5))),
     lineHeight: Math.max(1, terminal.get('lineHeight', 1)),
     cursorStyle: style === 'line' ? 'bar' : style === 'underline' ? style : 'block',
     cursorBlink: terminal.get('cursorBlinking', false),

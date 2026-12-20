@@ -121,7 +121,7 @@ read -r input
       ...(suite === 'bench.cjs' ? { 'agentAccounts.terminal.scrollback': 10000 } : {}),
       ...(suite === 'terminalVisual.cjs' ? {
         'agentAccounts.terminal.renderer': gpu ? 'auto' : 'dom', 'agentAccounts.terminal.confirmClose': false,
-        'terminal.integrated.fontFamily': 'DejaVu Sans Mono', 'terminal.integrated.fontSize': 15,
+        'editor.fontFamily': 'Noto Sans Mono', 'terminal.integrated.fontFamily': 'Noto Sans Mono', 'terminal.integrated.fontSize': 15,
         'terminal.integrated.lineHeight': 1.15
       } : {}),
       ...(suite === 'visual.cjs' ? { 'agentAccounts.terminal.location': 'native' } : {}),

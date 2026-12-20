@@ -72,7 +72,7 @@ xvfb-run -a -s '-screen 0 1800x1050x24' node test/integration/screenshots.mjs --
 WEBGL=1 xvfb-run -a -s '-screen 0 1800x1050x24' node test/integration/screenshots.mjs --terminal
 ```
 
-1.95.0, DejaVu Sans Mono 15 px, lineHeight 1,15. Dữ liệu sử dụng và CLI mô phỏng chỉ nạp vào bản sao extension trong HOME tạm. Không dùng email. Đã kiểm tra dấu tiếng Việt, ký hiệu ✻ và khung trên DOM và WebGL. Log CDP Log/Runtime của các webview, mỗi ô ghi số vi phạm CSP và lỗi webview.
+Chụp lại sau review T3 trên 1.95.0, Noto Sans Mono có sẵn cho cả editor và terminal, terminal 15 px, lineHeight 1,15. Ảnh cũ dùng DejaVu Sans Mono thiếu glyph tiếng Việt, nên kết luận ban đầu về dấu chưa đúng. Ba ảnh lưu trong repo dùng DOM. Harness kiểm màu viền dưới của tab đang chọn và đo tương phản chữ vàng trên nền trắng Light+ ở DOM (ít nhất 4,5:1). Dữ liệu sử dụng và CLI mô phỏng chỉ nạp vào bản sao extension trong HOME tạm. Không dùng email. Đã kiểm tra dấu tiếng Việt, ký hiệu ✻ và khung trên DOM và WebGL. Log CDP Log/Runtime của các webview, mỗi ô ghi số vi phạm CSP và lỗi webview.
 
 | Theme | DOM | WebGL |
 |---|---:|---:|

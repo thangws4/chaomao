@@ -22,7 +22,7 @@ function droppedFiles(data: DataTransfer): string[] {
 }
 
 // Map UTF-16 offsets back to cells (wide glyphs, combining marks, wrapped lines).
-function links(term: Terminal, y: number, activate: (e: MouseEvent, text: string) => void) {
+function links(term: Terminal, y: number, handler: { activate(e: MouseEvent, text: string): void, hover(): void, leave(): void }) {
   const buffer = term.buffer.active
   let first = y - 1
   while (first && buffer.getLine(first)?.isWrapped && y - first < 32) first--
@@ -39,7 +39,7 @@ function links(term: Terminal, y: number, activate: (e: MouseEvent, text: string
       for (let i = 0; i < chars.length; i++) cells.push({ x: col + 1, y: row + 1 })
     }
   }
-  return fileLinks(text).map(link => ({ text: link.value, activate,
+  return fileLinks(text).map(link => ({ text: link.value, ...handler,
     range: { start: cells[link.start], end: cells[link.end-1] } }))
 }
 
@@ -51,11 +51,17 @@ export function controls(root: HTMLElement, term: Terminal, frame: Frame, s: Str
   const channel = { tab, epoch }
   const link = (e: MouseEvent, data: string) => {
     e.preventDefault()
-    send({ type: 'link', ...channel, data })
+    if (mac ? e.metaKey : e.ctrlKey) send({ type: 'link', ...channel, data })
+    else term.focus()
   }
-  term.options.linkHandler = { activate: link }
-  term.loadAddon(new WebLinksAddon(link))
-  term.registerLinkProvider({ provideLinks: (y, callback) => callback(links(term, y, link)) })
+  const handler = {
+    activate: link,
+    hover() { root.title = s.openLink.replace('{0}', mac ? 'Cmd' : 'Ctrl') },
+    leave() { root.removeAttribute('title') }
+  }
+  term.options.linkHandler = handler
+  term.loadAddon(new WebLinksAddon(link, handler))
+  term.registerLinkProvider({ provideLinks: (y, callback) => callback(links(term, y, handler)) })
   const search = new SearchAddon()
   term.loadAddon(search)
   const box = document.createElement('div')
@@ -166,6 +172,7 @@ export function controls(root: HTMLElement, term: Terminal, frame: Frame, s: Str
     e.stopImmediatePropagation()
   }, capture)
   return () => {
+    handler.leave()
     life.abort()
     menu.remove()
     box.remove()

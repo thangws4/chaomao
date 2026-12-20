@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { accountEnv, inheritedOverrides, processEnv, type Env } from '../../src/core/env'
 import { quoteArgv, shellKind, TerminalManager } from '../../src/core/terminalManager'
 import type { ProviderAdapter } from '../../src/core/types'
+import { launcher } from '../../src/terminalPanel/launcher'
 import { account, home } from './helpers'
 
 it('POSIX khôi phục đúng argv kể cả lệnh con, nháy, khoảng trắng và chuỗi rỗng', () => {
@@ -25,6 +26,25 @@ it('nhận diện preview, escape fish và không giả định shell lạ là P
   expect(shellKind('pwsh-preview.exe')).toBe('powershell')
   expect(quoteArgv(['cli', "a\\'b"], shellKind('/bin/fish'))).toBe("'cli' 'a\\\\\\'b'")
   for (const file of ['nu', 'tcsh', 'xonsh']) expect(() => quoteArgv(['cli'], shellKind(file))).toThrow()
+})
+
+it('cmd bỏ qua PTY và gửi lệnh nguyên vẹn vào terminal native khi thiếu Shell Integration', async () => {
+  const file = 'C:\\Windows\\System32\\cmd.exe'
+  const argv = ['codex', '--no-daemon']
+  expect(launcher({ file, args: ['/d'] }, argv)).toBeUndefined()
+  const terminal = { name: 'cmd', show: vi.fn(), sendText: vi.fn(), dispose: vi.fn() }
+  const subscribe = () => ({ dispose() {} })
+  const manager = new TerminalManager({
+    shell: () => file, reuse: () => false, column: () => 2, create: () => terminal,
+    onIntegration: subscribe, onEnd: subscribe, onClose: subscribe
+  }, vi.fn(), vi.fn())
+  vi.useFakeTimers()
+  try {
+    const pending = manager.create('demo', 'cmd', {}, argv)
+    await vi.advanceTimersByTimeAsync(3000)
+    await pending
+    expect(terminal.sendText).toHaveBeenCalledWith('"codex" "--no-daemon"')
+  } finally { manager.dispose(); vi.useRealTimers() }
 })
 
 it('cmd bảo vệ metacharacter, nháy kép và backslash cuối theo CRT', () => {

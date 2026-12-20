@@ -25,8 +25,8 @@ export class Session {
     private readonly waitForSize: boolean, private scrollback: number, private readonly renderer: Renderer,
     private readonly post: (message: HostMessage) => void, private readonly ended: (code: number) => void, cliEnded: (code: number) => void) {
     this.launched = !waitForSize
-    this.flow = new OutputFlow(pty, (data, skip) => {
-      if (this.channel) post({ type: 'output', ...this.channel, skip, data: this.encoder.encode(data).buffer })
+    this.flow = new OutputFlow(pty, (data, skip, limit) => {
+      if (this.channel) post({ type: 'output', ...this.channel, skip, limit, data: this.encoder.encode(data).buffer })
     }, this.size.cols, this.size.rows, scrollback)
     this.flow.detach()
     let tail = ''

@@ -59,7 +59,7 @@ exports.run = async () => {
   fs.writeFileSync(sample, 'one\ntwo\nthree\nfour')
   await interact('search-copy')
   assert.equal(await vscode.env.clipboard.readText(), 'NEEDLE')
-  await vscode.env.clipboard.writeText('x\ny')
+  await vscode.env.clipboard.writeText('x\x1b[201~\ny\x9b200~')
   await interact('paste')
   const theme = vscode.workspace.getConfiguration('workbench')
   await theme.update('colorTheme', 'Default Light+', vscode.ConfigurationTarget.Global)

@@ -81,12 +81,14 @@ export class Replay {
     })
   }
 
+  get lineLimit() { return this.terminal.rows + (this.terminal.options.scrollback ?? 0) + 1 }
+
   // Only a complete normal-buffer frame can supersede an earlier one.
   // Require two consecutive parsed ASCII bursts. Leave a full extra CRLF
   // before the retained history so a partial first line cannot survive.
   superseded(data: string) {
     const term = this.terminal
-    const limit = term.rows + (term.options.scrollback ?? 0) + 1
+    const limit = this.lineLimit
     if (!this.tail.length || this.barrier || this.afterEscape || !this.fullRegion ||
         term.buffer.active.type !== 'normal' || data.length < limit * 2 || /[^ -~\r\n]/.test(data)) return 0
     let end = data.length
@@ -124,7 +126,7 @@ export class Replay {
       this.tail.push({ text: data, lines })
       this.lines += lines
       this.units += data.length
-      const limit = this.terminal.rows + (this.terminal.options.scrollback ?? 0) + 1
+      const limit = this.lineLimit
       while (this.lines - this.tail[0].lines >= limit) {
         const first = this.tail.shift()!
         this.lines -= first.lines

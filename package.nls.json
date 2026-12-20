@@ -2,7 +2,7 @@
   "description": "Quản lý nhiều tài khoản AI và mở terminal riêng cho từng tài khoản.",
   "accounts": "Tài khoản",
   "sendSelection": "Gửi vùng chọn sang Agent Terminal",
-  "passthrough": "Phím chuyển cho VS Code, ví dụ ctrlcmd+shift+p. CtrlCmd là Cmd trên macOS, Ctrl trên hệ khác.",
+  "passthrough": "Phím chuyển cho VS Code, ghép ctrl, cmd, alt, shift hoặc ctrlcmd với phím bằng dấu +. CtrlCmd là Cmd trên macOS, Ctrl trên hệ khác. Chữ, số và dấu ` theo vị trí phím US, ví dụ ctrlcmd+shift+5.",
   "open": "Mở terminal",
   "testTerminal": "Mở terminal kiểm thử",
   "add": "Thêm tài khoản",
