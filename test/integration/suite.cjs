@@ -25,6 +25,12 @@ exports.run = async () => {
   assert.equal(process.env.CODEX_HOME, path.join(process.env.HOME, 'inherited'))
   assert.equal(process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME)
   if (process.env.INSTALLED_TEST) {
+    assert.equal(extension.packageJSON.version, process.env.INSTALLED_TEST)
+    const files = fs.readdirSync(extension.extensionPath, { recursive: true })
+    assert.deepEqual(files.filter(file => /^(docs|test|node_modules)(\/|$)|bench|harness|fixture|\.map$/i.test(file)), [])
+    const guide = fs.readFileSync(path.join(extension.extensionPath, 'readme.md'), 'utf8')
+    assert.match(guide, /Agent Terminal/)
+    assert.doesNotMatch(guide, /docs\/reviews\//)
     assert.ok(extension.extensionPath.startsWith(path.join(process.env.HOME, 'extensions') + path.sep))
   }
   await extension.activate()

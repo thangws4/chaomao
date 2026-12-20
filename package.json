@@ -2,7 +2,7 @@
   "name": "agent-accounts",
   "displayName": "Agent Accounts",
   "description": "%description%",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "agent-accounts",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -82,7 +82,7 @@
     "test:terminal-perf": "node test/integration/bench.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
-    "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
+    "package": "pnpm build && node scripts/package-readme.mjs && vsce package --readme-path dist/README.md --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",

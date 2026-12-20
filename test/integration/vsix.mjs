@@ -7,10 +7,12 @@ import { host } from './host.mjs'
 
 const manifest = JSON.parse(await readFile('package.json', 'utf8'))
 const vsix = resolve(manifest.name + '-' + manifest.version + '.vsix')
-await host(process.env.VSCODE_VERSION ?? 'stable', 'suite.cjs', async (dir, executable) => {
-  const cli = resolveCliPathFromVSCodeExecutablePath(executable)
-  await promisify(execFile)(cli, ['--extensions-dir', dir('extensions'), '--user-data-dir', dir('data'),
-    '--install-extension', vsix], { timeout: 60000, env: { ...process.env } })
-  process.env.INSTALLED_TEST = '1'
-  return []
-})
+for (const version of process.env.VSCODE_VERSION ? [process.env.VSCODE_VERSION] : ['1.95.0', 'stable']) {
+  await host(version, 'suite.cjs', async (dir, executable) => {
+    const cli = resolveCliPathFromVSCodeExecutablePath(executable)
+    await promisify(execFile)(cli, ['--ozone-platform=x11', '--extensions-dir', dir('extensions'),
+      '--user-data-dir', dir('data'), '--install-extension', vsix], { timeout: 60000, env: { ...process.env } })
+    process.env.INSTALLED_TEST = manifest.version
+    return []
+  })
+}

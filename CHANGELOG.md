@@ -1,5 +1,14 @@
 # Nhật ký phiên bản
 
+## 0.2.0 · 2026-12-21
+
+- Mở Agent Terminal ở cột bên phải theo mặc định. Mỗi tab chạy CLI thật, có hạn mức, đổi tài khoản, khởi động lại, dừng và mở terminal VS Code.
+- Thêm tìm kiếm, sao chép, dán, mở liên kết, kéo tệp, phím chuyển tiếp và Alt+K để chèn đường dẫn kèm số dòng. Đồng bộ theme, font và độ tương phản.
+- Giữ màn hình khi chuyển tab và tải lại webview. Sau khi khởi động lại VS Code, có thể mở lại các tab đã kết thúc. Đóng tab sẽ dừng cả tiến trình nền của phiên.
+- Chuyển sang terminal tích hợp khi dùng cmd.exe hoặc nếu không tạo được PTY. Có thể chọn chế độ này làm mặc định bằng `agentAccounts.terminal.location`.
+- Tắt daemon Codex theo mặc định cho tài khoản cô lập. Đã xác minh parser hạn mức Claude với mẫu HTTP 200 đã lọc.
+- Đã kiểm thử trên Linux. Chưa kiểm chứng Windows, macOS và môi trường Remote.
+
 ## 0.1.0 · 2026-12-20
 
 - Quản lý nhiều tài khoản Claude Code, Codex và phiên mặc định Antigravity trong sidebar.
