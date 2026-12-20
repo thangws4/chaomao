@@ -30,14 +30,14 @@
 |---|---|---|
 | Hiển thị | `WebviewPanel` singleton ở `ViewColumn.Beside`, icon riêng, title "Agent Terminal"; tab do webview tự vẽ | Giống Claude Code extension; tab trong panel theo yêu cầu. |
 | Terminal emulator | `@xterm/xterm` 5.x + addon `fit`, `web-links`, `unicode11`, `search`, `webgl` (fallback DOM renderer khi WebGL lỗi) | Chuẩn de-facto, chính VS Code dùng. |
-| PTY | **`node-pty` đi kèm VS Code** nạp từ `vscode.env.appRoot` (thử lần lượt các vị trí `node_modules/node-pty`, `node_modules.asar.unpacked/node-pty`; Remote: thư mục server tương ứng) | Đúng ABI Electron/Node của chính VS Code, không phải build native, **một VSIX cho mọi nền tảng**. |
+| PTY | Nạp động bằng createRequire dưới vscode.env.appRoot, thử node_modules/node-pty rồi node_modules.asar/node-pty (Remote chỉ <server>/node_modules/node-pty). Kiểm spawn và trên lần spawn đầu kiểm onData/onExit/write/resize/pause/resume/kill, dọn handle lỗi | Electron đọc JS trong ASAR và nạp pty.node từ .asar.unpacked. Không bundle native |
 | Khi không nạp được PTY | **Fallback tự động** về terminal native v1 (`TerminalManager`) + thông báo một lần có lý do | Không bao giờ để người dùng không mở được terminal. Không đóng gói node-pty riêng. |
 | Tiến trình trong PTY | Shell mặc định của người dùng (theo `terminal.integrated.defaultProfile.<os>` nếu đọc được, nếu không `$SHELL`/`ComSpec`) ở chế độ login/interactive, rồi gõ lệnh launch đã quote (tái dùng quote v1) | Giữ PATH/nvm/rc như terminal thường; CLI thoát vẫn còn shell. |
-| Env | `adapter.env(account)` v1 (gồm gỡ biến kế thừa), cộng `TERM=xterm-256color`, `COLORTERM=truecolor` | Không đổi chính sách env v1. |
-| Ẩn/hiện panel | `retainContextWhenHidden: true` cho panel (terminal cần giữ state) + **ring buffer phía host** (mặc định 2 MB/tab, cấu hình được) để dựng lại khi webview reload | Không mất màn hình khi đổi tab editor. |
+| Env | Lọc process.env bỏ ELECTRON_RUN_AS_NODE, ELECTRON_NO_ATTACH_CONSOLE, VSCODE_*, CHROME_DESKTOP, GDK_BACKEND. Áp processEnv với adapter.env(account, "shell"), rồi TERM=xterm-256color và COLORTERM=truecolor | null xoá biến, System default gỡ cả hai home |
+| Ẩn/hiện panel | retainContextWhenHidden: true. Ring buffer theo dòng bằng @xterm/headless + @xterm/addon-serialize phía host, cùng scrollback với UI | Replay cả mode khi reload. Ngoại lệ PLAN v1 §10 cho hai gói này, xterm và 5 addon ở trên |
 | Khởi động lại VS Code | `WebviewPanelSerializer` khôi phục panel + danh sách tab ở trạng thái "đã kết thúc" kèm nút **Khởi động lại** (PTY không sống qua restart) | Trung thực, không giả lập phiên đã chết. |
-| Luồng dữ liệu | Host gom output PTY mỗi ~16 ms (hoặc 64 KB) rồi `postMessage`; flow control theo watermark: webview báo đã `write` xong, host `pause()/resume()` PTY khi backlog > 1 MB | Tránh treo webview khi CLI in nhiều. |
-| Cài đặt mới | `agentAccounts.terminal.location`: `panel` (mặc định) \| `native`; `agentAccounts.terminal.scrollbackBytes`; `agentAccounts.terminal.renderer`: `auto` \| `webgl` \| `dom` | |
+| Luồng dữ liệu | Batch 16 ms hoặc 32 Ki đơn vị UTF-16. Tính cả phần chờ gửi, pause trên 128 Ki, resume dưới 32 Ki. ACK sau callback write, gộp mỗi 8 Ki hoặc mỗi frame | Ẩn vẫn ACK, reset backlog và resume khi reload/dispose, bỏ ACK cũ |
+| Cài đặt mới | agentAccounts.terminal.location (panel mặc định hoặc native), terminal.scrollback (dòng, theo terminal.integrated.scrollback, tối đa 50.000), terminal.renderer (auto, webgl, dom) | auto thử WebGL sau open, về DOM nếu thiếu WebGL2, khởi tạo lỗi hoặc mất context |
 
 ## 3. Đặc tả
 
@@ -56,6 +56,7 @@
 - Copy/paste: `Ctrl+Shift+C/V` (Linux/Windows), `Cmd+C/V` (macOS), chuột phải menu Copy/Paste/Select All/Clear; paste nhiều dòng dùng bracketed paste của xterm.
 - Link: URL → `openExternal` (qua host); `path:line[:col]` tương đối với cwd hoặc tuyệt đối trong workspace → mở file tại dòng trong editor bên trái.
 - Tìm kiếm `Ctrl/Cmd+F` (addon search). Kéo thả file từ Explorer → chèn path đã quote.
+- Giữ sự kiện nổi lên VS Code, trả focus cho xterm khi window nhận focus, panel active hoặc đổi tab. Kiểm tra Ctrl+C, phím tuỳ chỉnh, clipboard qua VS Code và Ctrl+Shift+V chỉ dán một lần với bracketed paste.
 - Phím: xterm nhận mọi phím trừ danh sách chuyển cho VS Code (`Ctrl/Cmd+P`, `Ctrl/Cmd+Shift+P`, `Ctrl/Cmd+B`, `Ctrl/Cmd+\``, phím tắt mở/đóng panel của extension) qua `attachCustomKeyEventHandler`; danh sách cấu hình được.
 - Lệnh "Gửi vùng chọn sang Agent Terminal" (`Alt+K`): chèn `@<path>#L<a>-<b>` (Claude) hoặc path + dòng (provider khác) vào tab đang chọn, không tự Enter.
 - Accessibility: `screenReaderMode` theo `editor.accessibilitySupport`; tab strip/header điều hướng bằng bàn phím, `aria-label`.
@@ -64,12 +65,13 @@
 cwd (rút gọn), trạng thái tiến trình, phiên bản CLI, nút "Mở terminal VS Code".
 
 ### 3.5 Vòng đời & tài nguyên
+- Codex 0.179 tự tạo daemon tách phiên. Mặc định thêm `--no-daemon` khi launch tài khoản cô lập, kể cả fallback native. Cho phép bật lại qua `agentAccounts.codex.useDaemon`. Kiểm ps theo cây PID, cwd và CODEX_HOME/CLAUDE_CONFIG_DIR kể cả managed-daemon. Không dừng daemon dùng chung của người dùng.
 - Đóng panel → hỏi nếu còn tab đang chạy; đồng ý → kill toàn bộ. Deactivate → kill cây tiến trình mọi PTY. Không tiến trình mồ côi (kiểm `ps` như v1).
 - Xoá account (v1 §6.6) → đóng các tab của account trước.
 - Sau khi tiến trình CLI kết thúc trong tab → refresh usage account đó (debounce, tôn trọng backoff).
 
 ### 3.6 Bảo mật (bổ sung checklist PLAN §8)
-- CSP: script chỉ nonce; nếu xterm cần `style-src 'unsafe-inline'` thì chỉ mở cho style (ghi lý do ở spike); `localResourceRoots` chỉ `dist/webview` + `media`.
+- CSP: `default-src 'none'; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'`. DomRenderer.ts:137,157 và DomRendererRowFactory.ts:497 tạo style động và thuộc tính màu 24-bit. Chỉ thêm font-src từ cspSource nếu dùng codicon. `localResourceRoots` chỉ `dist/webview` + `media`.
 - Webview không nhận env/token/path ngoài cwd hiển thị; message input từ webview chỉ được ghi vào PTY của tab tồn tại; validate kích thước resize (cols/rows trong giới hạn hợp lý).
 - Link mở qua host; file link chỉ trong workspace hoặc cwd của tab.
 
@@ -78,8 +80,8 @@ cwd (rút gọn), trạng thái tiến trình, phiên bản CLI, nút "Mở term
 | Phase | Nội dung | Tiêu chí hoàn thành |
 |---|---|---|
 | T0. Spike | (1) Nạp node-pty của VS Code từ `appRoot` trên 1.95.0 và stable (Linux, xvfb + test-electron), ghi đường dẫn thật, API (`spawn`, `onData`, `resize`, `pause/resume`, `kill`), hành vi Remote (ghi lý thuyết nếu không thử được); (2) xterm.js 5 trong webview với CSP nonce — cần `unsafe-inline` cho style không, WebGL có chạy dưới xvfb không; (3) phím chuyển cho VS Code từ webview; (4) đo throughput (`yes \| head -c 50M`, `cat` file lớn) với batching + flow control; (5) bộ nhớ `retainContextWhenHidden`; (6) chạy `claude`/`codex` TUI thật trong PTY prototype (không gửi prompt, chỉ mở rồi thoát) xem render/resize đúng. Kèm: chạy test parser Claude v1 với `test/fixtures/claude-usage-200.json` (fixture thật mới, đóng cổng M1), ghi lệch nếu có | `docs/spikes-terminal.md` với bảng Verified/Unverified/Contradicts, đề xuất sửa plan |
-| T1. Core PTY + panel | `src/terminalPanel/{ptyHost.ts (nạp node-pty + fallback), session.ts, sessionManager.ts, panel.ts, serializer.ts, protocol.ts}`; webview xterm 1 tab; batching + flow control + ring buffer | Unit test batching/flow control/ring buffer/nạp node-pty fallback; integration: mở panel bên phải, gõ `echo` nhận output, resize, kill không mồ côi |
-| T2. Tabs + header + footer | §3.1, §3.2, §3.4, khôi phục sau reload/restart, đổi tài khoản, fallback native, setting `terminal.location`, sidebar ▶ mở tab | Integration: nhiều tab, đổi tab, đóng tab kill tiến trình, reload webview giữ màn hình |
+| T1. Core PTY + panel | `src/terminalPanel/{ptyHost.ts (nạp node-pty + fallback), session.ts, sessionManager.ts, panel.ts, serializer.ts, protocol.ts}`; webview xterm 1 tab; batching + flow control + ring buffer | Unit test batching/flow control/ring buffer/nạp node-pty fallback; integration: mở panel bên phải, gõ `echo` nhận output, resize, kill không mồ côi. Kiểm env, fixture Claude 200, X11 bắt buộc, [C1–C5 và C9](reviews/terminal-t0.md#3-hiệu-năng-đánh-giá-và-tiêu-chí-cho-t1) trên cả hai phiên bản, DOM 98 × 49, 1.000 và 10.000 dòng, trung vị 3 lần |
+| T2. Tabs + header + footer | §3.1, §3.2, §3.4, khôi phục sau reload/restart, đổi tài khoản, fallback native, setting `terminal.location`, sidebar ▶ mở tab | Integration: nhiều tab, đổi tab, đóng tab kill tiến trình, reload webview giữ màn hình, mode và bracketed paste, C6–C8 theo review T0 |
 | T3. Hoàn thiện terminal | §3.3 đầy đủ (theme/font sync, copy/paste, link URL + file:line, search, kéo thả, phím chuyển, Alt+K, a11y), §3.5 | Ảnh 3 theme (Dark+, Light+, High Contrast) với CLI giả lập in màu/khung kiểu TUI trong `docs/reviews/terminal-t3/`; 0 lỗi CSP |
 | T4. Đóng gói | README/CHANGELOG, VSIX (ghi dung lượng), integration 1.95.0 + stable, cài VSIX vào VS Code sạch, README ghi cách fallback | `pnpm package` không cảnh báo |
 
@@ -92,8 +94,11 @@ Chat UI có cấu trúc (bỏ — chủ dự án không cần), chia đôi màn 
 | node-pty nội bộ VS Code đổi vị trí/API | Dò nhiều vị trí, kiểm API khi nạp, fallback native + thông báo; test integration trên 1.95.0 và stable |
 | Phím tắt VS Code bị xterm nuốt | Danh sách chuyển tiếp cấu hình được |
 | Output lớn làm lag | Batching, flow control, WebGL renderer |
+| CLI tự tạo daemon tách phiên | Cờ no-daemon và kiểm cwd/env |
+| Wayland vượt Xvfb | Ép --ozone-platform=x11 và xác minh X11 |
 | Bộ nhớ khi giữ nhiều tab | Ring buffer giới hạn, `scrollback` xterm theo setting |
 
 ## 7. Nhật ký thay đổi
 - 2026-12-20: Thay thế `docs/PLAN-chat.md` (hiểu sai yêu cầu — chủ dự án muốn giao diện cho terminal, không phải chat). Fixture `claude-usage-200.json` thu được trong lúc chạy C0 bị huỷ được giữ để đóng cổng M1.
 - 2026-12-20 · [T0](spikes-terminal.md) đóng M1. Hai đường dẫn §2 không đủ trên stable 1.151.1. Prototype thử thêm `node_modules.asar/node-pty` sau `node_modules.asar.unpacked/node-pty` và nạp thành công. Xterm 5.5.0 cần style inline ở cả thẻ và thuộc tính, script vẫn chỉ nonce. Spike dùng ngưỡng đọc lại 512 KiB dưới watermark 1 MiB. Chỉ cài dependency trong thư mục tạm. Smoke chạy trực tiếp CLI với home tường minh theo yêu cầu T0, tách khỏi phép thử Bash. Claude dừng ở chọn theme. Xem đề xuất cho T1–T3 cuối báo cáo, chưa thay đổi code sản phẩm.
+- 2026-12-20 · [Review T0](reviews/terminal-t0.md) P1–P10. Chốt đường nạp PTY, lọc env, ngưỡng UTF-16, replay theo dòng, focus, daemon, CSP và tiêu chí đo T1/T2. Bổ sung kiểm thử fixture, ghi rủi ro limits và sửa kết luận smoke. Hai daemon và hai tệp Claude từ T0 để chủ máy quyết định vì có thể liên quan phiên đang dùng. Không chụp lại dữ liệu thật.

@@ -18,7 +18,7 @@ Ngày 2026-12-20 · Linux x64, Core i5-1135G7, RAM 15 GiB, Xvfb. Phạm vi theo 
 
 ## Môi trường thử
 
-Dùng hai bản do `@vscode/test-electron` tải vào `.vscode-test`. Mỗi lần chạy có HOME, dữ liệu người dùng, thư mục extension và X display riêng. Chỉ PTY smoke CLI nhận HOME thật. Không cài VSIX. Dưới đây là các lệnh chính, với `P` là thư mục prototype tạm, `H` là HOME tạm và `V` là phiên bản. Đã xóa prototype sau thử nghiệm.
+Dùng hai bản do `@vscode/test-electron` tải vào `.vscode-test`. Mỗi lần chạy có HOME, dữ liệu người dùng, thư mục extension và X display riêng. Chỉ PTY smoke CLI nhận HOME thật. Không cài VSIX. Dưới đây là các lệnh chính, với `P` là thư mục prototype tạm, `H` là HOME tạm và `V` là phiên bản. Đã xóa prototype sau thử nghiệm. Lệnh tái lập dưới đây bổ sung cờ X11 sau review m2.
 
 ```bash
 # Từ repo, tạo bundle trình duyệt trong P sau khi cài các gói ở P.
@@ -29,7 +29,7 @@ pnpm exec esbuild "$P/ui.js" --bundle --outfile="$P/web/b.js"
 cp "$P/node_modules/@xterm/xterm/css/xterm.css" "$P/web/"
 # V = 1.95.0 hoặc 1.151.1. Trích phần khởi chạy sau khi lọc env.
 HOME="$H" xvfb-run -a -s '-screen 0 1800x1000x24' \
-  ".vscode-test/vscode-linux-x64-$V/code" --no-sandbox --skip-welcome \
+  ".vscode-test/vscode-linux-x64-$V/code" --ozone-platform=x11 --no-sandbox --skip-welcome \
   --skip-release-notes --disable-updates --disable-telemetry --password-store=basic \
   --remote-debugging-port=0 --user-data-dir="$H/data" --extensions-dir="$H/extensions" \
   --extensionDevelopmentPath="$P"
@@ -47,7 +47,7 @@ Prototype mở tài liệu bên trái và một `WebviewPanel` bên phải bằn
 | 2. `node_modules.asar.unpacked` | Đã dừng | `MODULE_NOT_FOUND` |
 | 3. `node_modules.asar` | Đã dừng | `node_modules.asar/node-pty/lib/index.js` · 1.2.0-beta.19 |
 
-Đối chiếu bằng `find .vscode-test -path '*/node-pty/*' -name pty.node`. Trên 1.95.0, binary là `node_modules/node-pty/build/Release/pty.node`. Trên stable, `node_modules.asar.unpacked/node-pty/build/Release/pty.node` và `package.json` có trên đĩa nhưng thiếu `lib/index.js`. Electron đọc entry JS trong ASAR. Kiểm tra riêng sự tồn tại của manifest hoặc binary sẽ cho kết luận sai.
+Đối chiếu bằng `find .vscode-test -path '*/node-pty/*' -name pty.node`. Trên 1.95.0, binary là `node_modules/node-pty/build/Release/pty.node`. Trên stable, `node_modules.asar.unpacked/node-pty/build/Release/pty.node` và `package.json` có trên đĩa nhưng thiếu `lib/index.js`. Electron đọc entry JS trong ASAR và dlopen pty.node từ .asar.unpacked. Kiểm tra riêng sự tồn tại của manifest hoặc binary sẽ cho kết luận sai.
 
 Trên mỗi bản, gọi `spawn('/bin/bash', ['--norc', '--noprofile', '-i'], {cols:80, rows:24, cwd, env, name:'xterm-256color'})` với cwd tạm. Kiểm tra `typeof` của `onData`, `onExit`, `write`, `resize`, `pause`, `resume`, `kill` đều là `function`, rồi gọi thật.
 
@@ -132,7 +132,7 @@ Trước và sau khi ẩn, `buffer.active.baseY` bằng 10.000 trên cả 5 tab.
 
 ## 6. Smoke TUI thật
 
-Chạy trực tiếp từng executable bằng `node-pty.spawn` trong thư mục tạm trống trên stable, không qua shell khởi động của người dùng. Môi trường PTY chỉ gồm HOME thật, PATH, SHELL, LANG, TERM, COLORTERM và hai biến home CLI đặt tường minh. Hai lệnh tương đương trong PTY sau khi lọc môi trường là
+Chạy trực tiếp từng executable bằng `node-pty.spawn` trong thư mục tạm trống trên stable, không qua shell khởi động của người dùng. Môi trường PTY chỉ gồm HOME thật, PATH, SHELL, LANG, TERM, COLORTERM và hai biến home CLI đặt tường minh. Lệnh lịch sử T0 dưới đây đã để lại dữ liệu và daemon. Không chạy lại. Khi smoke, unset CLAUDE_CONFIG_DIR và dùng CODEX_HOME tạm có bản sao auth.json chỉ đọc cùng --no-daemon.
 
 ```bash
 export CLAUDE_CONFIG_DIR="$HOME/.claude" CODEX_HOME="$HOME/.codex"
@@ -148,9 +148,9 @@ Dùng Fit sau khi thu vùng chứa terminal, gửi kích thước mới tới `p
 | Claude Code 2.1.353 | [98 × 49](reviews/terminal-t0/claude-98x49.png) | [72 × 39](reviews/terminal-t0/claude-72x39.png) | Màn hình chọn theme có hình khối, chữ màu và diff. Khung diff co lại, tiêu đề đầu cuộn khỏi viewport. Hai Ctrl+C, exit 1, signal 0. |
 | Codex 0.179.0 | [98 × 49](reviews/terminal-t0/codex-98x49.png) | [72 × 39](reviews/terminal-t0/codex-72x39.png) | Hiện hướng dẫn, menu Recap và ô nhập. Thanh chọn, phân cách và footer co theo chiều rộng. Thoát bằng chuỗi phím điều khiển, dừng gửi ngay khi nhận exit 0, signal 0. |
 
-**Lưu ý về Claude.** Lần đầu CLI báo thiếu `~/.claude/.claude.json` khi đặt `CLAUDE_CONFIG_DIR=$HOME/.claude`. Sau smoke, CLI đã tạo file cấu hình ở đó. Giữ nguyên file này. Tên theme tùy chỉnh trên ảnh là lựa chọn hiển thị của CLI. Không dùng profile dưới `~/.config/orca`. Không xác nhận onboarding, không gửi prompt, không login/logout, không tắt kiểm tra quyền. Chỉ kiểm tra TUI ban đầu của Claude.
+**Lưu ý về Claude.** Lần đầu CLI báo thiếu `~/.claude/.claude.json` khi đặt `CLAUDE_CONFIG_DIR=$HOME/.claude`. Sau smoke, CLI đã tạo file cấu hình ở đó. Theo [review m4](reviews/terminal-t0.md), chủ máy nên tự xem xét xoá file này và backup 167 byte `~/.claude/backups/.claude.json.backup.1797779274843`. Không dùng cách đặt biến này để tái lập. Tên theme tùy chỉnh trên ảnh là lựa chọn hiển thị của CLI. Không dùng profile dưới `~/.config/orca`. Không xác nhận onboarding, không gửi prompt, không login/logout, không tắt kiểm tra quyền. Chỉ kiểm tra TUI ban đầu của Claude.
 
-Mtime và kích thước của `~/.claude/.credentials.json`, `~/.claude.json` và `~/.codex/auth.json` không đổi trước và sau. Không thấy dấu hiệu CLI ghi lại token. Prototype không đọc credential hoặc gọi OAuth. Đối chiếu PID bằng `ps -p` sau các lần chạy và kiểm tra `ps -eo pid,ppid,stat,comm,args` theo đường dẫn tạm, `.vscode-test` và Xvfb không thấy tiến trình thử nghiệm còn sống.
+Mtime và kích thước của `~/.claude/.credentials.json`, `~/.claude.json` và `~/.codex/auth.json` không đổi trước và sau. Không thấy dấu hiệu CLI ghi lại token. Prototype không đọc credential hoặc gọi OAuth. Đối chiếu PID bằng `ps -p` sau các lần chạy và kiểm tra `ps -eo pid,ppid,stat,comm,args` theo đường dẫn tạm, `.vscode-test` và Xvfb đã bỏ sót hai daemon Codex 0.179.0 (PID 445863 managed-daemon và 445954 pid-update-loop) tách sang systemd, cwd smoke đã bị xoá, CODEX_HOME thật. Review B1 xác nhận cả hai còn sống. Không tự dừng vì có thể đang phục vụ phiên khác. Phải kiểm thêm cwd và env từng PID.
 
 ## M1
 

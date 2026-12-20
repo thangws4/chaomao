@@ -4,7 +4,7 @@ Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các m�
 
 | File | Phiên bản | Nguồn và xử lý |
 |---|---|---|
-| `claude-usage-200.json` | User-Agent 2.1.337 | Phản hồi thật GET usage ngày 2026-12-20, HTTP 200. Đã redact bằng `scripts/capture-claude-usage.mjs`, giữ cấu trúc, mốc ISO, hai số `utilization`, boolean và null. Che cả `limits[].percent` và tên nhóm. [Kiểm lại tại T0](../../docs/spikes-terminal.md#m1). |
+| `claude-usage-200.json` | User-Agent 2.1.337 | Phản hồi thật GET usage ngày 2026-12-20, HTTP 200. Đã redact bằng `scripts/capture-claude-usage.mjs`, giữ cấu trúc, mốc ISO, hai số `utilization`, boolean và null, trừ boolean dưới khoá nhạy cảm như user_disabled. Che cả utilization_precise, `limits[].percent` và tên nhóm. [Kiểm lại tại T0](../../docs/spikes-terminal.md#m1). |
 | `claude-usage-401-revoked.json` | Claude 2.1.337 | Thật, GET usage trả 401 revoked, lọc request_id (§2.3). |
 | `claude-usage-401-invalid.json` | Claude 2.1.337 | Thật, GET với bearer sai chủ đích, lọc request_id (§2.3). |
 | `claude-usage-public.json` | CLI chưa rõ | Mẫu công khai [Caleb, tháng 1/2026](https://caleb.software/posts/claude-usage-api.html), giữ các trường gốc. |

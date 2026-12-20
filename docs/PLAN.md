@@ -63,10 +63,12 @@ flowchart LR
   - `expiresAt` là epoch ms. Nếu `expiresAt < Date.now()` thì trả `token_expired` mà không gọi HTTP.
   - macOS: Keychain. Service là `Claude Code-credentials` nếu không đặt override, ngược lại là `Claude Code-credentials-<sha256(NFC(path))[0:8]>`. `CLAUDE_SECURESTORAGE_CONFIG_DIR` ưu tiên hơn `CLAUDE_CONFIG_DIR`. Account là `$USER`: `security find-generic-password -s "$service" -a "$USER" -w`. Chưa kiểm trên macOS thật.
 - **Usage**: `GET https://api.anthropic.com/api/oauth/usage`, headers `Authorization: Bearer <accessToken>`, `anthropic-beta: oauth-2025-04-20`. Response có các cửa sổ `five_hour`, `seven_day`, các weekly theo model (vd `seven_day_opus`…), mỗi cái `{ utilization, resets_at }`, có thể có credits. Response 401 (`OAuth access token has been revoked.` / `Invalid bearer token`) trả `token_expired`, không gọi lại cho tới khi file credential đổi mtime hoặc người dùng refresh tay. `utilization` thang 0–100 và là % đã dùng. `resets_at` là ISO 8601 có thể có phần lẻ giây, hoặc null. Parser duyệt mọi object có `utilization` và cả mảng `limits`. **M1 đã đóng** với [mẫu 200 thật đã lọc](../test/fixtures/claude-usage-200.json). Parser nhận hai cửa sổ có `utilization` dạng số. Gửi User-Agent, chưa xác minh header bắt buộc. Schema lạ không có cửa sổ hợp lệ trả `unavailable` kèm thông báo.
+- Rủi ro schema Claude chỉ còn `limits[].percent` hoặc `seven_day_breakdown.rows`. Mẫu hiện tại thiếu enum, chưa suy diễn thành cửa sổ. Lần chụp sau chỉ giữ enum đã duyệt dạng `[a-z_]{1,32}`, che tên hiển thị và định danh. Khi đủ mẫu, xét fallback limits nếu thiếu utilization.
 - **Chia sẻ cấu hình**: tuỳ chọn `agentAccounts.claude.shareConfig` (mặc định `true`): symlink từ `~/.claude` sang home account các mục `settings.json`, `CLAUDE.md`, `agents/`, `commands/`, `skills/`, `plugins/` nếu tồn tại. **Không bao giờ** link `.credentials.json`, `projects/`, `history*`, `.claude.json`. Windows: dùng junction cho thư mục, copy cho file nếu symlink bị từ chối.
 
 ### 3.2 Codex (`codex`, type sinh từ 0.179.0)
 
+- CLI 0.179.0 có thể tạo app-server daemon tách phiên kể cả trong terminal native v1. Xem chính sách launch ở PLAN-terminal-ui §3.5.
 - **Cô lập**: `CODEX_HOME=<home>`.
 - **Login**: terminal account chạy `codex login`.
 - **Cấu hình**: trước mỗi lần mở terminal, **copy** (không symlink) `~/.codex/config.toml` → `<home>/config.toml` nếu nguồn đọc được và không rỗng; lỗi thì giữ bản cũ + hiện cảnh báo (giống Orca).
@@ -247,7 +249,7 @@ Output mỗi lần review: `docs/reviews/phase-<N>.md`, mỗi finding có mức 
 3. **Tài nguyên**: mọi `Disposable`, timer, child process (`codex app-server`, `agy`, `security`) được dọn khi abort/timeout/deactivate; không poll khi cửa sổ không focus.
 4. **Đa nền tảng**: path Windows, junction/copy fallback, macOS Keychain, Linux keyring vắng mặt, Remote-SSH/WSL (`extensionKind`).
 5. **UX**: trạng thái rỗng/lỗi rõ ràng; theme; bàn phím; không chặn UI thread của extension host.
-6. **Kiểm thử**: test bắt được bug thật (parser, quy đổi %, backoff, quote shell), không test wiring/tautology.
+6. **Kiểm thử**: với Xvfb luôn thêm `--ozone-platform=x11`, xác minh cửa sổ trên X11 khi đo stable. Test bắt được bug thật (parser, quy đổi %, backoff, quote shell), không test wiring/tautology.
 
 ## 9. Rủi ro đã biết
 

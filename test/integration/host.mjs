@@ -73,7 +73,7 @@ read -r input
       'agentAccounts.antigravity.usagePolling': false
     }))
     const executable = await downloadAndUnzipVSCode({ version })
-    const launchArgs = ['--user-data-dir', data, '--extensions-dir', dir('extensions'), '--disable-gpu',
+    const launchArgs = ['--ozone-platform=x11', '--user-data-dir', data, '--extensions-dir', dir('extensions'), '--disable-gpu',
       '--password-store=basic', '--remote-debugging-port=0', '--disable-telemetry']
     const development = await prepare(dir, executable)
     if (suite === 'suite.cjs') {

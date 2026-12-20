@@ -29,6 +29,14 @@ async function setup() {
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
+it('mẫu HTTP 200 thật chỉ có hai cửa sổ, bỏ limits và breakdown trùng', () => {
+  const result = parseUsage('local', fixture('claude-usage-200'))
+  expect(result.status).toBe('ok')
+  expect(result.windows.map(w => [w.key, w.usedPercent, w.windowMinutes, w.resetsAt])).toEqual([
+    ['five_hour', 26, 300, 1797792000000], ['seven_day', 78, 10080, 1797811200000]
+  ])
+})
+
 it('mẫu công khai giữ thang 0–100, nhận ISO có và không có phần lẻ', () => {
   const windows = parseUsage('local', fixture('claude-usage-public')).windows
   expect(windows.map(w => [w.key, w.usedPercent])).toEqual([['five_hour', 54], ['seven_day', 31]])
