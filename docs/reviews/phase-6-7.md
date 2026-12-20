@@ -187,3 +187,28 @@ Môi trường: Node v26.13.1, pnpm, `xvfb-run`. VS Code thử nghiệm nằm tr
 3. **Nền tảng chưa thử thật** (§8.4): macOS Keychain (có thể hiện hộp thoại cấp quyền), Windows (taskkill, quote cmd/PowerShell, fallback copy khi không tạo được symlink), Remote-SSH/WSL (`extensionKind: workspace`, `revealFileInOS`). Code và unit test đã có, nhưng chưa chạy trên máy thật.
 4. **Antigravity nhiều tài khoản** phụ thuộc M2. Trước khi đạt M2, agy chỉ có System default (một tài khoản), đúng quyết định §2 và §9. Đây là giới hạn đã được chấp nhận chứ không phải lỗi, nhưng cần nêu rõ khi phát hành.
 5. **Trước khi phát hành:** thay `publisher` mẫu và ID extension trong test. Thêm `repository` nếu đưa lên Marketplace. Nên sửa mi1 (ngày của mốc reset tuần) vì ảnh hưởng trực tiếp tới mục tiêu "thời gian reset" của §1.
+
+## 8. Xác minh c6102d3
+
+> Phạm vi: `git diff e5614cd..c6102d3` (`fix(review-6-7)`).
+
+**Kết luận cuối cùng: PASS.** Đã sửa MA1, mi1 và n1–n4. Không còn finding mở ở mức blocker, major hay minor. Phase 6 và Phase 7 qua. Cổng M1/M2 vẫn chờ người dùng, cùng các mục kiểm tra thủ công ở mục 7 (README đã bổ sung checklist).
+
+| ID | Kết quả | Bằng chứng |
+|---|---|---|
+| MA1 | **Đã sửa** | `usageService.ts`: `afterLogin` thêm id vào `pendingLogin` rồi gọi `schedule()`. Id chỉ được gỡ khi job **bắt đầu** chạy (`drain`). `canCheck` cho phép kiểm tra khi có focus, kể cả khi polling đã tắt. Trong `schedule`, `due = retry?.at ?? now`, nên backoff và Retry-After vẫn được tôn trọng. Chạy lại `r4.ts`: mất focus, login xong thì vẫn 1 fetch. Quay lại focus thì **2 fetch, `ok`**, timer kế tiếp sau 10 phút. Phép thử mở rộng `r5.ts` cho ba kết quả. (1) Polling bật: 1 → 1 → 2 (ok), poll thường tiếp tục. (2) Polling tắt: 1 → 1 → 2 (ok), sau đó **không** poll thêm trong 30 phút. (3) Đang backoff 20 phút: lấy lại focus chưa fetch (vẫn `error`), hết backoff mới fetch (ok). Có 3 unit test mới (`usageService.test.ts:277-323`), gồm trường hợp có lượt đọc cũ đang chạy lúc login |
+| mi1 | **Đã sửa** | `format.ts`: `localTime(at, now, language)` thêm ngày/tháng khi khác ngày địa phương (kể cả qua nửa đêm chỉ vài phút). `countdown` từ 24 giờ trở lên dùng "Xn YYg". Status bar dùng chung. Ảnh mới `dark.png`: "Reset sau 5n 03g · 12/26, 00:55", "12g 10p · 12/21, 09:50", status bar "86% · 5n 03g". Định dạng ngày theo `env.language`, ở đây là `en` của VS Code thử nghiệm |
+| n1 | Đã sửa | `statusOf` giữ trạng thái usage khi đã có dữ liệu. "Đang tải" chỉ hiện ở lần đầu. Khi tải chỉ đổi chấm, thêm `aria-busy`. `role="status"` không gắn cho `loading` |
+| n2 | Đã sửa | `relativeAge` dùng `Intl.RelativeTimeFormat` cho phút, giờ, ngày. Ảnh: "Cập nhật 3 ngày trước" |
+| n3 | Đã sửa | Registry đổi thứ tự thành Claude → Codex → Antigravity (ảnh) |
+| n4 | Đã sửa | `installed` được cập nhật khi `open()` dò CLI và khi fetch Codex/agy trả trạng thái chứng tỏ CLI chạy được (Claude bị loại vì đọc HTTP). Kết quả mới thắng lần dò `--version` đang chạy (`probing`). Integration test có bước "CLI recovery" |
+
+Kiểm tra thêm:
+- Không có hook test nào mới trong `src/`. Codex/login mô phỏng chỉ nằm trong CLI giả của `test/integration/host.mjs`. Test lấy ID extension từ manifest.
+- CI mở rộng ra `macos-latest` (workflow `cli.yml`).
+
+| Lệnh | Kết quả |
+|---|---|
+| `pnpm typecheck && pnpm lint && pnpm test && pnpm build` | Đạt: 12 file, **107 passed, 1 skipped** |
+| `xvfb-run -a pnpm test:integration` | Đạt: `PASS 1.95.0 source` và `PASS 1.151.1 source` (activate, add, CLI recovery, openTerminal, reuse, Shift, env, remove, simulated login, quota) |
+| An toàn | mtime và size của 24 tệp credential không đổi so với lúc bắt đầu review. Không còn tiến trình `agy`, `app-server`, `.vscode-test` hay Xvfb. Không còn `/tmp/agent-host-*`. Không chạy agy thật, không đụng VS Code thật |
