@@ -14,6 +14,9 @@ const mib = 1 << 20
 const round = (n: number) => Math.round(n * 10) / 10
 const host = new PtyHost(vscode.env.appRoot, false, () => assert.fail('PTY'))
 const rss = () => process.memoryUsage.rss() / mib
+function collect() {
+  execFileSync(process.env.NODE_EXECUTABLE!, [join(home, 'collect.mjs')], { timeout: 10000 })
+}
 async function until(check: () => boolean, stage: () => string) {
   for (let n = 0; n < 6000; n++) {
     if (check()) return
@@ -93,6 +96,7 @@ async function run() {
     await web.postMessage({ type: 'init', lines })
     await until(() => ready, () => work + ' init')
     await wait(400)
+    collect()
     const base = [rss(), renderer()]
     const top = [...base]
     const sample = () => {
@@ -124,7 +128,7 @@ async function run() {
       if (yes) {
         await wait(15000)
         const delta = (a: number[]) => a.map((v,i) => round(v - base[i]))
-        console.log(JSON.stringify({ ...metrics, base: base.map(round), top: delta(top), after: delta([rss(), renderer()]) }))
+        console.log(JSON.stringify({ ...metrics, base: base.map(round), top: delta(top), after: delta([rss(), renderer()]), retained: (collect(), delta([rss(), renderer()])) }))
       } else console.log(JSON.stringify(metrics))
       if (color) {
         await wait(500)
@@ -139,7 +143,7 @@ async function run() {
   }
   try {
     const { lines, workloads } = BENCH
-    if (workloads === 'hidden') return await hidden(panel, host, lines, rss, renderer, until)
+    if (workloads === 'hidden') return await hidden(panel, host, lines, rss, renderer, until, collect)
     for (const work of workloads.split(',')) {
       const image = await measure(work, lines)
       if (work === 'unicode') assert.equal(image, await measure('unicode-control', lines))

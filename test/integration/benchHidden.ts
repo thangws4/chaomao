@@ -13,7 +13,7 @@ interface State {
 }
 
 export async function hidden(panel: vscode.WebviewPanel, host: PtyHost, lines: number,
-  rss: () => number, renderer: () => number, until: (check: () => boolean, stage: () => string) => Promise<void>) {
+  rss: () => number, renderer: () => number, until: (check: () => boolean, stage: () => string) => Promise<void>, collect: () => void) {
   const web = panel.webview
   let count = 0, loaded = false, replay = 0
   let states: State[] | undefined
@@ -45,6 +45,7 @@ export async function hidden(panel: vscode.WebviewPanel, host: PtyHost, lines: n
     await send('add')
     await until(() => count === 1, () => 'empty')
     await wait(1500)
+    collect()
     const base = renderer()
     for (let i = 1; i < 5; i++) await send('add')
     await until(() => count === 5, () => 'five')
@@ -73,6 +74,8 @@ export async function hidden(panel: vscode.WebviewPanel, host: PtyHost, lines: n
     const early = (renderer() - base) / 5
     await wait(11500)
     const perTab = (renderer() - base) / 5
+    collect()
+    const retained = (renderer() - base) / 5
     const before = rss()
     const sample = () => { peak = Math.max(peak, rss() - before) }
     interval = setInterval(sample, 250)
@@ -107,7 +110,7 @@ export async function hidden(panel: vscode.WebviewPanel, host: PtyHost, lines: n
     await until(() => !replay, () => 'replay')
     const ms = performance.now() - t
     assert.deepEqual((await inspect())[0], original)
-    console.log(JSON.stringify({ work: 'hidden', lines, early: round(early), perTab: round(perTab), peakHost: round(peak), replay: round(ms) }))
+    console.log(JSON.stringify({ work: 'hidden', lines, retained: round(retained), early: round(early), perTab: round(perTab), peakHost: round(peak), replay: round(ms) }))
   } finally {
     clearInterval(interval)
     listener.dispose()

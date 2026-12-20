@@ -14,6 +14,7 @@ export class OutputFlow {
   private paused = false
   private timer?: NodeJS.Timeout
   private interactive = false
+  private detached = false
   private restoring = false
   private generation = 0
   private disposed = false
@@ -63,7 +64,7 @@ export class OutputFlow {
       this.parsing -= data.length
       this.regulate()
     })
-    if (!this.restoring) {
+    if (!this.restoring && !this.detached) {
       this.sent += data.length
       this.send(data)
     }
@@ -75,8 +76,19 @@ export class OutputFlow {
     this.regulate()
   }
 
+  // With no renderer there is no outstanding ACK. Headless parsing still
+  // participates in backpressure and is the source for the next attachment.
+  detach() {
+    this.detached = true
+    this.generation++
+    this.sent = 0
+    this.restoring = false
+    this.regulate()
+  }
+
   restore(sendSnapshot: (data: string) => void) {
     const generation = ++this.generation
+    this.detached = false
     this.restoring = true
     this.sent = 0
     this.regulate()

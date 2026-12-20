@@ -25,6 +25,7 @@ export class Session {
     this.flow = new OutputFlow(pty, data => {
       if (this.tab) post({ type: 'output', tab: this.tab, data: this.encoder.encode(data).buffer })
     }, this.size.cols, this.size.rows, scrollback)
+    this.flow.detach()
     let tail = ''
     let watching = true
     const completion = '\x1b]633;D\x07'
@@ -49,6 +50,11 @@ export class Session {
         }
       })
     ]
+  }
+
+  detach() {
+    this.tab = undefined
+    this.flow.detach()
   }
 
   attach() {

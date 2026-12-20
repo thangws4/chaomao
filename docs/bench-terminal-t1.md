@@ -51,3 +51,14 @@ Dùng năm terminal trong cùng một webview thử nghiệm, mỗi terminal m�
 | 1.151.1 | +33,3 / −4,5 | +47,4 | 156,6 |
 
 C6 vượt 20 MiB/tab ở mốc 3,5 giây trên cả hai bản và vẫn vượt sau 15 giây trên 1.95.0. C7 đủ byte và dấu cuối ở cả năm phiên sau khi hiện lại, đỉnh dưới ngân sách. C8 giữ alt screen, mouse drag, phím ứng dụng và bracketed paste nhiều dòng. Một lượt 1.95.0 mất 341 ms, vượt 300 ms dù trung vị đạt. Phép đo thử nhiều phiên có lúc chạy cùng phép đo đơn. Cần đo lại độc lập khi có tab thật ở T2.
+
+### Đo lại theo N1 và N4
+
+C5 stable 10.000 dòng **đạt sát ngưỡng theo trung vị**, từng lượt có thể vượt ngưỡng. Không dùng số −4,5 MiB/tab ở trên để kết luận C6 đạt. Trước khi chuyển sang tab T2, chạy lại `REPEAT=1 LOADS=hidden xvfb-run -a pnpm test:terminal-perf` với năm xterm. Dùng CDP HeapProfiler.collectGarbage trên workbench và các iframe trước khi lấy nền và sau mẫu 15 giây. Không ép GC host. RSS sau GC vẫn gồm bộ nhớ ngoài JS và vùng chưa trả lại OS.
+
+| Bản | 3,5 s | 15 s | Sau GC (MiB/tab) |
+|---|---:|---:|---:|
+| 1.95.0 | 29,1 | 26,7 | 20,9 |
+| 1.151.1 | 34,0 | 28,0 | 20,3 |
+
+Cả hai vượt 20. Chạy phiên dài bằng `REPEAT=1 LOADS=yes,yes,yes LINES=10000 xvfb-run -a pnpm test:terminal-perf` để hủy và tạo lại terminal sau từng lượt trong cùng renderer. Ghi cả đỉnh và số sau GC. Xem kết quả cùng phép đo tab thật ở T2.

@@ -18,7 +18,7 @@ for (const version of versions) {
 async function sample(version, lines) {
   await host(version, 'bench.cjs', async dir => {
     await mkdir(dir('bench'))
-    for (const file of ['cdp.mjs', 'capture.mjs']) await copyFile('test/integration/' + file, dir(file))
+    for (const file of ['cdp.mjs', 'capture.mjs', 'collect.mjs']) await copyFile('test/integration/' + file, dir(file))
     await writeFile(dir('bench/package.json'), JSON.stringify({
       name: 'local-bench', main: './main.cjs', publisher: 'local', version: '1.0.0', engines: { vscode: '^1.95.0' }
     }))

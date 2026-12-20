@@ -84,6 +84,7 @@ export class SessionManager {
     this.ready = false
     const session = this.session
     if (!session || this.disposed) return
+    session.detach()
     // VS Code notifies us after disposal. Keep the PTY until the user
     // decides, then rebuild the view from its ring if they cancel.
     this.pending = this.pending.then(async () => {
@@ -137,7 +138,7 @@ export class SessionManager {
     }
     try {
       this.last = account.id
-      this.session = new Session(account.id, pty, marker, command + complete,
+      this.session = new Session(account.id, pty, marker, ' ' + command + complete,
         Math.min(50000, Math.max(0, Math.floor(lines))), renderer,
         m => {
           if (m.type === 'start') m.reference = reference(account.id)

@@ -62,6 +62,7 @@ if [ -n "$AGENT_ACCOUNTS_PTY" ]; then
   sleep 90 &
   echo $! > "$HOME/job-pid"
   setsid -f /bin/sh -c 'echo $$ > "$HOME/detached-pid"; exec sleep 90' </dev/null >/dev/null 2>&1
+  setsid -f /bin/sh -c 'trap "" HUP TERM; sleep 90 & echo $! > "$HOME/double-pid"; exit' </dev/null >/dev/null 2>&1
   exit 0
 fi
 if [ "$#" -ne 0 ]; then exit 1; fi
@@ -73,7 +74,7 @@ read -r input
 `, { mode: 0o700 })
     }
     process.env = {
-      HOME: home, USERPROFILE: home, SHELL: '/bin/bash', PATH: bin + ':/usr/bin:/bin',
+      HOME: home, HISTFILE: dir('history'), HISTCONTROL: 'ignoreboth', USERPROFILE: home, SHELL: '/bin/bash', PATH: bin + ':/usr/bin:/bin',
       LANG: 'C.UTF-8', DISPLAY: original.DISPLAY, XAUTHORITY: original.XAUTHORITY,
       DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + dir('no-bus'),
       VSCODE_SKIP_GETTING_SHELL_ENV: '1', NODE_EXECUTABLE: process.execPath,

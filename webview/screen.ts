@@ -36,7 +36,10 @@ export function screen(root: HTMLElement, options: Dimensions & { renderer: Rend
         gpu.onContextLoss(() => gpu.dispose())
         term.loadAddon(gpu)
       }
-    } catch { addon?.dispose() }
+    } catch {
+      addon?.dispose()
+      root.querySelector('.xterm-link-layer')?.remove()
+    }
   }
   return term
 }
