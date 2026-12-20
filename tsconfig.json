@@ -12,5 +12,5 @@
     "types": ["node", "vscode"],
     "skipLibCheck": true
   },
-  "include": ["src", "test/unit", "test/integration/*.ts", "webview", "vitest.config.ts"]
+  "include": ["src", "test/unit", "webview", "vitest.config.ts"]
 }

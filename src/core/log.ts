@@ -3,8 +3,8 @@ interface Output {
   dispose(): void
 }
 
-export function redact(text: string) {
-  return text.slice(0, 4096)
+export function redact(text: string, limit = 4096) {
+  return text.slice(0, limit)
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[URL]')
     .replace(/\bcookie:[^\r\n]*/gi, 'Cookie: [redacted]')
     .replace(/\b(bearer|basic|token)\s+[^\s"',}]+/gi, '$1 [redacted]')

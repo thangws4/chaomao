@@ -50,7 +50,7 @@ interface TerminalHost<T extends Terminal> {
   shell(): string
   reuse(): boolean
   column(names: Set<string>): number
-  create(name: string, env: Env, column: number, cwd?: string): T
+  create(name: string, env: Env, column: number): T
   onIntegration(handler: (terminal: T) => void): { dispose(): void }
   onEnd(handler: (terminal: T, execution: unknown) => void): { dispose(): void }
   onClose(handler: (terminal: T) => void): { dispose(): void }
@@ -105,7 +105,7 @@ export class TerminalManager<T extends Terminal> {
     return [...this.owners.keys()].filter(t => this.owner(t) === id)
   }
 
-  open(account: Account, adapter: ProviderAdapter, options: { newTab?: boolean, login?: boolean, cwd?: string } = {}) {
+  open(account: Account, adapter: ProviderAdapter, options: { newTab?: boolean, login?: boolean } = {}) {
     if (adapter.id !== account.provider) throw new Error('Sai nhà cung cấp')
     const id = account.id
     const reuse = !options.newTab && !options.login && this.host.reuse()
@@ -122,7 +122,7 @@ export class TerminalManager<T extends Terminal> {
       const argv = options.login ? adapter.loginArgs(account) : adapter.launchArgs(account)
       const env = adapter.env(account, 'shell')
       const name = providerNames[account.provider]
-      return this.create(id, name + ' · ' + account.label, env, argv, options.login, options.cwd)
+      return this.create(id, name + ' · ' + account.label, env, argv, options.login)
     })
     if (!reuse) return creating
     this.pending.set(id, creating)
@@ -144,12 +144,12 @@ export class TerminalManager<T extends Terminal> {
     })
   }
 
-  async create(id: string, name: string, env: Env, argv: string[], login = false, cwd?: string) {
+  async create(id: string, name: string, env: Env, argv: string[], login = false) {
     if (this.disposed) throw new Error('Terminal manager đã đóng')
     const shell = shellKind(this.host.shell())
     const command = shell === 'unknown' ? undefined : quoteArgv(argv, shell)
     const names = new Set([...this.owners.keys()].map(t => t.name))
-    const terminal = this.host.create(name, env, this.host.column(names), cwd)
+    const terminal = this.host.create(name, env, this.host.column(names))
     if (login) this.loginTabs.add(terminal)
     this.owners.set(terminal, id)
     this.changed.fire(id)

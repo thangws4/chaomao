@@ -1,0 +1,28 @@
+* { box-sizing: border-box }
+body { margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; color: var(--vscode-foreground); background: var(--vscode-editor-background) }
+button, textarea { font: inherit; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: 4px; padding: 6px 10px }
+button, summary { cursor: pointer }
+button { color: var(--vscode-button-foreground); background: var(--vscode-button-background) }
+button:hover { background: var(--vscode-button-hoverBackground) }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+nav { display: flex; overflow: auto; flex: none; background: var(--vscode-editorGroupHeader-tabsBackground) }
+nav span { display: flex; white-space: nowrap; border-bottom: 2px solid transparent }
+nav button { background: transparent; color: inherit; padding: 8px }
+nav button:hover { background: var(--vscode-toolbar-hoverBackground) }
+.active { background: var(--vscode-editor-background); border-color: var(--vscode-focusBorder) }
+i { display: inline-block; margin-right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-descriptionForeground) }
+i.running { background: var(--vscode-progressBar-background) }
+i.failed { background: var(--vscode-errorForeground) }
+i.permission { background: var(--vscode-editorWarning-foreground) }
+main { flex: 1; overflow: auto; padding: 8px 14px 0 }
+article { margin: 10px 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; border-radius: 6px }
+.user, .tool, .plan { background: var(--vscode-textBlockQuote-background) }
+small, .thinking { color: var(--vscode-descriptionForeground) }
+.error { color: var(--vscode-errorForeground) }
+article.permission { border: 1px solid var(--vscode-editorWarning-foreground) }
+.permission button { margin: 8px 6px 0 0 }
+[data-kind^=reject] { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground) }
+.link { background: transparent; color: var(--vscode-textLink-foreground); padding: 0; text-decoration: underline }
+footer { flex: none; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px }
+textarea { grid-column: 1/-1; grid-row: 1; resize: vertical; width: 100%; max-height: 40vh; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border-color: var(--vscode-input-border, var(--vscode-focusBorder)) }

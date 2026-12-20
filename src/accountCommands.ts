@@ -1,7 +1,6 @@
 import { commands, Uri, l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
-import type { LaunchOptions, SessionManager } from './terminalPanel/sessionManager'
 import type { TerminalManager } from './core/terminalManager'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from './core/types'
 import type { UsageService } from './core/usageService'
@@ -12,12 +11,12 @@ interface CommandContext {
   store: AccountStore
   root: string
   manager: TerminalManager<Terminal>
-  panel: Pick<SessionManager, 'open' | 'close'>
   usage: UsageService
   providers: ReadonlyMap<ProviderId, ProviderAdapter>
   signal: AbortSignal
   removing: Set<string>
   log: Log
+  closeChat(id: string): Promise<void>
   cancelIdentity(id: string): Promise<void>
   refreshIdentity(id: string): Promise<void>
   onRemoved(id: string): void
@@ -38,7 +37,7 @@ export function accountCommands(context: CommandContext) {
     return true
   }
 
-  async function open(account: Account, login: boolean, newTab: boolean = false, options?: LaunchOptions) {
+  async function open(account: Account, login: boolean, newTab: boolean = false) {
     const adapter = providers.get(account.provider)
     if (!adapter || opening.has(account.id) || removing.has(account.id)) return
     opening.add(account.id)
@@ -50,8 +49,7 @@ export function accountCommands(context: CommandContext) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }
-      if (!login && !options?.native && await context.panel.open(account, adapter, newTab, cli.version, options)) return
-      if (!signal.aborted) await manager.open(account, adapter, { login, newTab, cwd: options?.cwd })
+      if (!signal.aborted) await manager.open(account, adapter, { login, newTab })
     } finally { opening.delete(account.id) }
   }
 
@@ -88,7 +86,7 @@ export function accountCommands(context: CommandContext) {
     const keep = l10n.t('Chỉ xóa khỏi danh sách')
     const wipe = l10n.t('Xóa cả thư mục home (đăng xuất vĩnh viễn)')
     const action = await window.showWarningMessage(
-      l10n.t('Đóng các terminal và xóa tài khoản “{0}”?', account.label),
+      l10n.t('Đóng các phiên chat, terminal và xóa tài khoản “{0}”?', account.label),
       { modal: true }, keep, ...(account.isSystemDefault ? [] : [wipe]))
     const id = account.id
     if (!action || !store.get(id) || removing.has(id)) return
@@ -98,7 +96,7 @@ export function accountCommands(context: CommandContext) {
     }
     removing.add(id)
     try {
-      await context.panel.close(id)
+      await context.closeChat(id)
       await manager.close(id)
       let timer: NodeJS.Timeout | undefined
       try {
@@ -131,29 +129,14 @@ export function accountCommands(context: CommandContext) {
     }
   }
 
-  async function run(action: Action | 'addAccount', id?: string, newTab = false, options?: LaunchOptions) {
+  async function run(action: Action | 'addAccount', id?: string, newTab = false) {
     try {
       if (action === 'addAccount') return await add()
       if (action === 'refresh') {
         if (!id || store.get(id)) await usage.refresh(id)
         return
       }
-      let choices = store.list().filter(a => action === 'remove' || providers.has(a.provider))
-      if (options && !id) {
-        const available = new Set<ProviderId>()
-        await Promise.all([...new Set(choices.map(a => a.provider))].map(async provider => {
-          const cli = await providers.get(provider)?.detectCli(signal).catch(() => null)
-          context.onCliDetected(provider, !!cli)
-          if (cli) available.add(provider)
-        }))
-        choices = choices.filter(a => available.has(a.provider) && !removing.has(a.id) && a.id !== options.exclude)
-        if (!choices.length) {
-          void window.showInformationMessage(options.exclude
-            ? l10n.t('Không có tài khoản khác có CLI trong PATH.')
-            : l10n.t('Cần tài khoản có CLI trong PATH để mở phiên.'))
-          return
-        }
-      }
+      const choices = store.list().filter(a => action === 'remove' || providers.has(a.provider))
       if (!choices.length && !id) {
         void window.showInformationMessage(l10n.t('Chưa có tài khoản. Dùng nút + để thêm tài khoản.'))
         return
@@ -171,7 +154,7 @@ export function accountCommands(context: CommandContext) {
       } else if (action === 'activate') {
         const provider = providers.get(selected.provider)
         if (provider?.isolation === 'shared-switch') await provider.activate?.(selected)
-      } else await open(selected, action === 'login', newTab, options)
+      } else await open(selected, action === 'login', newTab)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
       log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))

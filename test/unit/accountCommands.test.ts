@@ -3,9 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { mkdir, symlink } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { SessionManager } from '../../src/terminalPanel/sessionManager'
-import { PtyHost } from '../../src/terminalPanel/ptyHost'
-import type { Uri, Terminal } from 'vscode'
+import type { Terminal } from 'vscode'
 import { accountCommands } from '../../src/accountCommands'
 import { AccountStore } from '../../src/core/accountStore'
 import { removeAccountHome } from '../../src/core/paths'
@@ -18,9 +16,7 @@ import { Memory, home } from './helpers'
 const ui = vi.hoisted(() => ({
   showQuickPick: vi.fn(), showInputBox: vi.fn(), showWarningMessage: vi.fn(), showErrorMessage: vi.fn()
 }))
-vi.mock('vscode', () => ({ env: { shell: '/bin/bash' }, workspace: {
-  getConfiguration: () => ({ get: (_name: string, value: unknown) => value })
-}, window: ui, l10n: { t: (value: string) => value } }))
+vi.mock('vscode', () => ({ window: ui, l10n: { t: (value: string) => value } }))
 
 async function setup(cancelIdentity = async () => {}) {
   const state = new Memory()
@@ -49,17 +45,15 @@ async function setup(cancelIdentity = async () => {}) {
   }, vi.fn(), vi.fn())
   const agy = new AntigravityAdapter({ isolatedAccounts: () => false, linkHomeEntries: () => [] })
   const guide = vi.fn()
-  const panel = { open: vi.fn(async () => false), close: vi.fn(async () => {}) }
   const run = accountCommands({
-    panel,
     store, root: home, manager, usage, signal: new AbortController().signal, removing: new Set(),
     providers: new Map<'codex' | 'antigravity', CodexAdapter | AntigravityAdapter>([
       ['codex', adapter], ['antigravity', agy]
     ]),
-    cancelIdentity, onRemoved: vi.fn(), log: new Log({ appendLine: vi.fn(), dispose: vi.fn() }),
+    closeChat: vi.fn(), cancelIdentity, onRemoved: vi.fn(), log: new Log({ appendLine: vi.fn(), dispose: vi.fn() }),
     refreshIdentity: vi.fn(), showGuide: guide, onCliDetected: vi.fn()
   })
-  return { run, store, manager, panel, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
+  return { run, store, manager, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
 }
 
 it('tạo home riêng và mở login, mở CLI riêng, đợi terminal đóng rồi mới xóa home', async () => {
@@ -198,40 +192,6 @@ it('đổi tên loại ký tự điều khiển và không thay đổi home, Shi
   await run('openTerminal', a.id)
   await run('openTerminal', a.id, true)
   expect(manager.terminals(a.id)).toHaveLength(2)
-  manager.dispose()
-  usage.dispose()
-})
-
-it('panel nhận phiên thì không mở native, fallback tạo đúng một terminal cô lập', async () => {
-  const { run, store, panel, commands, manager, usage } = await setup()
-  const a = await store.add('codex', 'work')
-  panel.open.mockResolvedValueOnce(true)
-  await run('openTerminal', a.id)
-  expect(commands).toHaveLength(0)
-  await run('openTerminal', a.id)
-  expect(commands).toEqual([['codex', '--no-daemon']])
-  expect(manager.terminals(a.id)[0]).toMatchObject({ env: { CODEX_HOME: a.homeDir, CLAUDE_CONFIG_DIR: null } })
-  manager.dispose()
-  usage.dispose()
-})
-
-it('lỗi nạp node-pty thực sự chuyển sang native đúng cwd, cờ và env của tài khoản', async () => {
-  const { run, store, manager, panel, commands, usage } = await setup()
-  const a = await store.add('codex', 'Test', false)
-  const warn = vi.fn(), load = vi.fn(() => { throw new Error('unavailable') })
-  const sessions = new SessionManager({} as Uri, {
-    account: id => store.get(id), header: () => ({ windows: [] }), focus: vi.fn(), refresh: vi.fn(),
-    launch: vi.fn(), remember: vi.fn(), collapsed: () => false
-  }, new PtyHost(home, false, warn, load))
-  Object.assign(panel, { open: sessions.open.bind(sessions) })
-  const native = vi.spyOn(manager, 'open')
-  await run('openTerminal', a.id, true, { cwd: home })
-  expect(load).toHaveBeenCalledTimes(2)
-  expect(warn).toHaveBeenCalledOnce()
-  expect(native.mock.calls[0][2]?.cwd).toBe(home)
-  expect(commands).toEqual([['codex', '--no-daemon']])
-  expect(manager.terminals(a.id)[0]).toMatchObject({ env: { CODEX_HOME: a.homeDir } })
-  await sessions.dispose()
   manager.dispose()
   usage.dispose()
 })

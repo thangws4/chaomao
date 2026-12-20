@@ -12,7 +12,7 @@ root=$(mktemp -d /tmp/agy-check.XXXXXXXX)
 base_env() {
   local d=$1
   shift
-  env -i PATH="$PATH" TERM="${TERM:-xterm}" LANG="${LANG:-C.UTF-8}" TMPDIR="$d" \
+  env -i PATH="$PATH" TERM="${TERM:-vt100}" LANG="${LANG:-C.UTF-8}" TMPDIR="$d" \
     HOME="$d" XDG_CONFIG_HOME="$d/.config" XDG_DATA_HOME="$d/.local/share" \
     XDG_CACHE_HOME="$d/.cache" XDG_STATE_HOME="$d/.local/state" \
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 "$@"

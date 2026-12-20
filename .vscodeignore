@@ -3,12 +3,13 @@
 !package.nls.json
 !media/*.svg
 !dist/extension.cjs
+!dist/agents/*.mjs
 !dist/webview/main.js
-!dist/webview/terminal.js
+!dist/webview/chat.js
 !dist/webview/main.css
-!dist/webview/terminal.css
+!dist/webview/chat.css
 !dist/webview/*.ttf
-!dist/README.md
+!README.md
 !ThirdPartyNotices.txt
 !scripts/verify-agy-isolation.sh
 !dist/webview/*.svg

@@ -13,7 +13,7 @@
   "type": "module",
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "activationEvents": [
-    "onWebviewPanel:agentAccounts.terminal", "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
+    "onWebviewPanel:agentAccounts.chat", "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
     "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.remove", "onCommand:agentAccounts.refresh",
     "onCommand:agentAccounts.sort", "onCommand:agentAccounts.openTestTerminal"
   ],
@@ -25,7 +25,7 @@
       "agentAccounts": [{ "type": "webview", "id": "agentAccounts.sidebar", "name": "%accounts%" }]
     },
     "commands": [
-      { "command": "agentAccounts.sendSelection", "title": "%sendSelection%", "category": "Agent Accounts" },
+      { "command": "agentAccounts.openChat", "title": "%openChat%", "category": "Agent Accounts", "icon": "$(comment-discussion)" },
       { "command": "agentAccounts.openTerminal", "title": "%open%", "category": "Agent Accounts", "icon": "$(terminal)" },
       { "command": "agentAccounts.addAccount", "title": "%add%", "category": "Agent Accounts", "icon": "$(add)" },
       { "command": "agentAccounts.remove", "title": "%remove%", "category": "Agent Accounts" },
@@ -34,29 +34,19 @@
       { "command": "agentAccounts.openTestTerminal", "title": "%testTerminal%", "category": "Agent Accounts" }
     ],
     "menus": {
-      "editor/title": [{ "command": "agentAccounts.openTerminal", "group": "navigation", "when": "agentAccounts.hasAccounts" }],
+      "editor/title": [{ "command": "agentAccounts.openChat", "group": "navigation", "when": "agentAccounts.hasAccounts" }],
       "commandPalette": [{ "command": "agentAccounts.openTestTerminal", "when": "agentAccounts.development" }]
     },
     "keybindings": [{
-      "command": "agentAccounts.sendSelection", "key": "alt+k", "when": "editorTextFocus && editorHasSelection"
-    }, {
-      "command": "agentAccounts.openTerminal", "key": "ctrl+escape", "mac": "cmd+escape",
-      "when": "focusedView == agentAccounts.sidebar && !inputFocus || terminalFocus && agentAccounts.ownTerminalFocused || activeWebviewPanelId == agentAccounts.terminal"
+      "command": "agentAccounts.openChat", "key": "ctrl+escape", "mac": "cmd+escape",
+      "when": "editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat"
     }],
     "configuration": {
       "title": "Agent Accounts",
       "properties": {
         "agentAccounts.homeRoot": { "type": "string", "default": "~/.agent-accounts", "scope": "machine", "description": "%root%" },
-        "agentAccounts.terminal.passthroughKeys": {
-          "type": "array", "items": { "type": "string" }, "uniqueItems": true,
-          "default": ["ctrlcmd+p", "ctrlcmd+shift+p", "ctrlcmd+b", "ctrlcmd+`", "ctrlcmd+escape", "ctrlcmd+w"],
-          "description": "%passthrough%"
-        },
-        "agentAccounts.terminal.location": { "type": "string", "enum": ["panel", "native"], "default": "panel", "description": "%location%" },
-        "agentAccounts.terminal.renderer": { "type": "string", "enum": ["auto", "webgl", "dom"], "default": "auto", "description": "%renderer%" },
-        "agentAccounts.terminal.scrollback": { "type": ["integer", "null"], "default": null, "minimum": 0, "maximum": 50000, "description": "%scrollback%" },
+        "agentAccounts.chat.logTraffic": { "type": "boolean", "default": false, "description": "%traffic%" },
         "agentAccounts.codex.useDaemon": { "type": "boolean", "default": false, "scope": "machine", "description": "%daemon%" },
-        "agentAccounts.terminal.confirmClose": { "type": "boolean", "default": true, "description": "%confirmClose%" },
         "agentAccounts.terminal.reuseExisting": { "type": "boolean", "default": true, "description": "%reuse%" },
         "agentAccounts.usage.refreshIntervalMinutes": { "type": "number", "default": 10, "minimum": 3, "description": "%interval%" },
         "agentAccounts.claude.shareConfig": { "type": "boolean", "default": true, "scope": "machine", "description": "%share%" },
@@ -79,24 +69,18 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "pnpm build && node test/integration/run.mjs",
-    "test:terminal-perf": "node test/integration/bench.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
-    "package": "pnpm build && node scripts/package-readme.mjs && vsce package --readme-path dist/README.md --no-dependencies --allow-missing-repository"
+    "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",
-    "@xterm/addon-fit": "0.10.0",
-    "@xterm/addon-search": "0.15.0",
-    "@xterm/addon-web-links": "0.11.0",
-    "@xterm/addon-serialize": "0.13.0",
-    "@xterm/addon-unicode11": "0.8.0",
-    "@xterm/addon-webgl": "0.18.0",
-    "@xterm/headless": "5.5.0",
-    "@xterm/xterm": "5.5.0",
     "preact": "^10.26.0"
   },
   "devDependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.118.1",
+    "@agentclientprotocol/codex-acp": "2.16.1",
+    "@agentclientprotocol/sdk": "2.15.0",
     "@types/node": "^20.17.0",
     "@types/vscode": "~1.95.0",
     "@vscode/test-electron": "^2.5.0",

@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest'
 import { accountEnv, inheritedOverrides, processEnv, type Env } from '../../src/core/env'
 import { quoteArgv, shellKind, TerminalManager } from '../../src/core/terminalManager'
 import type { ProviderAdapter } from '../../src/core/types'
-import { launcher } from '../../src/terminalPanel/launcher'
 import { account, home } from './helpers'
 
 it('POSIX khôi phục đúng argv kể cả lệnh con, nháy, khoảng trắng và chuỗi rỗng', () => {
@@ -28,10 +27,9 @@ it('nhận diện preview, escape fish và không giả định shell lạ là P
   for (const file of ['nu', 'tcsh', 'xonsh']) expect(() => quoteArgv(['cli'], shellKind(file))).toThrow()
 })
 
-it('cmd bỏ qua PTY và gửi lệnh nguyên vẹn vào terminal native khi thiếu Shell Integration', async () => {
+it('cmd gửi lệnh nguyên vẹn vào terminal native khi thiếu Shell Integration', async () => {
   const file = 'C:\\Windows\\System32\\cmd.exe'
   const argv = ['codex', '--no-daemon']
-  expect(launcher({ file, args: ['/d'] }, argv)).toBeUndefined()
   const terminal = { name: 'cmd', show: vi.fn(), sendText: vi.fn(), dispose: vi.fn() }
   const subscribe = () => ({ dispose() {} })
   const manager = new TerminalManager({

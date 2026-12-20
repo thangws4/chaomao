@@ -7,9 +7,7 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
-import { SessionManager } from './terminalPanel/sessionManager'
-import { header } from './terminalPanel/state'
-import { serializer } from './terminalPanel/serializer'
+import { ChatPanel } from './chat/panel'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
 import { statusBar } from './ui/statusBar'
@@ -20,7 +18,7 @@ import { SidebarProvider } from './ui/sidebarProvider'
 const { commands, window, workspace, l10n } = vscode
 const settings = () => workspace.getConfiguration('agentAccounts')
 
-let sessions: SessionManager | undefined
+let sessions: ChatPanel | undefined
 
 export async function deactivate() {
   await sessions?.dispose()
@@ -89,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     context.subscriptions.push(window.registerWebviewViewProvider('agentAccounts.sidebar',
       new SidebarProvider(context.extensionUri, [], failure)))
-    for (const name of ['sendSelection', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
+    for (const name of ['openChat', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
@@ -123,11 +121,11 @@ export async function activate(context: vscode.ExtensionContext) {
     column: names => window.tabGroups.all.find(group => group.tabs.some(tab =>
       tab.input instanceof vscode.TabInputTerminal && names.has(tab.label)
     ))?.viewColumn ?? vscode.ViewColumn.Beside,
-    create: (name, env, viewColumn, cwd) => {
+    create: (name, env, viewColumn) => {
       const file = window.activeTextEditor?.document.uri
       const folder = (file && workspace.getWorkspaceFolder(file)) ?? workspace.workspaceFolders?.[0]
       return window.createTerminal({
-        name, env, cwd: cwd ?? folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
+        name, env, cwd: folder?.uri, isTransient: true, location: { viewColumn, preserveFocus: false },
         iconPath: new vscode.ThemeIcon('terminal'), color: new vscode.ThemeColor('terminal.ansiCyan')
       })
     },
@@ -143,19 +141,11 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!readme) throw new Error('Thiếu README')
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
-  const collapsedKey = 'agentAccounts.terminal.collapsed'
-  const panel = sessions = new SessionManager(context.extensionUri, {
-    account: id => store.get(id),
-    header: a => header(a, usage.get(a.id), emails.get(a.id), usage.isLoading(a.id)),
-    refresh: id => { if (store.get(id) && !removing.has(id)) usage.terminalClosed(id) },
-    focus: id => usage.tabFocused(id),
-    launch: (id, options) => { void run('openTerminal', id, true, options) },
-    collapsed: () => context.globalState.get(collapsedKey, false),
-    remember: value => { void context.globalState.update(collapsedKey, value) }
-  })
-  context.subscriptions.push(panel, serializer(() => store.list(), (view, id) => panel.restore(view, id)))
+  const panel = sessions = new ChatPanel(context, () => store.list().filter(a => !removing.has(a.id)), providers,
+    line => { if (settings().get('chat.logTraffic', false)) log.write(line) })
+  context.subscriptions.push(panel)
   const run = accountCommands({
-    panel,
+    closeChat: id => panel.closeAccount(id),
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
     async cancelIdentity(id) {
       const current = identities.get(id)
@@ -186,7 +176,7 @@ export async function activate(context: vscode.ExtensionContext) {
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
         email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : a.identity?.plan,
-        terminals: manager.terminals(a.id).length + panel.count(a.id), loading: usage.isLoading(a.id)
+        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
       }
     })
     return {
@@ -202,7 +192,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const bar = statusBar(state, () => window.activeTerminal && manager.owner(window.activeTerminal))
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined, state,
     message => { void dispatch(message) })
-  const update = () => { sidebar.update(); bar.update(); panel.update() }
+  const update = () => { sidebar.update(); bar.update() }
   let detection: Promise<void> | undefined
   function detect() {
     detection ??= Promise.all([...providers].map(async ([id, provider]) => {
@@ -246,8 +236,6 @@ export async function activate(context: vscode.ExtensionContext) {
   void detect()
   const syncContext = () => {
     void commands.executeCommand('setContext', 'agentAccounts.hasAccounts', !!store.list().length)
-    void commands.executeCommand('setContext', 'agentAccounts.ownTerminalFocused',
-      !!window.activeTerminal && !!manager.owner(window.activeTerminal))
   }
   syncContext()
   context.subscriptions.push(
@@ -258,17 +246,14 @@ export async function activate(context: vscode.ExtensionContext) {
     usage.onDidChange(update),
     store.onDidChange(update),
     manager.onDidChange(update),
-    panel.onDidChange(update),
     store.onDidChange(() => { usage.schedule(); syncContext() }),
-    window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); syncContext(); bar.update() }),
-    manager.onDidChange(syncContext),
+    window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); bar.update() }),
     window.onDidChangeWindowState(event => usage.setFocused(event.focused)),
     workspace.onDidChangeConfiguration(event => {
-      if (['agentAccounts.terminal', 'terminal.integrated', 'editor'].some(name => event.affectsConfiguration(name))) panel.configure()
       if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
     window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
-    commands.registerCommand('agentAccounts.sendSelection', () => panel.sendSelection()),
+    commands.registerCommand('agentAccounts.openChat', (id?: unknown) => panel.open(typeof id === 'string' ? id : undefined)),
     commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),
     commands.registerCommand('agentAccounts.refresh', (id?: unknown) =>
       dispatch({ type: 'refresh', accountId: typeof id === 'string' ? id : undefined })),
