@@ -92,7 +92,7 @@ export class AntigravityAdapter implements ProviderAdapter {
     // Dọn daemon đã mở ngay cả khi người dùng vừa tắt tài khoản cô lập.
     await ensureHome(account)
     const result = await exec('agy', ['server', 'stop'], { env: this.env(account, 'process'), signal })
-    if (result.code !== 0 && !/no (?:running )?server|server is not running/i.test(result.stderr)) {
+    if (result.code !== 0 && !/no (?:running )?server|server is not running/i.test(result.stderr + '\n' + result.stdout)) {
       throw new Error('Không dừng được máy chủ agy')
     }
   }

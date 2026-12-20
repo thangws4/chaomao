@@ -1,3 +1,4 @@
+import { localEmail } from './providers/claude/credentials'
 import { providerNames } from './core/types'
 import * as vscode from 'vscode'
 import { AccountStore } from './core/accountStore'
@@ -35,6 +36,9 @@ export async function activate(context: vscode.ExtensionContext) {
     root = homeRoot(settings().get<string>('homeRoot'))
     failure = l10n.t('Kho tài khoản bị hỏng hoặc phiên bản chưa hỗ trợ. Kiểm tra phiên bản extension. Đã khóa ghi.')
     store = await AccountStore.open(context.globalState, root)
+    await Promise.all(store.list().filter(a => a.provider === 'claude').map(async a => {
+      setEmail(a.id, await localEmail(a.homeDir))
+    }))
     if (store.quarantined) void window.showWarningMessage(l10n.t('Đã cách ly {0} tài khoản hỏng.', store.quarantined))
     failure = l10n.t('Không thể khởi tạo dịch vụ hạn mức. Hãy tải lại cửa sổ.')
     usage = new UsageService({
@@ -83,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext) {
     identities.set(id, { controller: request, done })
     try { await done }
     finally { if (identities.get(id)?.controller === request) identities.delete(id) }
-    if (!request.signal.aborted) await usage.refresh(id)
+    if (!request.signal.aborted) await usage.afterLogin(id)
   }
   const manager = new TerminalManager<vscode.Terminal>({
     shell: () => vscode.env.shell,

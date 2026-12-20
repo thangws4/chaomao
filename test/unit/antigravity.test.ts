@@ -138,3 +138,17 @@ it.skipIf(!posix)('không chia sẻ SSH gián tiếp qua liên kết cấu hình
   await symlink(join(base, '.ssh'), join(base, '.config/git'))
   await expect(linkConfig('antigravity', base, join(base, 'isolated'), '.config/git')).rejects.toThrow()
 })
+
+it('agy không có quota và sentinel lệch một giây', () => {
+  expect(failure('no quota summary is available for this account').status).toBe('unavailable')
+  const data = JSON.parse(raw('public.json'))
+  data.command.data.groups[0].buckets[0].reset_time = '1970-01-01T00:00:01Z'
+  expect(parseUsage('local', data).windows[0].resetsAt).toBeUndefined()
+})
+
+it('server stop báo không chạy qua stdout', async () => {
+  const { account, adapter } = await setup(false)
+  await mkdir(account.homeDir!, { recursive: true })
+  vi.mocked(exec).mockResolvedValueOnce({ code: 1, stderr: '', stdout: 'Shared CLI server is not running.' })
+  await expect(adapter.beforeRemove(account, signal)).resolves.toBeUndefined()
+})

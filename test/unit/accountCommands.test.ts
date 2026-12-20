@@ -163,3 +163,19 @@ it('dừng daemon trước khi xóa, giữ account và home nếu stop lỗi', a
   manager.dispose()
   usage.dispose()
 })
+
+it('thiếu agy vẫn gỡ khỏi danh sách sau xác nhận riêng, giữ home', async () => {
+  const { run, store, manager, usage, agy } = await setup()
+  const a = await store.add('antigravity', 'private')
+  await mkdir(a.homeDir!, { recursive: true })
+  vi.spyOn(agy, 'beforeRemove').mockRejectedValue(new Error('ENOENT'))
+  for (const confirm of [false, true]) {
+    ui.showWarningMessage.mockImplementationOnce((...args) => args[2])
+      .mockImplementationOnce((...args) => confirm ? args[2] : undefined)
+    await run('remove', a.id)
+    expect(!!store.get(a.id)).toBe(!confirm)
+    expect(existsSync(a.homeDir!)).toBe(true)
+  }
+  manager.dispose()
+  usage.dispose()
+})

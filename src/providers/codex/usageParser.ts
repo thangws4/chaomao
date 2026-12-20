@@ -9,7 +9,7 @@ export class CodexError extends Error {
 // Không chuyển message từ backend sang lỗi, vì có thể chứa URL hoặc định danh.
 export function rpcError(error: { code?: number, message?: unknown }) {
   const message = typeof error?.message === 'string' ? error.message : ''
-  if (/expired|revoked|already used|sign in again|log ?in again|refresh token|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
+  if (/expired|revoked|already used|sign in again|log ?in again|no refresh token|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
     return new CodexError('token_expired', 'Phiên Codex hết hạn. Hãy mở terminal để kiểm tra.')
   }
   if (error?.code === -32600 && /authentication required|not signed in|not logged in/i.test(message)) {

@@ -264,12 +264,35 @@ it('xóa chờ dọn request đã abort, ngăn refresh và giữ cache nếu xó
   expect(s.get('a')).toEqual(cached)
 })
 
-it('Retry-After thay backoff mặc định và không vào cache', async () => {
+it('Retry-After kéo dài backoff mặc định và không vào cache', async () => {
   const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 90000 }))
   const s = start({ fetch })
   await advance(89999)
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(s.get('a')).not.toHaveProperty('retryAfterMs')
+  await advance(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('429 liên tiếp không rút ngắn backoff khi Retry-After chỉ một giây hoặc khi login kết thúc', async () => {
+  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 1000 }))
+  const s = start({ fetch })
+  await advance()
+  for (const n of [1, 2]) {
+    await s.afterLogin('a')
+    await advance(n * minute - 1)
+    expect(fetch).toHaveBeenCalledTimes(n)
+    await advance(1)
+    expect(fetch).toHaveBeenCalledTimes(n + 1)
+    expect(fetch).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), false)
+  }
+})
+
+it('giới hạn Retry-After ở sáu giờ', async () => {
+  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 1440 * minute }))
+  start({ fetch })
+  await advance(360 * minute - 1)
+  expect(fetch).toHaveBeenCalledTimes(1)
   await advance(1)
   expect(fetch).toHaveBeenCalledTimes(2)
 })

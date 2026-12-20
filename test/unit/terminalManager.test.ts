@@ -165,3 +165,27 @@ it.skipIf(process.platform !== 'win32')('round trip PowerShell 5.1, pwsh và cmd
     expect(JSON.parse(output.stdout)).toEqual(args)
   }
 })
+
+it('rời tab login sendText nhiều lần chỉ báo kết thúc một lần', async () => {
+  const done = vi.fn()
+  const terminal = { name: 'login', show: vi.fn(), dispose: vi.fn(), sendText: vi.fn() }
+  const subscribe = () => ({ dispose() {} })
+  const manager = new TerminalManager({
+    shell: () => 'bash', reuse: () => true, column: () => 2, create: () => terminal,
+    onIntegration: subscribe, onClose: subscribe, onEnd: subscribe
+  }, vi.fn(), done)
+  vi.useFakeTimers()
+  try {
+    const launch = manager.create('a', 'login', {}, ['cli', 'login'], true)
+    await vi.advanceTimersByTimeAsync(3000)
+    await launch
+    for (let n = 0; n < 5; n++) {
+      manager.activeChanged(terminal)
+      manager.activeChanged(undefined)
+    }
+    expect(done).toHaveBeenCalledOnce()
+  } finally {
+    manager.dispose()
+    vi.useRealTimers()
+  }
+})

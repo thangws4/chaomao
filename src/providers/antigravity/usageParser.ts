@@ -24,11 +24,12 @@ export function parseUsage(accountId: string, value: unknown): UsageSnapshot {
         const id = safeName(bucket.id)
         const usedPercent = typeof fraction === 'number' && fraction >= 0 && fraction <= 1 ?
           (1 - fraction) * 100 : undefined
+        const reset = isoReset(bucket.reset_time)
         windows.push({
           key: 'agy:' + i + ':' + (id ?? j), label, windowMinutes: minutes, usedPercent,
           remainingAmount: usedPercent === undefined && typeof amount === 'number' && Number.isSafeInteger(amount) &&
             amount >= 0 ? amount : undefined,
-          disabled: bucket.disabled === true, resetsAt: isoReset(bucket.reset_time)
+          disabled: bucket.disabled === true, resetsAt: reset && reset >= Date.UTC(2000, 0) ? reset : undefined
         })
       }
     }
@@ -42,6 +43,7 @@ export function parseResult(accountId: string, result: { code: number | null, st
   if (result.code !== 0) {
     const text = result.stderr + '\n' + result.stdout
     if (/eligib|not eligible/i.test(text)) return fail('not_eligible')
+    if (/no quota summary/i.test(text)) return fail('unavailable')
     if (/api[ _-]?key/i.test(text)) return fail('unavailable', 'agy không hỗ trợ xem hạn mức bằng API key.')
     if (/sign(?:ed)?[ -]?in/i.test(text)) return fail('not_signed_in')
     return fail('error', 'Không đọc được hạn mức Antigravity.')

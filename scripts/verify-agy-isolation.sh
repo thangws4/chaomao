@@ -17,12 +17,19 @@ base_env() {
     XDG_CACHE_HOME="$d/.cache" XDG_STATE_HOME="$d/.local/state" \
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 "$@"
 }
-default_status() {
-  local code=0
-  env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u AGY_ADC_AUTH -u GOOGLE_APPLICATION_CREDENTIALS \
-    -u AGY_CLI_FORCE_FILE_TOKEN_STORAGE HTTPS_PROXY=http://127.0.0.1:1 NO_PROXY='' \
-    timeout 15 "$agyb" --log-file /dev/null login --status >/dev/null 2>&1 || code=$?
-  echo "$code"
+# Chỉ so sánh dấu vân tay trong bộ nhớ. SearchItems trả đường dẫn đối tượng,
+# không mở khóa hay đọc secret. Kiểm cả tập item để không phụ thuộc tên của agy.
+default_fingerprint() {
+  (
+    shopt -s nullglob dotglob
+    for file in "$HOME"/.gemini/antigravity-cli/antigravity-oauth-token* \
+        "${XDG_CONFIG_HOME:-$HOME/.config}"/antigravity/*; do
+      stat -c '%n %s %y %i' -- "$file" || exit 1
+      if [[ -f $file && ! -L $file ]]; then sha256sum < "$file" || exit 1; fi
+    done
+    busctl --user --auto-start=no --timeout=5 call org.freedesktop.secrets /org/freedesktop/secrets \
+      org.freedesktop.Secret.Service SearchItems 'a{ss}' 0 || exit 1
+  ) 2>/dev/null | sha256sum
 }
 cleanup() {
   local rc=$? after h
@@ -35,9 +42,12 @@ cleanup() {
   done
   rm -r -- "$root"
   if [[ -n ${before:-} ]]; then
-    after=$(default_status)
-    echo "Mặc định sau = $after"
-    [[ $after == "$before" ]] || rc=1
+    if after=$(default_fingerprint) && [[ $after == "$before" ]]; then
+      echo 'Tệp mặc định và danh sách item Secret Service không đổi.'
+    else
+      echo 'Không xác nhận được trạng thái mặc định.' >&2
+      rc=1
+    fi
   fi
   if (( rc != 0 )); then echo 'Kiểm chứng thất bại. Giữ tài khoản cô lập ở trạng thái tắt.' >&2; fi
   exit "$rc"
@@ -99,9 +109,7 @@ with_bus() {
   echo 'Keyring tạm không đổi.'
 }
 
-before=$(default_status)
-echo "Mặc định trước = $before"
-[[ $before == 0 || $before == 1 ]]
+before=$(default_fingerprint) || { echo 'Không kiểm tra được metadata mặc định. Cần Secret Service đang chạy.' >&2; exit 1; }
 cd "$root"
 echo '1. Không D-Bus. Chọn tài khoản thử khác phiên mặc định.'
 check_status 1 no_bus a

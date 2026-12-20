@@ -20,7 +20,7 @@ async function credentials(dir) {
 }
 
 // Chỉ giữ chuỗi thời gian ISO. Che cả các định danh nằm trong tên khóa động.
-function sanitize(value, sensitive = false) {
+function sanitize(value, sensitive = false, field) {
   const hidden = '<redacted>'
   if (value === null) return null
   if (Array.isArray(value)) return value.map(item => sanitize(item, sensitive))
@@ -28,10 +28,11 @@ function sanitize(value, sensitive = false) {
     return Object.fromEntries(Object.entries(value).map(([key, item], i) => {
       const safe = /^[a-zA-Z_][a-zA-Z_0-9]{0,63}$/.test(key) && !/^(?:sk_|eyJ|ghp_)|[a-f\d]{16}/i.test(key)
       const privateField = /email|uuid|id$|^id_|_id_|org|account|user|token|secret|key|password|auth(?!_apps)/i.test(key)
-      return [safe ? key : hidden + i, sanitize(item, sensitive || privateField)]
+      return [safe ? key : hidden + i, sanitize(item, sensitive || privateField, key)]
     }))
   }
   if (sensitive) return hidden
+  if (typeof value === 'number' && !['utilization', 'monthly_limit', 'used_credits'].includes(field)) return hidden
   if (typeof value !== 'string') return value
   return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : hidden
 }

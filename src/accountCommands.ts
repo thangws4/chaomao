@@ -100,7 +100,19 @@ export function accountCommands(context: CommandContext) {
           })
         ])
       } finally { clearTimeout(timer) }
-      await providers.get(account.provider)?.beforeRemove?.(account, signal)
+      try {
+        await providers.get(account.provider)?.beforeRemove?.(account, signal)
+      } catch (error) {
+        if (signal.aborted) return
+        if (account.provider !== 'antigravity') throw error
+        if (!(error instanceof Error && error.message === 'ENOENT')) {
+          void window.showErrorMessage(l10n.t('Không dừng được máy chủ agy. Kiểm tra thư mục home và chạy lại agy server stop trong môi trường tài khoản.'))
+          return
+        }
+        const proceed = l10n.t('Vẫn xóa')
+        if (await window.showWarningMessage(l10n.t('Không tìm thấy agy để dừng máy chủ. Hãy chắc chắn máy chủ đã dừng trước khi xóa.'),
+          { modal: true }, proceed) !== proceed) return
+      }
       if (action === wipe && !account.isSystemDefault) await removeAccountHome(root, account)
       await store.remove(id)
       onRemoved(id)

@@ -45,6 +45,7 @@ it('phân biệt lỗi RPC, mất mạng, hết hạn và CLI thiếu', () => {
   expect(rpcError(fixture('-not-signed-in').error).status).toBe('not_signed_in')
   expect(rpcError(fixture('-offline-synthetic').error).status).toBe('error')
   expect(rpcError({ code: -32600, message: 'bad request' }).status).toBe('error')
+  expect(rpcError({ message: 'failed to refresh token while getting account: error sending request' }).status).toBe('error')
   expect(rpcError({ code: -32603, message: 'access token expired' }).status).toBe('token_expired')
   expect(failure('local', new Error('ENOENT')).status).toBe('cli_missing')
 })

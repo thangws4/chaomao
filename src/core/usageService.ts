@@ -129,6 +129,11 @@ export class UsageService {
     await Promise.allSettled(this.pending.get(id) ?? [])
   }
 
+  afterLogin(id: string) {
+    if ((this.retry.get(id)?.at ?? 0) > Date.now()) return
+    return this.enqueue(id, false)
+  }
+
   refresh(id?: string) {
     return Promise.all(this.options.accounts().filter(a => !id || a.id === id)
       .map(a => this.enqueue(a.id, true)))
@@ -248,8 +253,9 @@ export class UsageService {
       else snapshot.message = message
       this.options.onError?.(message)
       const failures = (this.retry.get(id)?.failures ?? 0) + 1
-      const delay = retryAfterMs && Number.isFinite(retryAfterMs) && retryAfterMs > 0
-        ? retryAfterMs : Math.min(30, 2 ** (failures - 1)) * minute
+      const backoff = Math.min(30, 2 ** (failures - 1)) * minute
+      const requested = retryAfterMs && Number.isFinite(retryAfterMs) ? retryAfterMs : 0
+      const delay = Math.max(backoff, Math.min(requested, 360 * minute))
       this.retry.set(id, { failures, at: Date.now() + delay })
     } else this.retry.delete(id)
 

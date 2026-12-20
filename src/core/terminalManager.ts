@@ -74,6 +74,7 @@ export class TerminalManager<T extends Terminal> {
     const last = this.active
     this.active = terminal
     if (last && last !== terminal && this.login.has(last) && this.login.get(last) === undefined) {
+      this.login.delete(last)
       const id = this.owner(last)
       if (id) this.loginEnded(id)
     }
