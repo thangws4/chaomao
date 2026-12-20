@@ -106,6 +106,15 @@ if (action === 'serialized' || action === 'add-tab') {
   } else if (action === 'paste') {
     key('ctrl+shift+v')
     await until(rows + '.textContent.includes("PASTE_OK")', 'Sai byte bracketed paste', frame)
+    // Linux middle-click delivers PRIMARY directly to xterm's textarea.
+    await evaluate(String.raw`(() => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', 'a\x1b[201~\nb\x9b200~')
+      document.querySelector('.xterm textarea').dispatchEvent(new ClipboardEvent('paste', {
+        clipboardData, bubbles: true, cancelable: true
+      }))
+    })()`, frame)
+    await until(rows + '.textContent.includes("PRIMARY_OK")', 'Sai byte khi dán PRIMARY vào xterm', frame)
   } else if (action === 'theme-link') {
     await wait(600)
     const diag = await evaluate('[window.darkGreen,getComputedStyle(' + green + ').color,getComputedStyle(' + green + ').fontSize,document.body.className,getComputedStyle(document.body).getPropertyValue("--vscode-terminal-ansiGreen")].join("/")', frame)

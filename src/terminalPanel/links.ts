@@ -26,11 +26,16 @@ interface Key {
   altKey: boolean
   shiftKey: boolean
 }
-export function passthrough(event: Key, bindings: string[], mac: boolean) {
+function bindingKey(event: Key) {
+  const key = event.key.toLowerCase()
+  if (/^[a-z0-9`]$/.test(key)) return key
   const code = event.code?.toLowerCase()
-  const key = code === 'backquote' ? '`' : code?.match(/^(?:key|digit)([a-z0-9])$/)?.[1] ?? event.key.toLowerCase()
+  return code === 'backquote' ? '`' : code?.match(/^(?:key|digit)([a-z0-9])$/)?.[1] ?? key
+}
+
+export function passthrough(event: Key, bindings: string[], mac: boolean) {
   const chord = [event.ctrlKey && 'ctrl', event.metaKey && 'cmd', event.altKey && 'alt',
-    event.shiftKey && 'shift', key].filter(Boolean).sort().join('+')
+    event.shiftKey && 'shift', bindingKey(event)].filter(Boolean).sort().join('+')
   return bindings.some(binding => binding.toLowerCase().replace('ctrlcmd', mac ? 'cmd' : 'ctrl')
     .split('+').map(part => part.trim()).sort().join('+') === chord)
 }

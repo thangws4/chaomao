@@ -43,7 +43,9 @@ Xem thêm [Light+](docs/reviews/terminal-t3/light.png) và [High Contrast](docs/
 - URL HTTP(S) mở qua VS Code. Liên kết dạng `src/app.ts:8:2` mở tệp ở editor bên trái nếu tệp thuộc workspace hoặc thư mục làm việc của tab. Đường dẫn tương đối tính từ thư mục khi mở tab.
 - Kéo tệp từ Explorer, giữ **Shift** khi đưa chuột vào terminal và thả chuột trước khi nhả Shift. Trên Linux với VS Code 1.95.0, thao tác này chèn đường dẫn đã đặt trong dấu nháy theo shell. Nếu chỉ nhận được tên tệp, panel sẽ yêu cầu chọn lại. Không giữ Shift, VS Code có thể mở tệp trong editor. Trên 1.151.1 dưới Xvfb, webview không nhận được sự kiện thả từ Explorer ngay cả khi giữ Shift. Khi gặp trường hợp này, mở tệp, chọn dòng và dùng **Alt+K**.
 
-Để giữ một tổ hợp cho VS Code, thêm nó vào `agentAccounts.terminal.passthroughKeys`. Danh sách tùy chỉnh **thay thế** danh sách mặc định. Ghép `ctrl`, `cmd`, `alt`, `shift` hoặc `ctrlcmd` với tên phím bằng dấu `+`. `ctrlcmd` là Cmd trên macOS và Ctrl trên hệ khác. Chữ, số và dấu huyền theo vị trí bàn phím US. Ví dụ `ctrl+shift+5` vẫn khớp khi phím tạo ra ký tự %. Đặt phím cho lệnh tương ứng trong Keyboard Shortcuts của VS Code.
+Để giữ một tổ hợp cho VS Code, thêm nó vào `agentAccounts.terminal.passthroughKeys`. Danh sách tùy chỉnh **thay thế** danh sách mặc định. Ghép `ctrl`, `cmd`, `alt`, `shift` hoặc `ctrlcmd` với tên phím bằng dấu `+`. `ctrlcmd` là Cmd trên macOS và Ctrl trên hệ khác. Đặt phím cho lệnh tương ứng trong Keyboard Shortcuts của VS Code.
+
+Panel ưu tiên ký tự gõ ra nếu đó là chữ A–Z, số 0–9 hoặc dấu huyền (`` ` ``). Vì vậy, với danh sách mặc định, Ctrl+Z trên AZERTY và Ctrl+L, Ctrl+X trên Dvorak vẫn tới CLI. Nếu phím tạo ký tự khác, panel dùng vị trí phím tương ứng trên bàn phím US. Ví dụ, `ctrl+shift+5` vẫn khớp khi gõ ra `%`.
 
 ```json
 {

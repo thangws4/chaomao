@@ -69,6 +69,8 @@ if [ -n "$AGENT_ACCOUNTS_PTY" ]; then
     stty -icanon -icrnl min 1
     pasted=$(dd bs=1 count=15 2>/dev/null)
     if [ "$pasted" = "$(printf '\\033[200~x\\ry\\033[201~')" ]; then echo PASTE_OK; fi
+    primary=$(dd bs=1 count=15 2>/dev/null)
+    if [ "$primary" = "$(printf '\\033[200~a\\rb\\033[201~')" ]; then echo PRIMARY_OK; fi
     printf '\\033[?2004l'
     selected=$(dd bs=1 count=14 2>/dev/null)
     if [ "$selected" = "sample.txt:2-3" ]; then echo SELECTION_OK; fi

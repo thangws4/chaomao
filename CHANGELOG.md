@@ -4,6 +4,8 @@
 
 - Mở Agent Terminal ở cột bên phải theo mặc định. Mỗi tab chạy CLI thật, có hạn mức, đổi tài khoản, khởi động lại, dừng và mở terminal VS Code.
 - Thêm tìm kiếm, sao chép, dán, mở liên kết, kéo tệp, phím chuyển tiếp và Alt+K để chèn đường dẫn kèm số dòng. Đồng bộ theme, font và độ tương phản.
+- Sửa lỗi chuyển nhầm Ctrl+Z trên AZERTY và Ctrl+L, Ctrl+X trên Dvorak cho VS Code. Các tổ hợp này giờ tới CLI theo mặc định.
+- Khi dán bằng chuột giữa trên Linux, panel lọc cả chuỗi điều khiển có thể kết thúc chế độ dán nhiều dòng sớm.
 - Giữ màn hình khi chuyển tab và tải lại webview. Sau khi khởi động lại VS Code, có thể mở lại các tab đã kết thúc. Đóng tab sẽ dừng cả tiến trình nền của phiên.
 - Chuyển sang terminal tích hợp khi dùng cmd.exe hoặc nếu không tạo được PTY. Có thể chọn chế độ này làm mặc định bằng `agentAccounts.terminal.location`.
 - Tắt daemon Codex theo mặc định cho tài khoản cô lập. Đã xác minh parser hạn mức Claude với mẫu HTTP 200 đã lọc.

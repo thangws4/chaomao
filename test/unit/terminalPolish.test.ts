@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
+import manifest from '../../package.json'
 import { externalUrl, fileLinks, passthrough } from '../../src/terminalPanel/links'
 import { quoteDrop, resolveLink, selectionText } from '../../src/terminalPanel/paths'
 import { safeSkip } from '../../src/terminalPanel/protocol'
@@ -52,6 +53,20 @@ it('Alt+K bỏ dòng cuối nếu cột 0, không gửi Enter hoặc ký tự đ
   expect(selectionText('codex', file, cwd, 2, 7, 1)).toBe('x.ts:3-8')
   expect(selectionText('antigravity', file, cwd, 0, 0, 2)).toBe('x.ts:1-1')
   expect(() => selectionText('claude', file + '\n', cwd, 0, 0, 2)).toThrow()
+})
+
+it.each([
+  ['US', 'p', 'KeyP', true],
+  ['US', 'z', 'KeyZ', false],
+  ['AZERTY', 'z', 'KeyW', false],
+  ['Dvorak', 'l', 'KeyP', false],
+  ['Dvorak', 'x', 'KeyB', false],
+  ['Dvorak', 'p', 'KeyR', true],
+  ['Cyrillic', 'з', 'KeyP', true]
+] as const)('%s Ctrl+%s (%s) chuyển cho VS Code theo mặc định = %s', (_, key, code, expected) => {
+  const keys = manifest.contributes.configuration.properties['agentAccounts.terminal.passthroughKeys'].default
+  const event = { key, code, ctrlKey: true, altKey: false, metaKey: false, shiftKey: false }
+  expect(passthrough(event, keys, false)).toBe(expected)
 })
 
 it('chuyển đúng tổ hợp, giữ Ctrl+C, Ctrl+Shift+B và phím tuỳ chỉnh', () => {

@@ -52,6 +52,11 @@ export type HostMessage = Frame
   | { type: 'init', strings: Strings, language: string }
   | ({ type: 'model' } & Model)
 
+// Strip embedded delimiters before xterm adds its own bracketed paste markers.
+export function cleanPaste(data: string) {
+  return data.replace(/(?:\x1b\[|\x9b)20[01]~|[\x1b\x80-\x9f]/g, '')
+}
+
 // A resize or scrollback change can overtake an in-flight output batch.
 export function safeSkip(skip: number, limit: number, rows: number, scrollback: number) {
   return rows + scrollback + 1 <= limit ? skip : 0

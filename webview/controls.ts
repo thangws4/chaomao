@@ -2,7 +2,7 @@ import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import type { Terminal } from '@xterm/xterm'
 import { fileLinks, passthrough } from '../src/terminalPanel/links'
-import type { ClientMessage, Frame, Preferences, Strings } from '../src/terminalPanel/protocol'
+import { cleanPaste, type ClientMessage, type Frame, type Preferences, type Strings } from '../src/terminalPanel/protocol'
 
 const mac = /Mac/i.test(navigator.platform)
 
@@ -109,6 +109,12 @@ export function controls(root: HTMLElement, term: Terminal, frame: Frame, s: Str
     if (data) send({ type: 'copy', ...channel, data })
   }
   const paste = () => { if (!readOnly) send({ type: 'paste', ...channel }) }
+  // Linux PRIMARY bypasses the host clipboard. Intercept it before xterm's paste handler.
+  root.addEventListener('paste', e => {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (!readOnly && e.clipboardData) term.paste(cleanPaste(e.clipboardData.getData('text/plain')))
+  }, capture)
   const actions = { copy, paste, selectAll: () => term.selectAll(), clear: () => {
     term.clear()
     if (!readOnly) send({ type: 'clear', ...channel })

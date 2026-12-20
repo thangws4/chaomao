@@ -6,12 +6,12 @@ const { setTimeout: wait } = require('node:timers/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 
-async function until(read) {
+async function until(read, message = 'Thiếu terminal ở cột hai hoặc biến kế thừa chưa được gỡ') {
   for (let i = 0; i < 150; i++) {
     if (read()) return
     await wait(100)
   }
-  assert.fail('Thiếu terminal ở cột hai hoặc biến kế thừa chưa được gỡ')
+  assert.fail(message)
 }
 const interact = action => promisify(execFile)(process.env.NODE_EXECUTABLE,
   [path.join(__dirname, 'interact.mjs'), action], { timeout: 16000 })
@@ -75,7 +75,9 @@ exports.run = async () => {
   await until(() => vscode.window.activeTextEditor?.document.uri.fsPath === sample)
   const left = vscode.window.activeTextEditor
   assert.equal(left.viewColumn, vscode.ViewColumn.One)
-  assert.deepEqual([left.selection.active.line, left.selection.active.character], [2, 3])
+  // VS Code can activate the editor before applying the link's selection.
+  await until(() => left.selection.active.line === 2 && left.selection.active.character === 3,
+    'Con trỏ không tới sample.txt:3:4')
   left.selection = new vscode.Selection(1, 0, 3, 0)
   await interact('alt-k')
   let passedKeys = 0

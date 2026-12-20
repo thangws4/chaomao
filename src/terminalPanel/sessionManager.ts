@@ -10,7 +10,7 @@ import { launcher } from './launcher'
 import { shellKind } from '../core/terminalManager'
 import type { Account, ProviderAdapter } from '../core/types'
 import { Panel } from './panel'
-import { valid, type Frame, type Header, type Renderer, type TabView } from './protocol'
+import { cleanPaste, valid, type Frame, type Header, type Renderer, type TabView } from './protocol'
 import { PtyHost, shellProfile, terminalEnv } from './ptyHost'
 import { initialSize, Session } from './session'
 import { afterClose } from './state'
@@ -222,8 +222,7 @@ export class SessionManager {
           const channel = session?.active
           return void env.clipboard.readText().then(data => {
             if (channel && this.selected?.session?.active === channel) {
-              // Embedded delimiters could terminate xterm's bracketed paste early.
-              this.panel.post({ type: 'paste', ...channel, data: data.replace(/(?:\x1b\[|\x9b)20[01]~|[\x1b\x80-\x9f]/g, '') })
+              this.panel.post({ type: 'paste', ...channel, data: cleanPaste(data) })
             }
           }, () => this.clipboardError())
         }
