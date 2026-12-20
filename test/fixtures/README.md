@@ -27,3 +27,20 @@ Ngày thu thập, đối chiếu hoặc dựng mẫu là **2026-12-20**. Các m�
 | `agy-usage-buckets-synthetic.json` | agy 1.6.1 | Dựng tay từ schema Go §4.2 và changelog V8, nhóm rỗng, chỉ số lượng, thiếu cả hai số, thiếu reset, disabled. |
 
 Chưa có mẫu Claude 429 thật, window theo model có dữ liệu hay credits bật. Chưa có lỗi hết hạn thật Codex/agy và text agy khi dùng API key. Không suy diễn các body này từ tên field hoặc status.
+
+## Chat ACP · 2026-12-21
+
+[Spike C0](../../docs/spikes-chat.md) trên Linux x64, ACP v1 qua stdio. Mỗi file `chat/*.jsonl` là một kết nối thật. Mỗi dòng có `direction` (bên gửi `client` hoặc `agent`) và `message` (object JSON-RPC). Giữ thứ tự hai chiều từ initialize tới response cuối của phép thử. Ghép response theo **bên gửi request và id**, kể cả id số 0 và chuỗi "1". Không nối các file thành một kết nối.
+
+| Tiền tố | Nguồn | Runtime |
+|---|---|---|
+| `claude-` | `@agentclientprotocol/claude-agent-acp` 0.118.1, Claude Agent SDK 0.3.347, Claude Code 2.1.353 | Bundle ESM trên Electron của VS Code 1.151.1, riêng `perm` trên 1.95.0 |
+| `codex-` | `@agentclientprotocol/codex-acp` 2.16.1, codex-cli 0.179.0 qua CODEX_PATH | Cùng cách chạy với Claude |
+| `agy-` | Antigravity CLI 1.6.1 | `agy acp` trực tiếp |
+
+- `main` chứa phiên mới, chọn model, prompt và stream. Claude và Codex có thêm một lượt trả lời bằng lời, một lượt cancel và lần tạo phiên thứ hai.
+- `perm` là phiên mới riêng, có tool call, yêu cầu quyền và lựa chọn `reject_once`. agy có thêm lượt cancel ở đây.
+- `load` và `resume` mở lại phiên đầu của `main` trong tiến trình mới, không gửi prompt.
+- `agy-abs`, `agy-relative`, `agy-file` kiểm tra thư mục dữ liệu tuyệt đối, tương đối, rồi kho file rỗng cùng XDG riêng. Hai lỗi thật lần lượt nằm ở `abs` và `file`.
+
+Bộ thu lọc trong bộ nhớ trước khi ghi. Thay định danh phiên, message và tool bằng bí danh cục bộ, chuẩn hoá cwd thành `/tmp/acp/work` cả khi đường dẫn bị chia qua nhiều chunk. Che dữ liệu tài khoản, nhãn, URL, mô tả, tiêu đề hội thoại và tên lệnh cục bộ. Giữ tên trường, kiểu id RPC, optionId, model, số usage, mốc thời gian và nội dung thử vô hại. Không có stderr hay bản ghi TUI. Tổng cộng 15 file, 262 dòng. Đối chiếu schema v1 unstable của `@agentclientprotocol/sdk` 2.15.0 và kiểm riêng lỗi cùng extension ngoài chuẩn trong C0.
