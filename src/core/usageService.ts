@@ -100,7 +100,7 @@ export class UsageService {
     return !item || Date.now() - item.snapshot.fetchedAt >= this.interval()
   }
 
-  private interval() { return Math.max(3, this.options.intervalMinutes() || 10) * minute }
+  interval() { return Math.max(3, this.options.intervalMinutes() || 10) * minute }
 
   onDidChange(listener: (value: UsageSnapshot) => void) {
     this.listeners.add(listener)

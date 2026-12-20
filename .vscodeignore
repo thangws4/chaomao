@@ -8,3 +8,4 @@
 !dist/webview/*.ttf
 !README.md
 !scripts/verify-agy-isolation.sh
+!dist/webview/*.svg

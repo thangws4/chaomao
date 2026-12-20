@@ -2,6 +2,7 @@
   "description": "Quản lý nhiều tài khoản AI và mở terminal riêng cho từng tài khoản.",
   "accounts": "Tài khoản",
   "open": "Mở terminal",
+  "testTerminal": "Mở terminal kiểm thử",
   "add": "Thêm tài khoản",
   "remove": "Xóa tài khoản",
   "refresh": "Làm mới tất cả",

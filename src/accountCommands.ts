@@ -1,4 +1,4 @@
-import { l10n, window, type Terminal } from 'vscode'
+import { commands, Uri, l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
 import type { TerminalManager } from './core/terminalManager'
@@ -35,7 +35,7 @@ export function accountCommands(context: CommandContext) {
     return true
   }
 
-  async function open(account: Account, login: boolean) {
+  async function open(account: Account, login: boolean, newTab: boolean = false) {
     const adapter = providers.get(account.provider)
     if (!adapter || opening.has(account.id) || removing.has(account.id)) return
     opening.add(account.id)
@@ -45,9 +45,14 @@ export function accountCommands(context: CommandContext) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }
-      await manager.open(account, adapter, { login })
+      await manager.open(account, adapter, { login, newTab })
     } finally { opening.delete(account.id) }
   }
+
+  const inputLabel = (value: string) => window.showInputBox({
+    title: l10n.t('Tên tài khoản'), value,
+    validateInput: label => !label.trim() || /\p{Cc}/u.test(label) ? l10n.t('Nhập tên hợp lệ') : undefined
+  })
 
   async function add() {
     const choices = [...providers.keys()].flatMap(provider => {
@@ -65,10 +70,7 @@ export function accountCommands(context: CommandContext) {
       if (await window.showWarningMessage(l10n.t('Chế độ thử nghiệm. agy và công cụ con dùng HOME riêng cho Git, SSH, cấu hình agy và MCP. Git được liên kết mặc định, SSH chỉ khi bật .ssh. Chỉ tiếp tục sau khi kiểm chứng cô lập.'),
         { modal: true }, proceed) !== proceed) return
     }
-    const label = await window.showInputBox({
-      title: l10n.t('Tên tài khoản'), value: selected.system ? 'System default' : '',
-      validateInput: value => !value.trim() || /\p{Cc}/u.test(value) ? l10n.t('Nhập tên hợp lệ') : undefined
-    })
+    const label = await inputLabel(selected.system ? 'System default' : '')
     if (!label || (!selected.system && await blocked(selected.provider))) return
     const account = await store.add(selected.provider, label, selected.system)
     if (selected.system && account.provider === 'claude') await refreshIdentity(account.id)
@@ -122,7 +124,7 @@ export function accountCommands(context: CommandContext) {
     }
   }
 
-  async function run(action: Action | 'addAccount', id?: string) {
+  async function run(action: Action | 'addAccount', id?: string, newTab = false) {
     try {
       if (action === 'addAccount') return await add()
       if (action === 'refresh') {
@@ -137,7 +139,17 @@ export function accountCommands(context: CommandContext) {
       const selected = id ? store.get(id) : await window.showQuickPick(choices)
       if (!selected || !store.get(selected.id) || removing.has(selected.id)) return
       if (action === 'remove') await remove(selected)
-      else await open(selected, action === 'login')
+      else if (action === 'rename') {
+        const label = await inputLabel(selected.label)
+        if (label && store.get(selected.id)) await store.update(selected.id, { label })
+      } else if (action === 'revealHome') {
+        if (!selected.isSystemDefault && selected.homeDir) {
+          await commands.executeCommand('revealFileInOS', Uri.file(selected.homeDir))
+        }
+      } else if (action === 'activate') {
+        const provider = providers.get(selected.provider)
+        if (provider?.isolation === 'shared-switch') await provider.activate?.(selected)
+      } else await open(selected, action === 'login', newTab)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
       log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))

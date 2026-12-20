@@ -1,31 +1,75 @@
-import type { UsageSnapshot } from '../core/types'
+import type { ProviderId, UsageSnapshot, UsageStatus } from '../core/types'
+import type { sidebarStrings } from './strings'
 
+export type SortMode = 'manual' | 'quota'
+export type SidebarStrings = ReturnType<typeof sidebarStrings>
 export interface AccountView {
   id: string
   label: string
-  provider: string
+  provider: ProviderId
+  isSystemDefault: boolean
   email?: string
   plan?: string
   terminals: number
   loading: boolean
-  usage?: UsageSnapshot
+}
+export interface ProviderView {
+  id: ProviderId
+  name: string
+  cli: string
+  installed?: boolean
+  shared: boolean
+  warning?: string
+}
+export interface StateMessage {
+  type: 'state'
+  providers: ProviderView[]
+  accounts: AccountView[]
+  usage: Record<string, UsageSnapshot>
+  sort: SortMode
+  intervalMs: number
+  now: number
+}
+export type HostMessage = StateMessage | { type: 'init', strings: SidebarStrings, language: string }
+export type Action = 'openTerminal' | 'refresh' | 'remove' | 'login' | 'rename' | 'revealHome' | 'activate'
+export type ClientMessage =
+  | { type: 'ready' | 'addAccount' | 'sort' | 'guide' }
+  | { type: 'install', provider: ProviderId }
+  | { type: 'reorder', ids: string[] }
+  | { type: 'refresh', accountId?: string }
+  | { type: 'openTerminal', accountId: string, newTab?: boolean }
+  | { type: Exclude<Action, 'openTerminal' | 'refresh'>, accountId: string }
+
+export function validate(message: unknown, state: Pick<StateMessage, 'providers' | 'accounts'>): message is ClientMessage {
+  if (!message || typeof message !== 'object' || Array.isArray(message)) return false
+  const data = message as Record<string, unknown>
+  const only = (...keys: string[]) => Object.keys(data).every(k => k === 'type' || keys.includes(k))
+  const { accounts, providers } = state
+  switch (data.type) {
+    case 'ready': case 'addAccount': case 'sort': case 'guide': return only()
+    case 'install': return only('provider') && providers.some(p => p.id === data.provider)
+    case 'reorder': {
+      const ids = data.ids
+      return only('ids') && Array.isArray(ids) && ids.length === accounts.length &&
+        new Set(ids).size === accounts.length && accounts.every(a => ids.includes(a.id))
+    }
+    case 'refresh': if (!('accountId' in data)) return only()
+  }
+  const account = accounts.find(a => a.id === data.accountId)
+  if (!account) return false
+  if (data.type === 'openTerminal') return only('accountId', 'newTab') &&
+    (!('newTab' in data) || typeof data.newTab === 'boolean')
+  if (!only('accountId')) return false
+  switch (data.type) {
+    case 'activate': return providers.some(p => p.id === account.provider && p.shared)
+    case 'revealHome': return !account.isSystemDefault
+    case 'refresh': case 'login': case 'rename': case 'remove': return true
+    default: return false
+  }
 }
 
-export type Action = 'openTerminal' | 'refresh' | 'remove' | 'login'
-export interface SidebarStrings {
-  open: string
-  refresh: string
-  login: string
-  remove: string
-  duration: Record<'week' | 'primary' | 'secondary' | 'hours' | 'minutes', string>
-  remaining: string
-  disabled: string
-  used: string
-  reset: string
-  credits: string
-  unlimited: string
-  updated: string
-  pending: string
-  statuses: Record<UsageSnapshot['status'], string>
+export function statusOf(a: AccountView, provider: ProviderView, usage?: UsageSnapshot): UsageStatus | undefined {
+  if (!a.isSystemDefault && provider.warning) return 'unavailable'
+  if (provider.installed === false) return 'cli_missing'
+  return a.loading ? 'loading' : usage?.status
 }
-export interface StateMessage { type: 'state', accounts: AccountView[], strings: SidebarStrings }

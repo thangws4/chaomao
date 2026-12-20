@@ -1,13 +1,104 @@
-body { background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground); overflow-wrap: anywhere; }
-.empty { text-align: center; padding: 3rem 0; }
-article { padding: 12px 0; border-bottom: 1px solid var(--vscode-panel-border); }
-header, footer { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-header { justify-content: space-between; }
-footer { margin-top: 10px; }
-small, body > p { color: var(--vscode-descriptionForeground); }
-section { margin-bottom: 10px; }
-progress { width: 100%; height: 9px; accent-color: var(--vscode-progressBar-background); }
-button { cursor: pointer; display: inline-flex; align-items: center; min-height: 26px; font: inherit; border: 1px solid var(--vscode-contrastBorder,transparent); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
-button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-section[aria-disabled="true"] { color: var(--vscode-disabledForeground); }
+* { box-sizing: border-box; }
+body {
+  padding: 0;
+  margin: 0;
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font: var(--vscode-font-size)/1.45 var(--vscode-font-family);
+  overflow-wrap: anywhere;
+  --stroke: var(--vscode-contrastBorder, var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)));
+  --muted: var(--vscode-descriptionForeground);
+  --warn: var(--vscode-editorWarning-foreground);
+}
+body > p, .note { margin: 10px 14px; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 4px;
+  min-height: 26px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover, button.action[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground); }
+button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.action { width: 26px; flex: none; }
+.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); padding: 4px 12px; }
+.primary:hover { background: var(--vscode-button-hoverBackground); }
+.link { color: var(--vscode-textLink-foreground); min-height: 20px; padding: 0; }
+.link:hover { text-decoration: underline; }
+.empty { text-align: center; padding: 16px 0 28px; }
+header, .line, .meta, .summary, .terminals { display: flex; align-items: center; }
+header {
+  padding: 6px 10px;
+  position: sticky;
+  top: 0;
+  background: var(--vscode-sideBar-background);
+  z-index: 1;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.sort { margin-right: auto; }
+h2 { margin: 0; font-size: 1em; }
+h2 button {
+  width: 100%;
+  justify-content: flex-start;
+  font-weight: 600;
+  padding: 5px 14px 5px 7px;
+  border-radius: 0;
+  background: var(--vscode-sideBarSectionHeader-background);
+  color: var(--vscode-sideBarSectionHeader-foreground);
+  border-block: 1px solid var(--stroke);
+}
+.count, .plan {
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: 20px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-weight: 500;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+.count { margin-left: auto; }
+article { padding: 10px 15px 14px; }
+article + article { border-top: 1px solid var(--stroke); }
+.line { margin-inline: -5px; flex-wrap: wrap; }
+.name { flex: 1; justify-content: flex-start; min-width: 60px; text-align: left; }
+.name strong, .email { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.logo { width: 17px; height: 17px; flex: none; mask: center/contain no-repeat; }
+.claude { mask-image: url(../media/claude.svg); background: var(--vscode-charts-orange); }
+.codex { mask-image: url(../media/codex.svg); background: var(--vscode-charts-blue); }
+.antigravity { mask-image: url(../media/antigravity.svg); background: var(--vscode-charts-purple); }
+.meta { gap: 7px; margin-block: 2px; color: var(--muted); font-size: 12px; }
+.plan { background: var(--vscode-textBlockQuote-background); color: inherit; border: 1px solid var(--stroke); }
+.dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warn); }
+.dot.ok { background: var(--vscode-testing-iconPassed); }
+.dot.error, .dot.token_expired { background: var(--vscode-errorForeground); }
+.dot.undefined, .dot.loading { background: var(--muted); }
+.terminals { margin-left: auto; gap: 4px; }
+.terminals i { font-size: 13px; }
+.actions { margin: 3px 0 10px; padding: 4px; border-radius: 5px; border: 1px solid var(--stroke); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); }
+.actions button { width: 100%; justify-content: flex-start; text-align: left; }
+.actions kbd { margin-left: auto; font: inherit; color: var(--muted); }
+.remove { color: var(--vscode-errorForeground); }
+article p { margin: 8px 0 0; }
+.limit { margin-top: 10px; --accent: var(--vscode-progressBar-background); font-variant-numeric: tabular-nums; }
+.summary { gap: 2px 8px; flex-wrap: wrap; justify-content: space-between; }
+.summary strong { font-weight: 600; }
+.warning { --accent: var(--warn); }
+.full { --accent: var(--vscode-errorForeground); }
+.warning strong, .full strong { color: var(--accent); }
+progress { appearance: none; width: 100%; height: 6px; display: block; margin: 4px 0; border: 1px solid var(--vscode-contrastBorder,transparent); border-radius: 8px; overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--vscode-scrollbarSlider-background); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+small { display: block; font-size: 12px; color: var(--muted); }
+.limit[aria-disabled=true] { --accent: var(--vscode-disabledForeground); color: var(--accent); }
+.limit[aria-disabled=true] small { color: inherit; }
+.stale { margin-top: 8px; color: var(--warn); }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) { --muted: var(--vscode-foreground); }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) .logo { background: currentColor; }

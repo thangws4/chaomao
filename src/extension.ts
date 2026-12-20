@@ -1,5 +1,5 @@
 import { localEmail } from './providers/claude/credentials'
-import { providerNames } from './core/types'
+import { providerNames, type ProviderId } from './core/types'
 import * as vscode from 'vscode'
 import { AccountStore } from './core/accountStore'
 import { inheritedOverrides } from './core/env'
@@ -9,6 +9,9 @@ import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
+import { statusBar } from './ui/statusBar'
+import { sidebarStrings } from './ui/strings'
+import type { ClientMessage, SortMode, StateMessage } from './ui/protocol'
 import { SidebarProvider } from './ui/sidebarProvider'
 
 const { commands, window, workspace, l10n } = vscode
@@ -108,6 +111,9 @@ export async function activate(context: vscode.ExtensionContext) {
     onClose: listener => window.onDidCloseTerminal(listener)
   }, id => { if (store.get(id)) usage.terminalClosed(id) }, refreshIdentity)
 
+  const showGuide = async () => {
+    await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'README.md'))
+  }
   const run = accountCommands({
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
     async cancelIdentity(id) {
@@ -116,46 +122,108 @@ export async function activate(context: vscode.ExtensionContext) {
       await current?.done
     },
     onRemoved: id => emails.delete(id),
-    async showGuide() {
-      const file = vscode.Uri.joinPath(context.extensionUri, 'README.md')
-      await commands.executeCommand('markdown.showPreview', file)
-    }
+    showGuide
   })
-  const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined,
-    () => store.list().map(a => {
+  const cli = { claude: 'claude', codex: 'codex', antigravity: 'agy' }
+  const install = {
+    claude: 'https://code.claude.com/docs/en/setup',
+    codex: 'https://developers.openai.com/codex/cli/',
+    antigravity: 'https://antigravity.google/docs/cli/'
+  }
+  const installed = new Map<ProviderId, boolean>()
+  const sortKey = 'agentAccounts.sort.v1'
+  const state = (): StateMessage => {
+    const usageById: StateMessage['usage'] = {}
+    const accounts = store.list().map(a => {
       const snapshot = usage.get(a.id)
+      if (snapshot) usageById[a.id] = { ...snapshot, message: snapshot.message && l10n.t(snapshot.message) }
+      const signedOut = snapshot?.status === 'not_signed_in'
       return {
-        id: a.id, label: a.label, provider: providerNames[a.provider],
-        email: snapshot?.status === 'not_signed_in' ? undefined : emails.get(a.id),
-        plan: snapshot?.status === 'not_signed_in' ? undefined : a.identity?.plan,
-        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id), usage: snapshot
+        id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
+        email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : a.identity?.plan,
+        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
       }
-    }), run)
+    })
+    return {
+      type: 'state', accounts, usage: usageById, now: Date.now(), intervalMs: usage.interval(),
+      sort: context.globalState.get<SortMode>(sortKey) === 'quota' ? 'quota' : 'manual',
+      providers: [...providers].map(([id, adapter]) => {
+        const warning = adapter.isolationWarning?.()
+        return { id, name: providerNames[id], cli: cli[id], installed: installed.get(id),
+          shared: adapter.isolation === 'shared-switch', warning: warning && l10n.t(warning) }
+      })
+    }
+  }
+  const bar = statusBar(state, () => window.activeTerminal && manager.owner(window.activeTerminal))
+  const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined, state,
+    message => { void dispatch(message) })
+  const update = () => { sidebar.update(); bar.update() }
+  let detection: Promise<void> | undefined
+  function detect() {
+    detection ??= Promise.all([...providers].map(async ([id, provider]) => {
+      const result = await provider.detectCli(lifetime.signal).catch(() => null)
+      if (!lifetime.signal.aborted) installed.set(id, !!result)
+    })).then(() => { if (!lifetime.signal.aborted) sidebar.update() }).finally(() => { detection = undefined })
+    return detection
+  }
+  async function dispatch(message: ClientMessage) {
+    try {
+      switch (message.type) {
+        case 'ready': return
+        case 'guide': return await showGuide()
+        case 'install': return await vscode.env.openExternal(vscode.Uri.parse(install[message.provider]))
+        case 'reorder':
+          if (state().sort === 'manual') await store.reorder(message.ids)
+          return
+        case 'sort': {
+          const strings = sidebarStrings()
+          const choice = await window.showQuickPick([
+            { label: strings.manual, mode: 'manual' }, { label: strings.quota, mode: 'quota' }
+          ], { title: strings.sort })
+          if (choice) {
+            await context.globalState.update(sortKey, choice.mode)
+            sidebar.update()
+          }
+          return
+        }
+        case 'addAccount': return await run('addAccount')
+        case 'refresh':
+          if (!message.accountId) void detect()
+          return await run('refresh', message.accountId)
+        case 'openTerminal': return await run('openTerminal', message.accountId, message.newTab)
+        default: return await run(message.type, message.accountId)
+      }
+    } catch {
+      void window.showErrorMessage(l10n.t('Không thực hiện được thao tác. Hãy thử lại.'))
+    }
+  }
+  void detect()
   const syncContext = () => {
     void commands.executeCommand('setContext', 'agentAccounts.hasAccounts', !!store.list().length)
     void commands.executeCommand('setContext', 'agentAccounts.ownTerminalFocused',
       !!window.activeTerminal && !!manager.owner(window.activeTerminal))
   }
   syncContext()
-  const focus = () => commands.executeCommand('agentAccounts.sidebar.focus')
   context.subscriptions.push(
-    usage, manager, { dispose: () => {
+    usage, manager, bar, { dispose: () => {
       lifetime.abort()
       for (const request of identities.values()) request.controller.abort()
     } },
-    usage.onDidChange(() => sidebar.update()),
-    store.onDidChange(() => sidebar.update()),
-    manager.onDidChange(() => sidebar.update()),
+    usage.onDidChange(update),
+    store.onDidChange(update),
+    manager.onDidChange(update),
     store.onDidChange(() => { usage.schedule(); syncContext() }),
-    window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); syncContext() }),
+    window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); syncContext(); bar.update() }),
     manager.onDidChange(syncContext),
     window.onDidChangeWindowState(event => usage.setFocused(event.focused)),
     workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('agentAccounts')) usage.schedule()
+      if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
     window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
-    commands.registerCommand('agentAccounts.sort', focus),
-    ...(['addAccount', 'openTerminal', 'refresh', 'remove'] as const).map(action =>
+    commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),
+    commands.registerCommand('agentAccounts.refresh', (id?: unknown) =>
+      dispatch({ type: 'refresh', accountId: typeof id === 'string' ? id : undefined })),
+    ...(['addAccount', 'openTerminal', 'remove'] as const).map(action =>
       commands.registerCommand('agentAccounts.' + action, (id?: unknown) =>
         run(action, typeof id === 'string' ? id : undefined)))
   )

@@ -179,3 +179,19 @@ it('thiếu agy vẫn gỡ khỏi danh sách sau xác nhận riêng, giữ home'
   manager.dispose()
   usage.dispose()
 })
+
+it('đổi tên loại ký tự điều khiển và không thay đổi home, Shift mở thêm terminal', async () => {
+  const { run, store, manager, usage } = await setup()
+  const a = await store.add('codex', 'old')
+  ui.showInputBox.mockImplementationOnce(input => {
+    expect(input.validateInput('bad\nlabel')).toBeTruthy()
+    return 'new'
+  })
+  await run('rename', a.id)
+  expect(store.get(a.id)).toMatchObject({ label: 'new', homeDir: a.homeDir })
+  await run('openTerminal', a.id)
+  await run('openTerminal', a.id, true)
+  expect(manager.terminals(a.id)).toHaveLength(2)
+  manager.dispose()
+  usage.dispose()
+})
