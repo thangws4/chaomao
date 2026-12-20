@@ -1,8 +1,9 @@
+import { controls } from './controls'
 import { FitAddon } from '@xterm/addon-fit'
 import { createTerminal, mount, theme, writer } from './screen'
 import { bars } from './terminalBar'
 import { nextTab, persist } from '../src/terminalPanel/state'
-import type { ClientMessage, HostMessage, Model } from '../src/terminalPanel/protocol'
+import type { ClientMessage, HostMessage, Model, Preferences } from '../src/terminalPanel/protocol'
 
 declare function acquireVsCodeApi(): {
   postMessage(message: ClientMessage): void
@@ -10,6 +11,7 @@ declare function acquireVsCodeApi(): {
 }
 export const api = acquireVsCodeApi()
 const root = document.getElementById('terminal')!
+let options: Preferences
 let model: Model | undefined
 let init: Extract<HostMessage, { type: 'init' }> | undefined
 function render() {
@@ -23,6 +25,16 @@ function start(m: Extract<HostMessage, { type: 'start' }>) {
   root.replaceChildren()
   const { tab, epoch } = m
   const term = createTerminal(m)
+  const configure = (previous?: Preferences) => {
+    const { accessibility, ...settings } = options
+    // Don't clobber a cursor shape set by a TUI on an unrelated edit.
+    const changed = Object.fromEntries(Object.entries(settings).filter(([key, value]) =>
+      key !== 'keys' && previous?.[key as keyof Preferences] !== value))
+    term.options = { ...changed, screenReaderMode: accessibility === 'on' ||
+      (accessibility === 'auto' && document.body.classList.contains('vscode-using-screen-reader')) }
+  }
+  configure()
+  const cleanup = controls(root, term, m, init!.strings, () => options, message => api.postMessage(message))
   term.options.disableStdin = !!m.readOnly
   const fit = new FitAddon()
   term.loadAddon(fit)
@@ -46,21 +58,25 @@ function start(m: Extract<HostMessage, { type: 'start' }>) {
       data = data.slice(n)
     }
   })
-  term.attachCustomKeyEventHandler(e => !((e.ctrlKey || e.metaKey) && ['p', 'b', '`'].includes(e.key.toLowerCase())))
-  const focus = () => { if (mounted) term.focus() }
+  const focus = () => {
+    if (mounted && !document.activeElement?.closest('.find,.context')) term.focus()
+  }
   let disposed = false
   term.write(decoder.decode(m.snapshot), () => {
     if (disposed) return
     mount(term, root, m.renderer)
     mounted = true
+    term.textarea?.setAttribute('aria-label', 'Agent Terminal')
+    if (document.activeElement?.getAttribute('role') === 'tab') document.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
     observer.observe(root)
     resize()
-    focus()
+    if (document.activeElement?.getAttribute('role') !== 'tab') focus()
   })
   return {
-    term, tab, epoch, output, focus, readOnly: m.readOnly,
+    term, tab, epoch, output, focus, configure, resize, readOnly: m.readOnly,
     dispose() {
       disposed = true
+      cleanup()
       observer.disconnect()
       output.dispose()
       term.dispose()
@@ -75,9 +91,14 @@ window.addEventListener('focus', () => {
     if (document.hasFocus() && document.activeElement === document.body) active?.focus()
   })
 })
-new MutationObserver(() => {
-  if (active) active.term.options.theme = theme()
-}).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-vscode-theme-id'] })
+const themeObserver = new MutationObserver(() => {
+  if (active) {
+    active.term.options.theme = theme()
+    active.configure(options)
+  }
+})
+themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-vscode-theme-id'] })
 
 window.addEventListener('keydown', e => {
   if (!model?.active || !e.ctrlKey || !['PageUp', 'PageDown'].includes(e.key)) return
@@ -90,6 +111,16 @@ window.addEventListener('keydown', e => {
 window.addEventListener('message', ({ data: m }: MessageEvent<HostMessage>) => {
   switch (m.type) {
     case 'init': init = m; break
+    case 'settings': {
+      const old = options
+      options = m.preferences
+      active?.configure(old)
+      active?.resize()
+      break
+    }
+    case 'paste':
+      if (active?.tab === m.tab && active.epoch === m.epoch) active.term.paste(m.data)
+      break
     case 'model': {
       const changed = model?.active !== m.active
       model = m
@@ -109,7 +140,12 @@ window.addEventListener('message', ({ data: m }: MessageEvent<HostMessage>) => {
       active = start(m)
       break
     case 'output':
-      if (active?.tab === m.tab && active.epoch === m.epoch) active.output.write(decoder.decode(m.data))
+      if (active?.tab === m.tab && active.epoch === m.epoch) {
+        const term = active.term
+        const skip = m.skip && !term.hasSelection() && !term.options.screenReaderMode &&
+          term.buffer.active.type === 'normal' && term.buffer.active.viewportY === term.buffer.active.baseY ? m.skip : 0
+        active.output.write(decoder.decode(m.data), undefined, skip)
+      }
       break
     case 'focus': active?.focus(); break
   }

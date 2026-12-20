@@ -58,8 +58,9 @@ if (action === 'serialized' || action === 'add-tab') {
     assert.ok(pid)
     execFileSync('xdotool', ['key', 'ctrl+Page_Up'])
     await check(3, 'default')
-    await evaluate(tabs + '[0].click()', frame)
+    execFileSync('xdotool', ['key', 'F6', 'Home'])
     await check(3, 'isolated')
+    await until('document.activeElement === ' + tabs + '[0]', 'Mất focus tab sau Home', frame)
     assert.ok(!await evaluate(terminal + '.includes("isolated ' + pid + '")', frame))
     assert.equal(await evaluate('[...document.querySelectorAll("header progress")].map(p => p.value).join()', frame), '38,71')
     await evaluate(tabs + '[2].dispatchEvent(new MouseEvent("auxclick",{button:1,bubbles:true}))', frame)
@@ -85,6 +86,54 @@ if (action === 'serialized' || action === 'add-tab') {
     await evaluate('document.querySelector("footer .native").click()', frame)
   } else await check(1, 'isolated')
   assert.equal(violations, 0)
+} else if (['search-copy', 'paste', 'theme-link', 'alt-k'].includes(action)) {
+  const frame = (await Promise.all(contexts.map(async c =>
+    await evaluate('!!document.querySelector("#terminal .xterm-rows")', c) ? c : undefined))).find(Boolean)
+  assert.ok(frame, 'Không có DOM terminal')
+  const rows = 'document.querySelector(".xterm-rows")'
+  const key = (...keys) => execFileSync('xdotool', ['key', '--clearmodifiers', ...keys])
+  const red = 'document.querySelector(".xterm-rows .xterm-fg-2")'
+  if (action === 'search-copy') {
+    await until(rows + '.textContent.includes("NEEDLE")', 'Thiếu màu thử', frame)
+    assert.ok(!await evaluate(rows + '.textContent.includes("printf")', frame))
+    await evaluate('window.darkGreen = getComputedStyle(' + red + ').color', frame)
+    key('ctrl+f')
+    await until('document.activeElement === document.querySelector(".find input")', 'Thiếu tìm kiếm', frame)
+    await send('Input.insertText', { text: 'NEEDLE' })
+    await until('!!document.querySelector(".xterm-selection > div")', 'Không chọn kết quả', frame)
+    key('Escape', 'ctrl+shift+c')
+    await wait(250)
+  } else if (action === 'paste') {
+    key('ctrl+shift+v')
+    await until(rows + '.textContent.includes("PASTE_OK")', 'Sai byte bracketed paste', frame)
+  } else if (action === 'theme-link') {
+    await wait(600)
+    const diag = await evaluate('[window.darkGreen,getComputedStyle(' + red + ').color,getComputedStyle(' + red + ').fontSize,document.body.className,getComputedStyle(document.body).getPropertyValue("--vscode-terminal-ansiGreen")].join("/")', frame)
+    await until('window.darkGreen && getComputedStyle(' + red + ').color !== window.darkGreen && getComputedStyle(' + red +
+      ').fontSize === "16px"', 'Màu hoặc font không đổi ' + diag, frame)
+    const rect = await evaluate('[...document.querySelectorAll(".xterm-rows > div")].find(d => d.textContent.includes("sample.txt")).getBoundingClientRect().toJSON()', frame)
+    const iframe = await evaluate('[...document.querySelectorAll("iframe")].find(f => f.getBoundingClientRect().x > innerWidth / 3).getBoundingClientRect().toJSON()')
+    const point = { x: iframe.x + rect.x + 25, y: iframe.y + rect.y + rect.height/2 }
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+    await wait(200)
+    for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...point })
+  } else {
+    key('alt+k')
+    await until(rows + '.textContent.includes("SELECTION_OK")', 'Alt+K hoặc dán hai lần', frame)
+    key('ctrl+c')
+    await until(rows + '.textContent.includes("CTRL_C_OK")', 'Ctrl+C bị nuốt', frame)
+    const uri = JSON.stringify('file://' + process.env.HOME + '/drop%20file')
+    await evaluate(`(() => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/uri-list', ${uri})
+      document.querySelector('#terminal').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }))
+    })()`, frame)
+    await until(rows + '.textContent.includes("DROP_OK")', 'Sai đường dẫn đã quote', frame)
+    await evaluate('document.querySelector("#terminal").dispatchEvent(new MouseEvent("contextmenu", {bubbles:true}))', frame)
+    await until('document.querySelectorAll(".context:not([hidden]) button").length === 4', 'Thiếu menu', frame)
+    key('Escape')
+  }
+  assert.equal(violations, 0)
 } else if (action === 'panel' || action === 'restored') {
   const frame = (await Promise.all(contexts.map(async c =>
     await evaluate('!!document.querySelector("#terminal .xterm-rows")', c) ? c : undefined))).find(Boolean)
@@ -100,16 +149,24 @@ if (action === 'serialized' || action === 'add-tab') {
       'PTY không hoạt động sau khi hủy đóng', frame)
   } else {
     await until(rows + '.includes("PANEL_READY")', 'Không thấy CLI giả lập', frame)
-    await until('document.activeElement?.tagName === "TEXTAREA"', 'Chưa focus terminal', frame)
-    for (let i = 0; i < 3; i++) {
-      // VS Code's webview pre/index.html reports focus to the workbench at
-      // 250 ms intervals. Let it observe the terminal between Quick Inputs.
-      await wait(300)
-      key('ctrl+p')
-      await until(picker + '?.offsetHeight > 0 && ' + picker + '.contains(document.activeElement)', 'Ctrl+P bị nuốt')
-      key('Escape')
-      await until('!' + picker + '?.offsetHeight', 'Không đóng được Quick Input')
-      await until('document.hasFocus() && document.activeElement?.tagName === "TEXTAREA"', 'Mất focus sau Escape', frame)
+    const focused = 'document.hasFocus() && document.activeElement?.tagName === "TEXTAREA"'
+    await until(focused, 'Chưa focus terminal', frame)
+    const shortcuts = ['ctrl+p', 'ctrl+shift+j', 'ctrl+Escape']
+    for (const [i, shortcut] of shortcuts.entries()) {
+      // Let the workbench observe focus between Quick Inputs. The test
+      // command on Ctrl+Shift+J counts invocations without opening a picker.
+      await wait(550)
+      key(shortcut)
+      if (shortcut !== 'ctrl+shift+j') {
+        await until(picker + '?.offsetHeight > 0 && ' + picker + '.contains(document.activeElement)', shortcut + ' bị nuốt')
+        await until('!document.hasFocus()', 'Terminal chưa nhường focus', frame)
+        if (shortcut === 'ctrl+Escape') await until(picker + '?.textContent.includes("System default")', 'Sai lệnh mở terminal')
+        // Wait for the webview host's focus poll before dismissing the picker.
+        await wait(350)
+        key('Escape')
+        await until('!' + picker + '?.offsetHeight', 'Không đóng được Quick Input')
+      }
+      await until(focused, 'Mất focus sau ' + shortcut, frame)
       key('a', 'Return')
       await until(rows + '.includes("INPUT_ONCE_' + i + '")', 'PTY không nhận đúng một ký tự', frame)
     }

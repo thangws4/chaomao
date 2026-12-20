@@ -1,3 +1,4 @@
+import { nextTab } from '../src/terminalPanel/state'
 import { render } from 'preact'
 import { providerNames, type ProviderId } from '../src/core/types'
 import type { ClientMessage, Model, Strings, TabView } from '../src/terminalPanel/protocol'
@@ -21,15 +22,23 @@ export function bars(model: Model, s: Strings, language: string, send: (m: Clien
   const selected = tabs.find(t => t.tab === active)
   const now = Date.now()
   const strip = <nav>
-    <div role="tablist" aria-label={s.tabs}>{tabs.map(t => {
+    <div role="tablist" aria-label={s.tabs} onKeyDown={e => {
+      if (!active || (e.target as HTMLElement).getAttribute('role') !== 'tab') return
+      const ids = tabs.map(t => t.tab)
+      const tab = e.key === 'Home' ? ids[0] : e.key === 'End' ? ids.at(-1) :
+        e.key === 'ArrowRight' ? nextTab(ids, active, 1) : e.key === 'ArrowLeft' ? nextTab(ids, active, -1) : undefined
+      if (tab) { e.preventDefault(); e.stopPropagation(); send({ type: 'select', tab }) }
+    }}>{tabs.map(t => {
       const tab = t.tab
       const title = [t.cwd, t.started && new Date(t.started).toLocaleString(language), status(t, s)].filter(Boolean).join('\n')
       return <div class={'tab ' + t.status} key={tab} title={title}
         onMouseDown={e => { if (e.button === 1) e.preventDefault() }}
         onAuxClick={e => { if (e.button === 1) send({ type: 'close', tab }) }}>
-        <button role="tab" aria-selected={tab === active} onClick={() => send({ type: 'select', tab })}>
+        <button role="tab" id={'tab-' + tab} aria-controls="terminal" tabIndex={tab === active ? 0 : -1}
+          aria-label={providerNames[t.provider] + ' · ' + t.label + ', ' + status(t, s)}
+          onMouseDown={e => e.preventDefault()} aria-selected={tab === active} onClick={() => send({ type: 'select', tab })}>
           <Logo provider={t.provider}/><span>{providerNames[t.provider]} · {t.label}</span>
-          <i aria-label={status(t, s)}/>{t.code !== undefined && <small>{t.code}</small>}
+          <i role="img" aria-label={status(t, s)}/>{t.code !== undefined && <small>{t.code}</small>}
         </button>
         <button class="close" title={s.close} aria-label={s.close + ' · ' + t.label}
           onClick={() => send({ type: 'close', tab })}>×</button>
@@ -38,6 +47,9 @@ export function bars(model: Model, s: Strings, language: string, send: (m: Clien
     <button class="new" title={s.newTab} aria-label={s.newTab} onClick={() => send({ type: 'new' })}>+</button>
   </nav>
   const tab = selected?.tab
+  const terminal = document.getElementById('terminal')!
+  terminal.setAttribute('role', 'tabpanel')
+  if (tab) terminal.setAttribute('aria-labelledby', 'tab-' + tab)
   const toggle = collapsed ? s.expand : s.collapse
   const info = tab && selected && header && <header>
     <div class="identity">

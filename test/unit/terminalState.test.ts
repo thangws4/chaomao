@@ -47,3 +47,15 @@ it('chặn ACK, resize và input từ xterm đã bị hủy kể cả khi chọn
   expect(valid({ type: 'close', tab: 'two' }, channel, tabs)).toBe(true)
   expect(valid({ type: 'restart', tab: 'unknown' }, channel, tabs)).toBe(false)
 })
+
+it('lệnh clipboard, thả file, xóa và liên kết chỉ hợp lệ cho đúng lần gắn', () => {
+  const channel = { tab: 'same', epoch: 'latest' }
+  for (const message of [{ type: 'link', data: 'x:2' }, { type: 'paste' }, { type: 'clear' },
+    { type: 'copy', data: 'text' }, { type: 'drop', paths: ['/x'] }]) {
+    expect(valid({ ...channel, ...message }, channel)).toBe(true)
+    expect(valid({ ...channel, ...message, epoch: 'old' }, channel)).toBe(false)
+  }
+  for (const paths of [null, [''], [{}], ['/ok', 5], ['x'.repeat(4097)], Array(101).fill('x')]) {
+    expect(valid({ ...channel, type: 'drop', paths }, channel)).toBe(false)
+  }
+})

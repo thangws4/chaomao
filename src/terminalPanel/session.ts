@@ -22,14 +22,15 @@ export class Session {
   private launched = false
 
   constructor(readonly tab: string, private readonly pty: Pty, private readonly marker: string,
-    private readonly command: string, private readonly scrollback: number, private readonly renderer: Renderer,
+    private readonly waitForSize: boolean, private scrollback: number, private readonly renderer: Renderer,
     private readonly post: (message: HostMessage) => void, private readonly ended: (code: number) => void, cliEnded: (code: number) => void) {
-    this.flow = new OutputFlow(pty, data => {
-      if (this.channel) post({ type: 'output', ...this.channel, data: this.encoder.encode(data).buffer })
+    this.launched = !waitForSize
+    this.flow = new OutputFlow(pty, (data, skip) => {
+      if (this.channel) post({ type: 'output', ...this.channel, skip, data: this.encoder.encode(data).buffer })
     }, this.size.cols, this.size.rows, scrollback)
     this.flow.detach()
     let tail = ''
-    const completion = /(?:\x1b\]633;D;|AA_EXIT_)(-?\d{1,10})(?:\x07|_END)/
+    const completion = /\x1b\]633;D;(-?\d{1,10})\x07/
     this.listeners = [
       pty.onData(data => {
         if (!this.completed && this.launched) {
@@ -56,6 +57,12 @@ export class Session {
     ]
   }
 
+  setScrollback(lines: number) {
+    if (this.scrollback === lines) return
+    this.scrollback = lines
+    this.flow.setScrollback(lines)
+  }
+
   detach() {
     this.channel = undefined
     this.flow.detach()
@@ -78,7 +85,7 @@ export class Session {
   launch() {
     if (this.launched || this.closed || this.exited) return
     this.launched = true
-    this.pty.write(this.command + '\r')
+    if (this.waitForSize) this.pty.write('\r')
   }
 
   interrupt() {
@@ -91,10 +98,11 @@ export class Session {
   receive(m: ClientMessage) {
     if (this.closed || this.exited || !('epoch' in m) || m.tab !== this.tab || m.epoch !== this.channel?.epoch) return
     switch (m.type) {
+      case 'clear': this.flow.clear(); break
       case 'ack': this.flow.ack(m.units); break
       case 'input':
         if (this.launched) {
-          this.flow.input()
+          this.flow.input(m.data)
           this.pty.write(m.data)
         }
         break

@@ -167,7 +167,7 @@ it('sau reload không launch hai lần, input của webview cũ không vào phi�
   const pty = handle()
   const post = vi.fn()
   const ended = vi.fn()
-  const session = new Session('local', pty, 'test', "'cli'", 100, 'dom', post, vi.fn(), ended)
+  const session = new Session('local', pty, 'test', true, 100, 'dom', post, vi.fn(), ended)
   session.attach()
   await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
   const old = session.active!
@@ -179,7 +179,7 @@ it('sau reload không launch hai lần, input của webview cũ không vào phi�
   session.receive({ type: 'resize', ...tab, rows: 30, cols: 90 })
   session.receive({ type: 'input', ...old, data: 'wrong' })
   session.receive({ type: 'input', ...tab, data: 'ok' })
-  expect(pty.write.mock.calls.flat()).toEqual(["'cli'\r", 'ok'])
+  expect(pty.write.mock.calls.flat()).toEqual(['\r', 'ok'])
 })
 
 it('phân biệt daemon Codex dùng chung với CLI và app-server trực tiếp', () => {
@@ -270,4 +270,25 @@ it('chốt cả dữ liệu cuối chưa gửi khi shell thoát, không hồi si
   const screen = await new Promise<string>(resolve => flow.finish(resolve))
   expect(screen).toContain('LAST OUTPUT')
   expect(send).not.toHaveBeenCalled()
+})
+
+it('khi nghẽn vẫn ghi cả echo vào xterm và ACK đúng số đơn vị nguồn', () => {
+  const sent: string[] = [], visible: string[] = []
+  const flow = new OutputFlow(handle(), (data, skipped = 0) => {
+    sent.push(data)
+    visible.push(data.slice(skipped))
+  }, 80, 24, 1000)
+  const first = 'line\r\n'.repeat(6000)
+  const pending = 'x\r\n'.repeat(18000)
+  const echo = 'K' + 'y\r\n'.repeat(3000)
+  flow.push(first)
+  flow.push(pending)
+  flow.input('K')
+  flow.push(echo)
+  expect(sent.join('')).toBe(first + pending + echo)
+  expect(visible[1].length).toBeLessThan(sent[1].length)
+  expect(visible[1]).toContain(echo)
+  flow.ack(sent.join('').length)
+  expect(flow.backlog).toBe(0)
+  flow.dispose()
 })

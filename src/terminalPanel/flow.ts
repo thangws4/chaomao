@@ -14,6 +14,8 @@ export class OutputFlow {
   private paused = false
   private timer?: NodeJS.Timeout
   private interactive = false
+  private echo?: number
+  private remaining = 0
   private detached = false
   private restoring = false
   private generation = 0
@@ -21,7 +23,7 @@ export class OutputFlow {
   private readonly ring: Replay
 
   constructor(private readonly pty: Pick<Pty, 'pause' | 'resume'>,
-    private readonly send: (data: string) => void, cols: number, rows: number, scrollback: number) {
+    private readonly send: (data: string, skip?: number) => void, cols: number, rows: number, scrollback: number) {
     this.ring = new Replay(cols, rows, scrollback)
   }
 
@@ -38,19 +40,33 @@ export class OutputFlow {
     }
   }
 
-  input() { this.interactive = true }
+  input(data?: string) {
+    this.interactive = true
+    // Flush on a single printable keystroke's echo, even if it arrives
+    // behind a full pipe. Never retain clipboard or command strings.
+    this.echo = data?.length === 1 && /^[ -~]$/.test(data) ? data.charCodeAt(0) : undefined
+    this.remaining = high + batch
+  }
 
   push(data: string) {
     if (this.disposed) return
+    const echoed = this.echo !== undefined && data.includes(String.fromCharCode(this.echo))
+    if (this.echo !== undefined) {
+      this.remaining -= data.length
+      if (echoed || this.remaining <= 0) this.echo = undefined
+    }
     this.pending += data
     if (/[\ud800-\udbff]$/.test(this.pending)) return
-    if (this.pending.length >= batch || this.backlog > high ||
-        (this.interactive && this.pending.length < 4096)) this.flush()
+    // While a complete batch awaits ACK, use the remaining window for
+    // one frame. The 16 ms deadline and high/low watermarks still apply.
+    const congested = this.sent >= batch && !this.detached
+    if (echoed || this.pending.length >= (congested ? 3 * batch : batch) || this.backlog > high ||
+        (this.interactive && this.pending.length < 4096)) this.flush(echoed ? data.length : 0)
     else this.timer ??= setTimeout(() => this.flush(), 16)
     this.regulate()
   }
 
-  flush() {
+  flush(protectTail = 0) {
     clearTimeout(this.timer)
     this.timer = undefined
     this.interactive = false
@@ -59,6 +75,7 @@ export class OutputFlow {
     const data = split ? this.pending.slice(0, -1) : this.pending
     this.pending = split ? this.pending.slice(-1) : ''
     if (!data) return
+    const skip = this.sent && !this.detached ? Math.min(data.length - protectTail, this.ring.superseded(data)) : 0
     this.parsing += data.length
     this.ring.write(data, () => {
       this.parsing -= data.length
@@ -66,7 +83,8 @@ export class OutputFlow {
     })
     if (!this.restoring && !this.detached) {
       this.sent += data.length
-      this.send(data)
+      if (skip) this.send(data, skip)
+      else this.send(data)
     }
   }
 
@@ -102,6 +120,10 @@ export class OutputFlow {
       this.regulate()
     })
   }
+
+  clear() { this.flush(); this.ring.clear() }
+
+  setScrollback(lines: number) { this.ring.setScrollback(lines) }
 
   resize(cols: number, rows: number) { this.ring.resize(cols, rows) }
 

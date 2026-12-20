@@ -25,6 +25,7 @@
       "agentAccounts": [{ "type": "webview", "id": "agentAccounts.sidebar", "name": "%accounts%" }]
     },
     "commands": [
+      { "command": "agentAccounts.sendSelection", "title": "%sendSelection%", "category": "Agent Accounts" },
       { "command": "agentAccounts.openTerminal", "title": "%open%", "category": "Agent Accounts", "icon": "$(terminal)" },
       { "command": "agentAccounts.addAccount", "title": "%add%", "category": "Agent Accounts", "icon": "$(add)" },
       { "command": "agentAccounts.remove", "title": "%remove%", "category": "Agent Accounts" },
@@ -37,13 +38,20 @@
       "commandPalette": [{ "command": "agentAccounts.openTestTerminal", "when": "agentAccounts.development" }]
     },
     "keybindings": [{
+      "command": "agentAccounts.sendSelection", "key": "alt+k", "when": "editorTextFocus && editorHasSelection"
+    }, {
       "command": "agentAccounts.openTerminal", "key": "ctrl+escape", "mac": "cmd+escape",
-      "when": "focusedView == agentAccounts.sidebar && !inputFocus || terminalFocus && agentAccounts.ownTerminalFocused"
+      "when": "focusedView == agentAccounts.sidebar && !inputFocus || terminalFocus && agentAccounts.ownTerminalFocused || activeWebviewPanelId == agentAccounts.terminal"
     }],
     "configuration": {
       "title": "Agent Accounts",
       "properties": {
         "agentAccounts.homeRoot": { "type": "string", "default": "~/.agent-accounts", "scope": "machine", "description": "%root%" },
+        "agentAccounts.terminal.passthroughKeys": {
+          "type": "array", "items": { "type": "string" }, "uniqueItems": true,
+          "default": ["ctrlcmd+p", "ctrlcmd+shift+p", "ctrlcmd+b", "ctrlcmd+`", "ctrlcmd+escape", "ctrlcmd+w"],
+          "description": "%passthrough%"
+        },
         "agentAccounts.terminal.location": { "type": "string", "enum": ["panel", "native"], "default": "panel", "description": "%location%" },
         "agentAccounts.terminal.renderer": { "type": "string", "enum": ["auto", "webgl", "dom"], "default": "auto", "description": "%renderer%" },
         "agentAccounts.terminal.scrollback": { "type": ["integer", "null"], "default": null, "minimum": 0, "maximum": 50000, "description": "%scrollback%" },
@@ -79,6 +87,8 @@
   "dependencies": {
     "@vscode/codicons": "^0.0.36",
     "@xterm/addon-fit": "0.10.0",
+    "@xterm/addon-search": "0.15.0",
+    "@xterm/addon-web-links": "0.11.0",
     "@xterm/addon-serialize": "0.13.0",
     "@xterm/addon-unicode11": "0.8.0",
     "@xterm/addon-webgl": "0.18.0",

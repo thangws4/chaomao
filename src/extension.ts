@@ -89,7 +89,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     context.subscriptions.push(window.registerWebviewViewProvider('agentAccounts.sidebar',
       new SidebarProvider(context.extensionUri, [], failure)))
-    for (const name of ['openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
+    for (const name of ['sendSelection', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
@@ -264,9 +264,11 @@ export async function activate(context: vscode.ExtensionContext) {
     manager.onDidChange(syncContext),
     window.onDidChangeWindowState(event => usage.setFocused(event.focused)),
     workspace.onDidChangeConfiguration(event => {
+      if (['agentAccounts.terminal', 'terminal.integrated', 'editor'].some(name => event.affectsConfiguration(name))) panel.configure()
       if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
     window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
+    commands.registerCommand('agentAccounts.sendSelection', () => panel.sendSelection()),
     commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),
     commands.registerCommand('agentAccounts.refresh', (id?: unknown) =>
       dispatch({ type: 'refresh', accountId: typeof id === 'string' ? id : undefined })),

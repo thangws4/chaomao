@@ -1,3 +1,5 @@
+import { product } from './benchPair'
+import { loadavg } from 'node:os'
 import { hidden } from './benchHidden'
 import * as vscode from 'vscode'
 import { strict as assert } from 'node:assert'
@@ -18,7 +20,7 @@ function collect() {
   execFileSync(process.env.NODE_EXECUTABLE!, [join(home, 'collect.mjs')], { timeout: 10000 })
 }
 async function until(check: () => boolean, stage: () => string) {
-  for (let n = 0; n < 6000; n++) {
+  for (let n = 0; n < 12000; n++) {
     if (check()) return
     await wait(10)
   }
@@ -56,7 +58,8 @@ async function run() {
 
   async function measure(work: string, lines: number) {
     const idle = work === 'idle'
-    const yes = work === 'yes'
+    const reference = work === 'T0'
+    const yes = reference || work === 'yes'
     const color = work.startsWith('unicode')
     const script = idle ? 'read -r go' :
       'read -r go; ' + (yes ? 'yes | head -c 50M' : color ? 'cat unicode' : 'cat data.txt')
@@ -69,7 +72,8 @@ async function run() {
     let units = 0, ack = 0, bytes = 0, peak = 0, echoes = 0, inputs = 0
     let ready = false, enough = false, exit = -1
     let result: number[] | undefined
-    const flow = new OutputFlow(work === 'unicode-control' ? { pause() {}, resume() {} } : pty, data => {
+    const flow = new OutputFlow(work === 'unicode-control' ? { pause() {}, resume() {} } : pty, (data, skip) => {
+      if (color) assert.ok(!skip)
       units += data.length
       bytes += Buffer.byteLength(data)
       if (data.includes('Z')) echoes += data.split('Z').length - 1
@@ -77,14 +81,42 @@ async function run() {
       void web.postMessage({ type: 'output', data: new TextEncoder().encode(data).buffer })
       if (bytes - echoes === size && inputs === echoes && exit < 0) pty.write('\x04\x04')
     }, 98, 49, lines)
+    // T0 used a 64 KiB batch and 1 MiB / 512 KiB watermarks, no host replay.
+    let pending = '', paused = false
+    let flushTimer: NodeJS.Timeout | undefined
+    const flush = () => {
+      clearTimeout(flushTimer)
+      flushTimer = undefined
+      const data = pending
+      pending = ''
+      if (!data) return
+      units += data.length
+      bytes += data.length
+      echoes += data.split('Z').length - 1
+      void web.postMessage({ type: 'output', data: new TextEncoder().encode(data).buffer })
+      if (bytes - echoes === size && inputs === echoes) pty.write('\x04\x04')
+    }
     const listener = web.onDidReceiveMessage(m => {
       if (m.ready) ready = true
-      if (m.units) { ack += m.units; flow.ack(m.units) }
+      if (m.units) {
+        ack += m.units
+        if (paused && units - ack + pending.length < mib / 2) { paused = false; pty.resume() }
+        if (!reference) flow.ack(m.units)
+      }
       if (m.data && exit < 0 && bytes - echoes < size) { inputs++; flow.input(); pty.write(m.data) }
       if (m.enough) enough = true
       if (m.samples) result = m.samples
     })
     pty.onData(data => {
+      if (reference) {
+        pending += data
+        const queued = units - ack + pending.length
+        peak = Math.max(peak, queued)
+        if (pending.length >= 65536) flush()
+        else flushTimer ??= setTimeout(flush, 16)
+        if (queued > mib && !paused) { paused = true; pty.pause() }
+        return
+      }
       if (color) {
         const cut = Math.floor(Math.random() * data.length)
         flow.push(data.slice(0, cut))
@@ -109,7 +141,7 @@ async function run() {
       if (!color) void post('go')
       if (idle) await until(() => enough, () => 'idle echo')
       pty.write('\r')
-      await until(() => exit >= 0 && !flow.backlog, () =>
+      await until(() => exit >= 0 && ack === units && !flow.backlog, () =>
         JSON.stringify({ work, exit, bytes, echoes, size, units, ack, backlog: flow.backlog }))
       const sec = (performance.now() - t) / 1000
       sample()
@@ -122,9 +154,13 @@ async function run() {
       assert.equal(bytes, size + echoes)
       if (idle) assert.ok(result!.length >= 200)
       const values = result!.sort((a,b) => a-b)
-      const metrics = { work, lines, sec: round(sec), speed: idle ? undefined : round((yes ? 50 : color ? 10 : 20) / sec),
+      const metrics = { work, lines, load: loadavg().map(round), sec: round(sec), speed: idle ? undefined : round((yes ? 50 : color ? 10 : 20) / sec),
         n: values.length, p95: round(values[Math.ceil(values.length * .95)-1]), max: round(values.at(-1)!),
         bytes, ack, peak }
+      if (reference) {
+        console.log(JSON.stringify(metrics))
+        return sec
+      }
       if (yes) {
         await wait(15000)
         const delta = (a: number[]) => a.map((v,i) => round(v - base[i]))
@@ -139,6 +175,7 @@ async function run() {
       }
     } finally {
       clearInterval(interval)
+      clearTimeout(flushTimer)
       listener.dispose()
       flow.dispose()
       if (exit < 0) pty.kill()
@@ -146,6 +183,11 @@ async function run() {
   }
   try {
     const { lines, workloads } = BENCH
+    if (workloads === 'pair') {
+      const seconds = await measure('T0', lines)
+      assert.ok(typeof seconds === 'number')
+      return await product(panel, host, lines, seconds, rss, renderer, until, collect)
+    }
     if (workloads === 'hidden') return await hidden(panel, host, lines, rss, renderer, until, collect)
     for (const work of workloads.split(',')) {
       const image = await measure(work, lines)

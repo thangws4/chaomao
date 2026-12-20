@@ -1,12 +1,12 @@
 import { build } from 'esbuild'
 import { host } from './host.mjs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const versions = process.env.VSCODE_VERSION ? [process.env.VSCODE_VERSION] : ['1.95.0', 'stable']
 const repeat = Number(process.env.REPEAT ?? 3)
 const workloads = process.env.LOADS ?? 'idle,yes,cat,unicode'
 const hidden = workloads === 'hidden'
-const sizes = (process.env.LINES ?? (hidden ? '10000' : '1000,10000')).split(',').map(Number)
+const sizes = (process.env.LINES ?? (hidden || workloads === 'pair' ? '10000' : '1000,10000')).split(',').map(Number)
 // Each repetition gets a clean renderer. Never overlap the five-PTY load
 // with latency measurements, or reuse its heap for the next RSS baseline.
 for (const version of versions) {
@@ -28,7 +28,11 @@ async function sample(version, lines) {
         BENCH: JSON.stringify({ workloads, lines })
       } })
     await build({ entryPoints: ['test/integration/benchView.ts'], bundle: true, minify: true, outfile: dir('bench/view.js') })
-    if (hidden) {
+    if (hidden || workloads === 'pair') {
+      const settings = dir('data/User/settings.json')
+      const config = JSON.parse(await readFile(settings, 'utf8'))
+      config['agentAccounts.terminal.scrollback'] = lines
+      await writeFile(settings, JSON.stringify(config))
       await build({ entryPoints: ['test/integration/benchTabs.ts'], bundle: true, minify: true,
         outfile: dir('bench/dist/webview/terminal.js') })
       await mkdir(dir('bench/media'))

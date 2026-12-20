@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { sep } from 'node:path'
 import { homedir } from 'node:os'
-import { env, l10n, window, workspace, type Uri, type WebviewPanel } from 'vscode'
+import { preferences } from './config'
+import { externalUrl } from './links'
+import { quoteDrop, resolveLink, selectionText } from './paths'
+import { Position, Range, Uri, ViewColumn, env, l10n, window, workspace, type WebviewPanel } from 'vscode'
 import { ChangeEvent } from '../core/event'
-import { quoteArgv, shellKind } from '../core/terminalManager'
+import { launcher } from './launcher'
+import { shellKind } from '../core/terminalManager'
 import type { Account, ProviderAdapter } from '../core/types'
 import { Panel } from './panel'
 import { valid, type Frame, type Header, type Renderer, type TabView } from './protocol'
@@ -41,6 +45,7 @@ interface Tab {
   key: string
   owner: string
   cwd: string
+  kind?: ReturnType<typeof shellKind>
   session?: Session
   lastFrame?: Frame
   version?: string
@@ -57,15 +62,6 @@ interface Services {
   launch(id: string | undefined, options: LaunchOptions): void
   collapsed(): boolean
   remember(collapsed: boolean): void
-}
-
-function completion(kind: ReturnType<typeof shellKind>) {
-  switch (kind) {
-    case 'cmd': return ' & call echo AA_EXIT_%%errorlevel%%_END'
-    case 'powershell': return '; [Console]::Write([char]27 + "]633;D;" + $LASTEXITCODE + [char]7)'
-
-    default: return (kind === 'posix' ? '' : '; ') + "printf '\\033]633;D;%d\\007' " + (kind === 'fish' ? '$status' : '$?')
-  }
 }
 
 export class SessionManager {
@@ -135,17 +131,77 @@ export class SessionManager {
     this.focus()
   }
 
+  configure() {
+    const options = preferences()
+    for (const tab of this.tabs.values()) tab.session?.setScrollback(options.scrollback)
+    if (this.ready) this.panel.post({ type: 'settings', preferences: options })
+  }
+
+  sendSelection() {
+    const editor = window.activeTextEditor
+    const tab = this.selected
+    const provider = tab && this.services.account(tab.owner)?.provider
+    if (!editor || editor.selection.isEmpty || !['file', 'vscode-remote'].includes(editor.document.uri.scheme)) {
+      return void window.showInformationMessage(l10n.t('Chọn dòng trong một tệp đã lưu.'))
+    }
+    if (!tab?.session?.active || !provider || tab.code !== undefined) {
+      return void window.showInformationMessage(l10n.t('Chọn một phiên Agent Terminal đang chạy.'))
+    }
+    const { start, end } = editor.selection
+    try {
+      const data = selectionText(provider, editor.document.uri.fsPath, tab.cwd, start.line, end.line, end.character)
+      tab.session.receive({ type: 'input', ...tab.session.active, data })
+      this.panel.open()
+    } catch { this.invalidPath() }
+  }
+
+  private clipboardError() { void window.showErrorMessage(l10n.t('Không truy cập được bảng tạm.')) }
+
+  private invalidPath() {
+    void window.showWarningMessage(l10n.t('Đường dẫn không hợp lệ hoặc ngoài phạm vi được phép.'))
+  }
+
+  private async link(tab: Tab, value: string) {
+    const url = externalUrl(value)
+    if (url) return env.openExternal(Uri.parse(url, true))
+    const target = await resolveLink(value, tab.cwd, workspace.workspaceFolders?.map(w => w.uri.fsPath) ?? [])
+    if (!target) return this.invalidPath()
+    const point = new Position(target.line, target.column)
+    return window.showTextDocument(Uri.file(target.path), { viewColumn: ViewColumn.One, selection: new Range(point, point) })
+  }
+
+  private async drop(tab: Tab, paths: string[]) {
+    const channel = tab.session?.active
+    if (!tab.kind || !channel) return
+    const files = paths.length ? paths.map(path => {
+      if (!/^(file|vscode-remote):/i.test(path)) return path
+      const uri = Uri.parse(path, true)
+      if (uri.scheme === 'file' && uri.authority) throw Error()
+      return uri.fsPath
+    }) : (await window.showOpenDialog({ canSelectMany: true, canSelectFolders: true }))?.map(uri => uri.fsPath)
+    if (!files?.length || tab.session?.active !== channel) return
+    const data = quoteDrop(files, tab.kind)
+    if (data.length > 65536) throw Error()
+    tab.session.receive({ type: 'input', ...channel, data })
+    this.panel.open()
+  }
+
   private receive(m: unknown) {
     const session = this.selected?.session
-    if (this.disposed || !valid(m, session?.active, this.tabs)) return
+    if (this.disposed || !valid(m, session?.active ?? this.selected?.lastFrame, this.tabs)) return
+    if ('epoch' in m && !session && m.type !== 'link' && m.type !== 'copy') return
     if (m.type === 'ready') {
       this.ready = true
       this.panel.post({ type: 'init', language: env.language, strings: {
-        ...sidebarStrings(), close: l10n.t('Đóng phiên'), change: l10n.t('Đổi tài khoản'),
+        ...sidebarStrings(), copy: l10n.t('Sao chép'), paste: l10n.t('Dán'), clear: l10n.t('Xóa màn hình'),
+        selectAll: l10n.t('Chọn tất cả'), search: l10n.t('Tìm trong terminal'), previous: l10n.t('Trước'),
+        next: l10n.t('Tiếp'), dismiss: l10n.t('Đóng'), notFound: l10n.t('Không tìm thấy'), menu: l10n.t('Thao tác terminal'),
+        close: l10n.t('Đóng phiên'), change: l10n.t('Đổi tài khoản'),
         restart: l10n.t('Khởi động lại'), native: l10n.t('Mở terminal VS Code'), stop: l10n.t('Dừng'),
         collapse: l10n.t('Thu gọn'), expand: l10n.t('Mở rộng'), running: l10n.t('Đang chạy'),
         exited: l10n.t('Đã kết thúc'), error: l10n.t('Lỗi'), tabs: l10n.t('Các phiên'), shell: l10n.t('Shell đang chạy')
       } })
+      this.configure()
       return this.select(this.selected, true)
     }
     if (m.type === 'toggle') {
@@ -159,6 +215,15 @@ export class SessionManager {
     if (!tab) return
     try {
       switch (m.type) {
+        case 'link': return void this.link(tab, m.data).catch(() => this.invalidPath())
+        case 'drop': return void this.drop(tab, m.paths).catch(() => this.invalidPath())
+        case 'copy': return void env.clipboard.writeText(m.data).then(undefined, () => this.clipboardError())
+        case 'paste': {
+          const channel = session?.active
+          return void env.clipboard.readText().then(data => {
+            if (channel && this.selected?.session?.active === channel) this.panel.post({ type: 'paste', ...channel, data })
+          }, () => this.clipboardError())
+        }
         case 'select': return this.select(tab)
         case 'close': return this.enqueue(async () => {
           if (this.tabs.get(tab.key) === tab && await this.confirm([tab])) await this.remove([tab])
@@ -228,12 +293,8 @@ export class SessionManager {
       return false
     }
     await adapter.prepareHome(account)
-    const cli = quoteArgv(adapter.launchArgs(account), kind)
-    // Bash aborts a plain command list on foreground SIGINT. An if condition
-    // explicitly handles that failure and preserves the actual exit code.
-    const command = ' ' + (kind === 'posix'
-      ? `if ${cli}; then ${completion(kind)}; else ${completion(kind)}; fi` : cli + completion(kind))
-    const lines = config.get<number>('scrollback') ?? workspace.getConfiguration('terminal.integrated').get('scrollback', 1000)
+    const program = launcher(profile, adapter.launchArgs(account))
+    const lines = preferences().scrollback
     const marker = randomUUID()
     const patch = adapter.env(account, 'shell')
     const dir = options.cwd ?? replace?.cwd ?? cwd()
@@ -243,13 +304,13 @@ export class SessionManager {
       this.update()
     }
     if (this.disposed) return true
-    const pty = this.host.spawn(profile, { ...initialSize, cwd: dir, env: terminalEnv({ ...patch, AGENT_ACCOUNTS_PTY: marker }) })
+    const pty = this.host.spawn(program, { ...initialSize, cwd: dir, env: terminalEnv({ ...patch, AGENT_ACCOUNTS_PTY: marker }) })
     if (!pty) return false
     const key = replace?.key ?? randomUUID()
-    const tab: Tab = { key, owner: account.id, cwd: dir, version, started: Date.now() }
+    const tab: Tab = { key, kind, owner: account.id, cwd: dir, version, started: Date.now() }
     try {
-      tab.session = new Session(key, pty, marker, command,
-        Math.min(50000, Math.max(0, Math.floor(lines))), config.get<Renderer>('renderer', 'auto'),
+      tab.session = new Session(key, pty, marker, kind === 'posix',
+        lines, config.get<Renderer>('renderer', 'auto'),
         m => this.panel.post(m), code => this.finish(tab, code), code => {
           tab.code = code
           this.services.refresh(tab.owner)

@@ -1,6 +1,8 @@
 {
   "description": "Quản lý nhiều tài khoản AI và mở terminal riêng cho từng tài khoản.",
   "accounts": "Tài khoản",
+  "sendSelection": "Gửi vùng chọn sang Agent Terminal",
+  "passthrough": "Phím chuyển cho VS Code, ví dụ ctrlcmd+shift+p. CtrlCmd là Cmd trên macOS, Ctrl trên hệ khác.",
   "open": "Mở terminal",
   "testTerminal": "Mở terminal kiểm thử",
   "add": "Thêm tài khoản",
@@ -10,7 +12,7 @@
   "root": "Thư mục gốc chứa các home riêng của tài khoản.",
   "location": "Mở phiên trong Agent Terminal hoặc terminal tích hợp của VS Code.",
   "renderer": "Trình kết xuất cho phiên mới. Tự động dùng DOM nếu WebGL không khả dụng.",
-  "scrollback": "Số dòng cuộn lại cho phiên mới. Để trống để dùng terminal.integrated.scrollback (tối đa 50.000 dòng).",
+  "scrollback": "Số dòng cuộn lại của terminal. Để trống để dùng terminal.integrated.scrollback (tối đa 50.000 dòng).",
   "daemon": "Cho phép Codex dùng daemon chia sẻ với tài khoản cô lập. Daemon có thể tiếp tục chạy sau khi đóng terminal.",
   "confirmClose": "Hỏi trước khi đóng hoặc khởi động lại phiên Agent Terminal đang chạy.",
   "reuse": "Chuyển đến terminal đã mở của tài khoản.",

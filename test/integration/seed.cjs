@@ -32,5 +32,7 @@ exports.activate = async context => {
   const state = new Map([['agentAccounts.v1', { version: 1, accounts }], ['agentAccounts.usage.v1', cache]])
   const globalState = { get: key => state.get(key), update: async (key, value) => state.set(key, value) }
   await production.activate({ globalState, extensionMode: context.extensionMode, subscriptions: context.subscriptions, extensionUri: context.extensionUri })
-  return { first: accounts[0].id, order: () => state.get('agentAccounts.v1').accounts.map(a => a.label) }
+  return { demo: [accounts[1].id, accounts[2].id, accounts[0].id], first: accounts[0].id, order: () => state.get('agentAccounts.v1').accounts.map(a => a.label) }
 }
+
+exports.deactivate = production.deactivate

@@ -16,6 +16,8 @@ interface State {
   alt: string
   modes: { bracketedPasteMode: boolean, mouseTrackingMode: string, applicationCursorKeysMode: boolean }
   paste: string
+  shape: string
+  blink: boolean
 }
 
 export async function hidden(panel: vscode.WebviewPanel, host: PtyHost, lines: number,
@@ -33,7 +35,7 @@ read -r go
 cat data.txt
 printf END-$1
 read -r mode
-printf '\\033[?1049h\\033[?2004h\\033[?1h\\033[?1002hEND-%d' "$1"
+printf '\\033[?1049h\\033[?2004h\\033[?1h\\033[?1002h\\033[5 q\\033[?12l\\033[2;30r\\033[10;4HEND-%d' "$1"
 while read -r end; do
   if [ "$end" = return ]; then printf '\\033[?1049l'; break; fi
 done
@@ -113,6 +115,7 @@ read -r done`)
     const original = await inspect(0, s => s.alt === 'alternate')
     assert.deepEqual([original.marker, original.modes.bracketedPasteMode, original.modes.mouseTrackingMode,
       original.modes.applicationCursorKeysMode, original.paste], [true, true, 'drag', true, '\x1b[200~a\rb\x1b[201~'])
+    assert.deepEqual([original.shape, original.blink], ['bar', false])
     ready = resized = 0
     web.html += '<!-- reload -->'
     await until(() => !!ready && resized > ready, () => 'replay')

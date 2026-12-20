@@ -11,6 +11,8 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 ## Dùng thanh bên và terminal
 
+**Đóng tab hoặc panel Agent Terminal sẽ dừng cả các tiến trình nền do phiên đó khởi chạy**, kể cả việc dùng `nohup`, `tmux`, `screen` hay double fork trên Linux. Daemon Codex dùng chung được giữ lại.
+
 - Mỗi nhóm có thể thu gọn. Chọn **Thủ công** để đổi thứ tự trong nhóm bằng **⋯ → Đưa lên / Đưa xuống** hoặc Alt+↑/↓ khi đang chọn tài khoản. **Gần cạn nhất** ưu tiên phần trăm đã dùng cao nhất trong các hạn mức đang bật.
 - Chọn tên hoặc ▶ để mở terminal. Dùng Shift khi nhấn hoặc chọn **⋯ → Mở terminal mới** để mở thêm tab. Tab mới dùng chung nhóm trình soạn thảo bên phải. Dùng Tab, Enter và Space để thao tác, Escape để đóng menu.
 - Chấm màu biểu thị trạng thái cập nhật. Số cạnh biểu tượng terminal đếm tab đang mở. Mỗi thanh biểu thị **phần trăm đã dùng**, cảnh báo từ 80% và báo cạn ở 100%. Sau dấu · là giờ địa phương, kèm ngày và tháng nếu khác hôm nay. Đếm ngược cập nhật mỗi 30 giây và dùng ngày, giờ khi còn từ 24 giờ. Khi chỉ có số lượng còn lại, giao diện hiển thị con số đó.
