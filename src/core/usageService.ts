@@ -10,7 +10,7 @@ interface Options {
   removing?(id: string): boolean
   enabled(account: Account): boolean
   intervalMinutes(): number
-  fetch(account: Account, signal: AbortSignal): Promise<UsageSnapshot>
+  fetch(account: Account, signal: AbortSignal, manual: boolean): Promise<UsageSnapshot>
   focused: boolean
   onError?(message: string): void
   onCacheError?(): void
@@ -199,7 +199,7 @@ export class UsageService {
       for (const listener of this.listeners) listener({
         accountId: job.id, windows: [], fetchedAt: 0, ...this.get(job.id), status: 'loading'
       })
-      void this.run(account, controller).finally(() => {
+      void this.run(account, controller, job.manual).finally(() => {
         this.active.delete(job.id)
         this.jobs.delete(job.id)
         const snapshot = this.get(job.id)
@@ -211,19 +211,20 @@ export class UsageService {
     }
   }
 
-  private async run(account: Account, controller: AbortController) {
+  private async run(account: Account, controller: AbortController, manual: boolean) {
     const { id } = account
     const started = Date.now()
     const previous = this.cache.get(id)
     this.afterClose.delete(id)
     const timer = setTimeout(() => controller.abort(), 15_000)
+    let retryAfterMs: number | undefined
     let snapshot: UsageSnapshot
     try {
       const { signal } = controller
       const aborted = new Promise<never>((_, reject) =>
         signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true }))
       const pending = this.pending.get(id) ?? new Set<Promise<UsageSnapshot>>()
-      const request = this.options.fetch(account, signal)
+      const request = this.options.fetch(account, signal, manual)
       this.pending.set(id, pending)
       pending.add(request)
       const settled = () => {
@@ -232,6 +233,7 @@ export class UsageService {
       }
       void request.then(settled, settled)
       const value = await Promise.race([request, aborted])
+      retryAfterMs = value.retryAfterMs
       snapshot = snapshotForCache(id, value)
     } catch (error) {
       const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Lỗi cập nhật hạn mức'
@@ -246,7 +248,9 @@ export class UsageService {
       else snapshot.message = message
       this.options.onError?.(message)
       const failures = (this.retry.get(id)?.failures ?? 0) + 1
-      this.retry.set(id, { failures, at: Date.now() + Math.min(30, 2 ** (failures - 1)) * minute })
+      const delay = retryAfterMs && Number.isFinite(retryAfterMs) && retryAfterMs > 0
+        ? retryAfterMs : Math.min(30, 2 ** (failures - 1)) * minute
+      this.retry.set(id, { failures, at: Date.now() + delay })
     } else this.retry.delete(id)
 
     this.cache.set(id, { snapshot, startedAt: started, checkedAt: Date.now() })

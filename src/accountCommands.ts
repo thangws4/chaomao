@@ -10,7 +10,7 @@ import type { Log } from './core/log'
 export function accountCommands(store: AccountStore, root: string, manager: TerminalManager<Terminal>,
   usage: UsageService, providers: ReadonlyMap<ProviderId, ProviderAdapter>, signal: AbortSignal,
   removing: Set<string>, cancelIdentity: (id: string) => Promise<void>,
-  onRemoved: (id: string) => void, log: Log) {
+  onRemoved: (id: string) => void, log: Log, refreshIdentity: (id: string) => Promise<void>) {
   const opening = new Set<string>()
 
   async function open(account: Account, login: boolean) {
@@ -43,7 +43,8 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
     })
     if (!label) return
     const account = await store.add(selected.provider, label, selected.system)
-    if (selected.system) await usage.refresh(account.id)
+    if (selected.system && account.provider === 'claude') await refreshIdentity(account.id)
+    else if (selected.system) await usage.refresh(account.id)
     else await open(account, true)
   }
 

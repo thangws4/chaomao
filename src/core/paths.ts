@@ -74,7 +74,7 @@ export async function mirrorCodexConfig(sourceHome: string, home: string) {
   return 'copied'
 }
 
-const allowed = {
+export const allowed = {
   claude: ['settings.json', 'CLAUDE.md', 'agents', 'commands', 'skills', 'plugins'],
   antigravity: ['.gitconfig', '.config/git', '.ssh']
 }

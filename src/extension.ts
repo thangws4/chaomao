@@ -21,7 +21,8 @@ export async function activate(context: vscode.ExtensionContext) {
     if (email) emails.set(id, email)
     else emails.delete(id)
   }
-  const providers = createProviders(message => { void window.showWarningMessage(l10n.t(message)) }, setEmail)
+  const providers = createProviders(message => { void window.showWarningMessage(l10n.t(message)) }, setEmail,
+    () => settings().get('claude.shareConfig', true))
   const removing = new Set<string>()
   let root: string
   let store: AccountStore
@@ -38,7 +39,7 @@ export async function activate(context: vscode.ExtensionContext) {
       accounts: () => store.list(), removing: id => removing.has(id),
       enabled: a => providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
-      fetch: async (a, signal) => providers.get(a.provider)?.fetchUsage(a, signal) ?? {
+      fetch: async (a, signal, manual) => providers.get(a.provider)?.fetchUsage(a, signal, manual) ?? {
         status: 'cli_missing', accountId: a.id, windows: [], fetchedAt: Date.now()
       },
       onError: message => log.write(message),
@@ -61,7 +62,7 @@ export async function activate(context: vscode.ExtensionContext) {
   }
   const lifetime = new AbortController()
   const identities = new Map<string, { controller: AbortController, done: Promise<void> }>()
-  const loginEnded = async (id: string) => {
+  const refreshIdentity = async (id: string) => {
     const account = store.get(id)
     const adapter = account && providers.get(account.provider)
     if (!account || !adapter || removing.has(id)) return
@@ -98,13 +99,13 @@ export async function activate(context: vscode.ExtensionContext) {
     onIntegration: listener => window.onDidChangeTerminalShellIntegration(e => listener(e.terminal)),
     onEnd: listener => window.onDidEndTerminalShellExecution(e => listener(e.terminal, e.execution)),
     onClose: listener => window.onDidCloseTerminal(listener)
-  }, id => { if (store.get(id)) usage.terminalClosed(id) }, loginEnded)
+  }, id => { if (store.get(id)) usage.terminalClosed(id) }, refreshIdentity)
 
   const run = accountCommands(store, root, manager, usage, providers, lifetime.signal, removing, async id => {
     const current = identities.get(id)
     current?.controller.abort()
     await current?.done
-  }, id => emails.delete(id), log)
+  }, id => emails.delete(id), log, refreshIdentity)
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined,
     () => store.list().map(a => {
       const snapshot = usage.get(a.id)

@@ -32,6 +32,7 @@ export interface UsageSnapshot {
   plan?: string;
   credits?: { balance?: string; unlimited?: boolean };
   fetchedAt: number;
+  retryAfterMs?: number;   // chỉ dùng khi xếp lịch
   message?: string;        // đã lọc, không chứa token
 }
 
@@ -44,6 +45,6 @@ export interface ProviderAdapter {
   loginArgs(account: Account): string[];                    // argv, KHÔNG phải chuỗi shell
   launchArgs(account: Account): string[];
   readIdentity(account: Account, signal: AbortSignal): Promise<Account['identity'] | null>;
-  fetchUsage(account: Account, signal: AbortSignal): Promise<UsageSnapshot>;
+  fetchUsage(account: Account, signal: AbortSignal, manual?: boolean): Promise<UsageSnapshot>;
   activate?(account: Account): Promise<void>;               // chỉ shared-switch
 }

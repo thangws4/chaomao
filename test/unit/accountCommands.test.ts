@@ -43,7 +43,7 @@ async function setup(cancelIdentity = async () => {}) {
     }
   }, vi.fn(), vi.fn())
   const run = accountCommands(store, home, manager, usage, new Map([['codex', adapter]]),
-    new AbortController().signal, new Set(), cancelIdentity, vi.fn(), new Log({ appendLine: vi.fn(), dispose: vi.fn() }))
+    new AbortController().signal, new Set(), cancelIdentity, vi.fn(), new Log({ appendLine: vi.fn(), dispose: vi.fn() }), vi.fn())
   return { run, store, manager, commands, usage, close: (t: Terminal) => close(t) }
 }
 

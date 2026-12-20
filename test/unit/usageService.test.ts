@@ -263,3 +263,13 @@ it('xóa chờ dọn request đã abort, ngăn refresh và giữ cache nếu xó
   s.schedule()
   expect(s.get('a')).toEqual(cached)
 })
+
+it('Retry-After thay backoff mặc định và không vào cache', async () => {
+  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 90000 }))
+  const s = start({ fetch })
+  await advance(89999)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(s.get('a')).not.toHaveProperty('retryAfterMs')
+  await advance(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
