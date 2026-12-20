@@ -24,3 +24,24 @@ it.skipIf(process.platform !== 'linux')('đóng cả job tách nhóm sau khi ti�
     if (await running()) process.kill(pid, 'SIGKILL')
   }
 })
+
+it.skipIf(process.platform !== 'linux').each([
+  ['app-server', '--managed-daemon'], ['daemon', 'pid-update-loop']
+])('giữ server chung %s %s và worker khi đóng phiên', async (command, flag) => {
+  const worker = "const p=require('child_process').spawn('sleep',['30']);console.log(process.pid,p.pid)"
+  const script = "require('child_process').spawn(process.execPath,['-e',process.argv[1],'--',...process.argv.slice(2)]," +
+    "{stdio:'inherit',detached:process.argv[2]==='app-server'})"
+  const { child, stop } = launch(process.execPath, ['-e', script, worker, command, flag], {}, home)
+  const [line] = await once(child.stdout, 'data')
+  const pids = String(line).trim().split(' ').map(Number)
+  try {
+    await stop()
+    expect(pids).toHaveLength(2)
+    for (const pid of pids) expect(await readFile('/proc/' + pid + '/status', 'utf8')).not.toMatch(/State:\s+Z/)
+  } finally {
+    await stop()
+    for (const pid of pids.reverse()) if (pid > 1) {
+      try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
+    }
+  }
+})

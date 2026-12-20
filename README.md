@@ -8,13 +8,13 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 1. Dùng VS Code từ **1.95.0**. Với Remote SSH, WSL hoặc Dev Container, cài extension và CLI ở máy chạy workspace. Extension tắt trong Restricted Mode.
 2. Cài những CLI cần dùng theo hướng dẫn [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli/) hoặc [Antigravity](https://antigravity.google/docs/cli/). Kiểm tra lệnh tương ứng có trong PATH của VS Code. Sau khi đổi PATH, có thể cần khởi động lại VS Code.
-3. Trong Extensions, chọn **⋯ → Install from VSIX…** và chọn tệp `agent-accounts-0.2.0.vsix`. Có thể dùng `code --install-extension agent-accounts-0.2.0.vsix` từ thư mục chứa tệp. Nếu chỉ có mã nguồn, xem phần đóng gói cuối trang.
+3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn gói vừa đóng từ mã nguồn theo hướng dẫn cuối trang. Bản 0.2.0 đã phát hành dùng Agent Terminal. Agent Chat hiện là bản xem trước, số phiên bản sẽ đổi khi phát hành.
 4. Chọn biểu tượng **Agent Accounts** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
 
 ## Dùng thanh bên
 
 - Chọn tên hoặc ▶ để mở CLI trong terminal VS Code bên phải. Giữ Shift khi nhấn để tạo tab mới.
-- Mở thư mục tin cậy rồi dùng **Agent Accounts → Mở trò chuyện** hoặc Ctrl+Esc (Cmd+Esc trên macOS) để chọn tài khoản cho Agent Chat.
+- Mở thư mục tin cậy rồi dùng **Agent Accounts → Mở trò chuyện** hoặc Ctrl+Esc (Cmd+Esc trên macOS) để chọn tài khoản cho Agent Chat. Alt+K thêm vùng chọn vào ô nhập để bạn kiểm tra trước khi gửi.
 - Mỗi nhóm có thể thu gọn. Chọn **Thủ công** để đổi thứ tự trong nhóm bằng **⋯ → Đưa lên / Đưa xuống** hoặc Alt+↑/↓ khi đang chọn tài khoản. **Gần cạn nhất** ưu tiên phần trăm đã dùng cao nhất trong các hạn mức đang bật.
 - Chấm màu biểu thị trạng thái cập nhật. Số cạnh biểu tượng terminal đếm các phiên còn chạy. Mỗi thanh biểu thị **phần trăm đã dùng**, cảnh báo từ 80% và báo cạn ở 100%. Sau dấu · là giờ địa phương, kèm ngày và tháng nếu khác hôm nay. Đếm ngược cập nhật mỗi 30 giây và dùng ngày, giờ khi còn từ 24 giờ. Khi chỉ có số lượng còn lại, giao diện hiển thị con số đó.
 - Bấm ⟳ ở dòng tài khoản để cập nhật riêng, hoặc ở đầu danh sách để kiểm tra lại CLI và cập nhật tất cả. Khi lỗi, số liệu cũ có thể được giữ lại. Làm mới thủ công bỏ qua thời gian chờ khi gặp lỗi.
@@ -36,6 +36,8 @@ CLI tự chạy lệnh và sửa tệp theo chế độ quyền, quyết định
 Claude Code cần phiên bản từ 2.1.327. Adapter tự gọi `claude auth status --json` khi kết nối và đầu mỗi lượt, có thể ghi cấu hình và bản sao lưu. Codex cài qua npm cần `node` trong PATH của VS Code. **Mở trong terminal** đóng tab chat rồi mở lại phiên Claude hoặc Codex ở đúng thư mục. Với Codex cô lập, thao tác này luôn dùng `--no-daemon`.
 
 ## Dữ liệu và quyền truy cập
+
+Agent Chat lưu khóa tab ngẫu nhiên, mã phiên ACP, thư mục làm việc và dấu vân tay của tài khoản (hàm băm của nhà cung cấp, mã cục bộ và home) trong `workspaceState` để khôi phục khi tải lại cửa sổ. Webview chỉ lưu khóa tab và tab đang chọn. Khi bạn đóng panel, extension xóa các bản ghi khôi phục. Nội dung trò chuyện không nằm trong các bản ghi này. CLI có thể lưu lịch sử riêng trong home tài khoản và chạy công cụ với quyền của bạn. Đóng panel không xóa lịch sử của CLI.
 
 Extension lưu tên, nhà cung cấp, mã cục bộ, đường dẫn home riêng, thứ tự và gói dịch vụ cùng bộ nhớ đệm hạn mức trong `globalState`. Email chỉ ở bộ nhớ phiên, được gửi tới thanh bên để hiển thị. **Extension không lưu token** vào metadata, bộ nhớ đệm, log hoặc webview. CLI quản lý credential trong home hay kho bảo mật của chính nó. Trên POSIX, thư mục riêng dùng quyền `0700`. Gỡ extension không xóa home tài khoản.
 
@@ -82,6 +84,8 @@ Tìm `agentAccounts` trong Settings. Các khóa bên dưới đều có tiền t
 | Khóa | Mặc định | Tác dụng |
 |---|---|---|
 | `homeRoot` | `~/.agent-accounts` | Home mới nằm dưới thư mục nhà cung cấp theo mã cục bộ. Tải lại cửa sổ sau khi đổi. Tài khoản cũ vẫn giữ đường dẫn ban đầu. |
+| `chat.enterToSend` | `true` | Gửi bằng Enter. Khi tắt dùng Ctrl+Enter hoặc Cmd+Enter. |
+| `chat.editorContext` | `true` | Cho phép gợi ý tệp và vùng chọn trong thư mục chat. |
 | `chat.logTraffic` | `false` | Ghi chiều và tên thao tác ACP, bỏ nội dung và mã định danh. |
 | `terminal.reuseExisting` | `true` | Chọn lại tab CLI đã mở. |
 | `usage.refreshIntervalMinutes` | `10` | Số phút giữa các lần cập nhật khi cửa sổ có focus, tối thiểu 3. |

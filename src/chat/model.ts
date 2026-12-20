@@ -1,11 +1,12 @@
 import type { AvailableCommand, PermissionOption, PlanEntry, SessionConfigOption, SessionUpdate, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable'
-import { l10n } from 'vscode'
+import { diffLines } from 'diff'
 
 export const outputLimit = 20 * 1024
 
-export type Attachment = { name: string; uri: string }
+export type AttachmentLabel = { type: 'file' | 'image'; name: string }
+export type ToolDiff = { path: string; oldText: string; newText: string }
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; attachments: Attachment[] }
+  | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[] }
   | { kind: 'assistant'; id: string; markdown: string; streaming: boolean }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
   | { kind: 'tool'; id: string; toolKind: ToolKind; title: string; status: ToolCallStatus;
@@ -27,27 +28,11 @@ function clip(text: string) {
   return bytes.subarray(0, end).toString() + '…'
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function steps(input: unknown) {
-  if (!record(input) || !Array.isArray(input.steps)) return
-  const entries: PlanEntry[] = []
-  for (const step of input.steps) {
-    if (!record(step) || typeof step.title !== 'string') return
-    const status = step.status === 'done' ? 'completed' : step.status === 'in_progress' ? 'in_progress' : 'pending'
-    const content = step.status === 'failed' ? l10n.t('Thất bại · {0}', step.title) :
-      step.status === 'skipped' ? l10n.t('Đã bỏ qua · {0}', step.title) : step.title
-    entries.push({ content, priority: 'medium', status })
-  }
-  return entries
-}
-
 export class Transcript {
   readonly items: ChatItem[] = []
   private readonly tools = new Map<string, number>()
-  private readonly stepTools = new Set<string>()
+  readonly diffs = new Map<string, ToolDiff>()
+  private diffSequence = 0
   private plan?: number
   private chunk?: { index: number; messageId?: string | null }
   configOptions: SessionConfigOption[] = []
@@ -71,25 +56,14 @@ export class Transcript {
     this.chunk = undefined
   }
 
-  begin(text: string) {
+  begin(text: string, attachments: AttachmentLabel[] = []) {
     this.finish()
     this.plan = undefined
-    this.put({ kind: 'user', id: this.nextId, text, attachments: [] })
+    this.put({ kind: 'user', id: this.nextId, text, attachments })
   }
 
   update(u: SessionUpdate) {
     switch (u.sessionUpdate) {
-      case 'session_info_update': {
-        const codex = u._meta?.codex
-        const error = record(codex) && codex.error
-        if (!record(error) || typeof error.message !== 'string') return
-        this.finish()
-        const retryable = error.willRetry === true
-        // Never send the arbitrary error string (which can contain account data).
-        this.put({ kind: 'error', id: this.nextId, retryable, message: retryable ?
-          l10n.t('Codex gặp lỗi và sẽ thử lại.') : l10n.t('Codex gặp lỗi trong lượt này.') })
-        return
-      }
       case 'available_commands_update': this.commands = u.availableCommands; return
       case 'usage_update': this.usage = { used: u.used, size: u.size }; return
       case 'config_option_update': this.configOptions = u.configOptions; return
@@ -116,21 +90,27 @@ export class Transcript {
       case 'tool_call':
       case 'tool_call_update': {
         this.finish()
-        if (u.name === 'update_steps' || this.stepTools.has(u.toolCallId)) {
-          const entries = steps(u.rawInput)
-          if (entries) {
-            this.stepTools.add(u.toolCallId)
-            this.update({ sessionUpdate: 'plan', entries })
-            return
-          }
-          if (this.stepTools.has(u.toolCallId)) return
-        }
         const index = this.tools.get(u.toolCallId) ?? this.items.length
         this.tools.set(u.toolCallId, index)
         const last = this.items[index]
         const prior = last?.kind === 'tool' ? last : undefined
         const output = u.content?.flatMap(c => c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []).join('\n')
-        this.put({ id: String(index), kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
+        const diffs = u.content?.flatMap(c => {
+          if (c.type !== 'diff') return []
+          const oldText = c.oldText ?? ''
+          const changes = diffLines(oldText, c.newText, { timeout: 25 })
+          if (!changes) return []
+          const diffId = index + '-' + this.diffSequence++
+          this.diffs.set(diffId, { path: c.path, oldText, newText: c.newText })
+          let added = 0, removed = 0
+          for (const change of changes) {
+            if (change.added) added += change.count
+            if (change.removed) removed += change.count
+          }
+          return [{ path: c.path, added, removed, diffId }]
+        })
+        if (diffs?.length) for (const diff of prior?.diffs ?? []) this.diffs.delete(diff.diffId)
+        this.put({ id: String(index), diffs: diffs?.length ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
           toolKind: u.kind ?? prior?.toolKind ?? 'other', status: u.status ?? prior?.status ?? 'pending',
           locations: u.locations?.map(({ path, line }) => ({ path, line: line ?? undefined })) ?? prior?.locations ?? [],
           output: output != null ? clip(output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })

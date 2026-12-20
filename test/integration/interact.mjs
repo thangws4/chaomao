@@ -24,15 +24,6 @@ if (action === 'isolated') {
   await until(picker + '?.innerText.includes("Tên tài khoản")', 'Chưa mở InputBox')
   await send('Input.insertText', { text: 'Demo' })
   await enter()
-} else if (action === 'agy' || action === 'pick-chat') {
-  await until(picker + '?.innerText.includes("Antigravity")', 'Thiếu Antigravity')
-  await send('Input.insertText', { text: action === 'agy' ? 'Antigravity System default' : 'System default' })
-  await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("Antigravity")', 'Thiếu lựa chọn')
-  await enter()
-  if (action === 'agy') {
-    await until('document.activeElement?.value === "System default"', 'Thiếu tên')
-    await enter()
-  }
 } else if (action === 'add') {
   await until(picker + '?.innerText.includes("Codex")', 'Chưa mở QuickPick')
   await send('Input.insertText', { text: 'Codex System default' })
@@ -51,47 +42,9 @@ if (action === 'isolated') {
     await evaluate(`[...document.querySelectorAll('[role="button"],button')]
       .find(b => b.textContent.includes('Chỉ xóa khỏi danh sách')).click()`)
   }
-} else if (['chat', 'tabs', 'serialized'].includes(action)) {
-  let frame
-  for (const ctx of contexts) if (await evaluate('!!document.querySelector("footer textarea")', ctx)) frame = ctx
-  assert.ok(frame, 'Không thấy chat')
-  const check = (expr, message) => until(expr, message, frame)
-  const click = selector => evaluate(`document.querySelector("${selector}").click()`, frame)
-  const prompt = async value => {
-    await evaluate(`(() => {const input=document.querySelector('textarea'); input.value='${value}';input.dispatchEvent(new Event('input',{bubbles:true}))})()`, frame)
-    await check('!!document.querySelector("footer button:enabled")', 'Không gửi được')
-    await click('footer button')
-  }
-  const ready = 'document.querySelector("footer small").textContent === "Sẵn sàng"'
-  await check(ready, 'Chưa mở được phiên')
-  if (action === 'chat') {
-    await check('document.querySelector("aside")?.textContent.includes("không thể hoàn tác")', 'Thiếu cảnh báo quyền CLI')
-    await prompt('permission')
-    await check('!!document.querySelector(".permission button:enabled")', 'Thiếu quyền')
-    await check('document.querySelector(".assistant")?.textContent.includes("blue boat") && !!document.querySelector(".thinking") && !!document.querySelector(".plan")', 'Không nhận đủ stream')
-    await click('[data-kind=reject_once]')
-    await check('document.querySelector(".tool")?.textContent.includes("Thất bại") && ' + ready, 'Không từ chối được')
-    await prompt('wait')
-    await check('document.querySelectorAll(".thinking").length === 2', 'Chưa chạy lượt chờ')
-    await click('footer button')
-    await check('document.querySelector(".notice")?.textContent.includes("hủy") && ' + ready, 'Không dừng được')
-    await prompt('error')
-    await check('document.querySelector(".error")?.textContent.includes("hạn mức") && !document.body.textContent.includes("private detail")', 'Sai thông báo lỗi')
-    await prompt('read')
-    await check('document.querySelector(".assistant .link")?.textContent === "sample.txt:2"', 'Thiếu kết quả đọc tệp')
-    await click('.assistant .link')
-  } else {
-    await check('document.querySelectorAll("nav span").length === 2', 'Không đủ tab')
-    if (action === 'tabs') {
-      assert.ok(await evaluate('!document.querySelector("article")', frame))
-      await click('nav span button')
-      await check('!!document.querySelector(".permission")', 'Mất lịch sử tab')
-    } else {
-      await check('document.querySelector(".assistant")?.textContent.includes("blue boat") && document.querySelector(".user")?.textContent.includes("Reply with")', 'Thiếu lịch sử load')
-      await click('nav .active button:last-child')
-      await check('document.querySelectorAll("nav span").length === 1 && !!document.querySelector(".assistant")', 'Tab thứ hai chưa load')
-    }
-  }
+} else if (['chat', 'tabs', 'serialized', 'agy', 'pick-chat'].includes(action) || /^chat-(claude|codex|agy|ui)[\w.-]*\.mjs$/.test(action)) {
+  const entry = action.endsWith('.mjs') ? action : 'chatInteract.mjs'
+  await (await import('./' + entry)).run({ action, until, enter, picker, contexts, evaluate, send })
   assert.equal(errors + violations, 0)
 } else {
   let frame

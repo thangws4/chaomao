@@ -7,7 +7,7 @@ export function inside(root: string, path: string) {
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
 }
 
-async function safePath(value: string, cwd: string, folders: string[]) {
+export async function safePath(value: string, cwd: string, folders: string[]) {
   if (!value || /\p{Cc}/u.test(value) || (process.platform === 'win32' && /:/.test(value.replace(/^[a-z]:/i, '')))) return
   const requested = resolve(cwd, value)
   for (const root of [cwd, ...folders]) {

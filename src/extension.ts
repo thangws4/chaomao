@@ -7,6 +7,8 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
+import { projectUsage } from './chat/patch'
+import type { TabUsage } from './chat/protocol'
 import { ChatPanel } from './chat/panel'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
@@ -87,7 +89,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     context.subscriptions.push(window.registerWebviewViewProvider('agentAccounts.sidebar',
       new SidebarProvider(context.extensionUri, [], failure)))
-    for (const name of ['openChat', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
+    for (const name of ['openChat', 'chat.sendSelection', 'chat.resume', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
@@ -141,9 +143,28 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!readme) throw new Error('Thiếu README')
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
+  const live = new Map<string, TabUsage & { fetchedAt: number }>()
+  function snapshotFor(id: string) {
+    const snapshot = usage.get(id)
+    const latest = live.get(id)
+    if (!latest) return snapshot
+    if (snapshot && snapshot.fetchedAt >= latest.fetchedAt) {
+      live.delete(id)
+      return snapshot
+    }
+    return { ...snapshot, accountId: id, status: 'ok' as const, windows: snapshot?.windows ?? [], ...latest }
+  }
   const panel = sessions = new ChatPanel(context, () => store.list().filter(a => !removing.has(a.id)), providers,
     line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
-    (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) })
+    (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) },
+    id => {
+      const s = snapshotFor(id)
+      return { windows: s?.windows, plan: s?.plan ?? store.get(id)?.identity?.plan }
+    },
+    (id, value) => {
+      live.set(id, { ...live.get(id), ...projectUsage(value), fetchedAt: Date.now() })
+      update()
+    })
   context.subscriptions.push(panel)
   const run = accountCommands({
     closeChat: id => panel.closeAccount(id),
@@ -153,7 +174,7 @@ export async function activate(context: vscode.ExtensionContext) {
       current?.controller.abort()
       await current?.done
     },
-    onRemoved: id => emails.delete(id),
+    onRemoved: id => { emails.delete(id); live.delete(id) },
     onCliDetected(id, found) {
       if (lifetime.signal.aborted) return
       recordCli(id, found)
@@ -171,12 +192,12 @@ export async function activate(context: vscode.ExtensionContext) {
   const state = (): StateMessage => {
     const usageById: StateMessage['usage'] = {}
     const accounts = store.list().map(a => {
-      const snapshot = usage.get(a.id)
+      const snapshot = snapshotFor(a.id)
       if (snapshot) usageById[a.id] = { ...snapshot, message: snapshot.message && l10n.t(snapshot.message) }
       const signedOut = snapshot?.status === 'not_signed_in'
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
-        email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : a.identity?.plan,
+        email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : snapshot?.plan ?? a.identity?.plan,
         terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
       }
     })
@@ -193,7 +214,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const bar = statusBar(state, () => window.activeTerminal && manager.owner(window.activeTerminal))
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined, state,
     message => { void dispatch(message) })
-  const update = () => { sidebar.update(); bar.update() }
+  const update = () => { sidebar.update(); bar.update(); panel.refresh() }
   let detection: Promise<void> | undefined
   function detect() {
     detection ??= Promise.all([...providers].map(async ([id, provider]) => {
@@ -254,6 +275,8 @@ export async function activate(context: vscode.ExtensionContext) {
       if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
     window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
+    commands.registerCommand('agentAccounts.chat.sendSelection', () => panel.sendSelection()),
+    commands.registerCommand('agentAccounts.chat.resume', () => panel.terminalAction('resume')),
     commands.registerCommand('agentAccounts.openChat', (id?: unknown) => panel.open(typeof id === 'string' ? id : undefined)),
     commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),
     commands.registerCommand('agentAccounts.refresh', (id?: unknown) =>

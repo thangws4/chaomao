@@ -14,6 +14,9 @@ const send = (message: ClientMessage) => api.postMessage(message)
 const histories = new Map<string, ChatItem[]>()
 const drafts = new Map<string, string>()
 let strings: Strings
+let enterToSend = true
+let currentTab = ''
+let append: ((text: string) => void) | undefined
 
 function Text({ tab, text }: { tab: string; text: string }) {
   const links = fileLinks(text)
@@ -50,6 +53,17 @@ function Message({ item, tab, first, readOnly }: { item: ChatItem; tab: string; 
 function Conversation({ current, items }: { current: Tab; items: ChatItem[] }) {
   const tab = current.id
   const [draft, setDraft] = useState(drafts.get(tab) ?? '')
+  useLayoutEffect(() => {
+    currentTab = tab
+    append = text => {
+      const value = [drafts.get(tab), text].filter(Boolean).join('\n')
+      if (value.length > 100000) return
+      drafts.set(tab, value)
+      setDraft(value)
+      document.querySelector('textarea')?.focus()
+    }
+    return () => { append = undefined }
+  }, [tab])
   const [offset, setOffset] = useState(0)
   const list = useRef<HTMLElement>(null)
   const bottom = useRef(true)
@@ -98,7 +112,7 @@ function Conversation({ current, items }: { current: Tab; items: ChatItem[] }) {
       <textarea rows={3} maxLength={100000} value={draft} placeholder={strings.input} aria-label={strings.input}
         onInput={e => { setDraft(e.currentTarget.value); drafts.set(tab, e.currentTarget.value) }}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (enterToSend || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() }
         }}/>
       <div>
         {current.queued && <small>{strings.queued}</small>}
@@ -123,6 +137,12 @@ function App({ tabs, active }: { tabs: Tab[]; active: string }) {
 }
 
 window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
+  if (data.type === 'settings') { enterToSend = data.enterToSend; return }
+  if (data.type === 'selection') {
+    if (currentTab === data.tab && append) append(data.text)
+    else drafts.set(data.tab, [drafts.get(data.tab), data.text].filter(Boolean).join('\n'))
+    return
+  }
   if (data.type === 'snapshot') {
     histories.clear()
     strings = data.strings

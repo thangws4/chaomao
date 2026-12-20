@@ -1,5 +1,22 @@
 # Nhật ký phiên bản
 
+## Chưa phát hành (Unreleased)
+
+- Thêm bản xem trước Agent Chat cho Claude, Codex và Antigravity. Ctrl+Esc (macOS dùng Cmd+Esc) mở chat. Alt+K đưa vùng chọn vào ô nhập.
+- Gỡ Agent Terminal và năm cài đặt trong `agentAccounts.terminal` gồm `location`, `renderer`, `scrollback`, `passthroughKeys` và `confirmClose`. Nút ▶ mở terminal VS Code và vẫn dùng `terminal.reuseExisting`.
+- Nếu VS Code khôi phục tab Agent Terminal trống sau khi nâng cấp, hãy đóng tab cũ.
+
+## 0.2.0 · 2026-12-21
+
+- Mở Agent Terminal ở cột bên phải theo mặc định. Mỗi tab chạy CLI thật, có hạn mức, đổi tài khoản, khởi động lại, dừng và mở terminal VS Code.
+- Thêm tìm kiếm, sao chép, dán, mở liên kết, kéo tệp, phím chuyển tiếp và Alt+K để chèn đường dẫn kèm số dòng. Đồng bộ theme, font và độ tương phản.
+- Sửa lỗi chuyển nhầm Ctrl+Z trên AZERTY và Ctrl+L, Ctrl+X trên Dvorak cho VS Code. Các tổ hợp này giờ tới CLI theo mặc định.
+- Khi dán bằng chuột giữa trên Linux, panel lọc cả chuỗi điều khiển có thể kết thúc chế độ dán nhiều dòng sớm.
+- Giữ màn hình khi chuyển tab và tải lại webview. Sau khi khởi động lại VS Code, có thể mở lại các tab đã kết thúc. Đóng tab sẽ dừng cả tiến trình nền của phiên.
+- Chuyển sang terminal tích hợp khi dùng cmd.exe hoặc nếu không tạo được PTY. Có thể chọn chế độ này làm mặc định bằng `agentAccounts.terminal.location`.
+- Tắt daemon Codex theo mặc định cho tài khoản cô lập. Đã xác minh parser hạn mức Claude với mẫu HTTP 200 đã lọc.
+- Đã kiểm thử trên Linux. Chưa kiểm chứng Windows, macOS và môi trường Remote.
+
 ## 0.1.0 · 2026-12-20
 
 - Quản lý nhiều tài khoản Claude Code, Codex và phiên mặc định Antigravity trong sidebar.

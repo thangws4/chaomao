@@ -36,11 +36,10 @@ exports.run = async () => {
   }
   await extension.activate()
   assert.ok(extension.isActive)
+  const chat = require('./chat.cjs')
   const reload = path.join(process.env.HOME, 'reload-window')
   if (fs.existsSync(reload)) {
-    await until(() => vscode.window.tabGroups.all.some(group => group.tabs.some(t => t.label === 'Agent Chat')))
-    await wait(1500)
-    await interact('serialized')
+    await chat.afterReload({ interact, until, command })
     return
   }
   const doc = await vscode.workspace.openTextDocument({ content: '' })
@@ -74,16 +73,13 @@ exports.run = async () => {
   await until(() => !vscode.window.terminals.length)
   assert.ok(vscode.window.state.focused)
   await interact('quota')
-  await choose('addAccount', 'agy')
-  await choose('openChat', 'pick-chat')
-  const panel = () => right()?.tabs.find(t => t.input instanceof vscode.TabInputWebview && t.label === 'Agent Chat')
-  await until(panel)
-  await interact('chat')
-  await until(() => vscode.window.activeTextEditor?.document.uri.fsPath === path.join(process.env.HOME, 'work/sample.txt') &&
-    vscode.window.activeTextEditor.selection.active.line === 1, 'Sai liên kết tệp và dòng')
-  await choose('openChat', 'pick-chat')
-  await interact('tabs')
-  assert.equal(vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.label === 'Agent Chat').length, 1)
+  const context = { interact, until, command, choose, right, vscode }
+  await chat.run(context)
+  for (const file of fs.readdirSync(__dirname).sort()) {
+    if (!/^chat-(claude|codex|agy|ui)[\w.-]*\.[cm]js$/.test(file)) continue
+    if (file.endsWith('.cjs')) await require('./' + file).run(context)
+    else await interact(file)
+  }
   fs.writeFileSync(reload, '')
   // The driver is activated again in the next extension host.
   void command('workbench.action.reloadWindow')

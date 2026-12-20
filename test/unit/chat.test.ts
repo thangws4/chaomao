@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { account, home } from './helpers'
 import { accountEnv, childEnv } from '../../src/core/env'
-import { launchSpec, OutdatedClaude } from '../../src/chat/agents'
+import { agents, launchSpec, OutdatedClaude } from '../../src/chat/agents'
 import { outputLimit, Transcript } from '../../src/chat/model'
 import { PatchQueue, project } from '../../src/chat/patch'
 import { applyPatch, validate } from '../../src/chat/protocol'
@@ -91,7 +91,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
   expect(prepare).not.toHaveBeenCalled()
   const spec = (await launchSpec(home, a, adapter, signal))!
   const env = childEnv(spec.env)
-  if (provider === 'codex') expect(spec.untestedCodex).toBe(true)
+  if (provider === 'codex') expect(spec.notice).toMatch(/0\.179/)
   for (const name of forbidden) expect(Object.hasOwn(env, name)).toBe(false)
   expect(spec.env).toMatchObject(accountEnv(a, 'process'))
   if (provider === 'antigravity') {
@@ -139,9 +139,10 @@ it('ACP hủy lúc chờ quyền, bỏ lựa chọn sai và không ghi payload',
   } finally { await session.dispose() }
 })
 
-async function withAgent(test: (session: Session) => Promise<void>) {
+async function withAgent(test: (session: Session) => Promise<void>, provider: keyof typeof agents = 'antigravity') {
   const session = new Session(home, vi.fn(), vi.fn())
-  session.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {} }))
+  session.start(Promise.resolve({ ...agents[provider]('', '', {}), file: process.execPath,
+    args: [resolve('test/fakes/acpAgent.mjs')], env: {} }))
   try {
     await vi.waitFor(() => expect(session.status).toBe('idle'))
     await test(session)
@@ -151,13 +152,17 @@ async function withAgent(test: (session: Session) => Promise<void>) {
 it('từ chối RPC fs và terminal, nhận liên kết và chuyển steps, lỗi retry thành item', () => withAgent(async s => {
   await s.prompt('read')
   expect(s.model.items.at(-1)).toMatchObject({ markdown: 'sample.txt:2' })
-  await s.prompt('extensions')
-  expect(s.model.items.slice(-2)).toMatchObject([
-    { kind: 'plan', entries: [{ content: 'Check', status: 'completed' }] },
-    { kind: 'error', retryable: true }
-  ])
-  expect(JSON.stringify(s.model.items)).not.toContain('private detail')
+  await s.prompt('agy-steps')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'plan', entries: [{ content: 'Check', status: 'completed' }] })
+  await s.prompt('codex-retry')
+  expect(s.model.items.some(i => i.kind === 'error')).toBe(false)
 }))
+
+it('chỉ Codex chuyển lỗi retry thành item an toàn', () => withAgent(async s => {
+  await s.prompt('codex-retry')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: true })
+  expect(JSON.stringify(s.model.items)).not.toContain('private detail')
+}, 'codex'))
 
 it('đóng card khi agent rút yêu cầu và chỉ gửi lượt chờ sau response cũ', () => withAgent(async s => {
   const turn = s.prompt('withdraw')
@@ -180,7 +185,12 @@ it('yêu cầu xác nhận riêng cho execpolicy, trả đúng allow_once khi ng
   expect(s.status).toBe('permission')
   await s.choose(item.id, 0)
   await turn
-  expect(s.model.items.at(-1)).toMatchObject({ kind: 'tool', toolKind: 'edit', status: 'completed' })
+  const visible = project(s.model.items.at(-1)!, home)
+  expect(visible).toMatchObject({ kind: 'tool', toolKind: 'edit', status: 'completed',
+    diffs: [{ path: 'sample.txt', added: 1, removed: 1 }] })
+  if (visible.kind !== 'tool') throw Error()
+  expect(s.model.diffs.get(visible.diffs![0].diffId)).toMatchObject({ oldText: 'one', newText: 'two' })
+  expect(JSON.stringify(visible)).not.toMatch(/oldText|newText/)
 }))
 
 it.each(['auth', 'signed-out'])('yêu cầu đăng nhập khi nhận %s', scenario => withAgent(async s => {

@@ -10,7 +10,7 @@ const entries = [
   })),
   { entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs',
     platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'] },
-  { entryPoints: ['webview/chat.tsx'], outfile: 'dist/webview/chat.js',
+  { entryPoints: ['webview/chat.tsx'], outfile: 'dist/webview/chat.js', loader: { '.ttf': 'file', '.svg': 'file' },
     platform: 'browser', format: 'iife', target: 'chrome120' },
   { entryPoints: ['webview/main.tsx'], outfile: 'dist/webview/main.js',
     platform: 'browser', format: 'iife', target: 'chrome120', loader: { '.ttf': 'file', '.svg': 'file' } }

@@ -20,7 +20,8 @@ export function inheritedOverrides(env: NodeJS.ProcessEnv) {
 // Use names only. Explicit account and adapter values take precedence.
 function launcherOverrides(): Env {
   return Object.fromEntries(Object.keys(process.env)
-    .filter(key => /^(?:ORCA(?:_|$)|ASTRA_CODEX_HOME$|CLAUDECODE$|ELECTRON_RUN_AS_NODE$)/i.test(key) ||
+    .filter(key => /^(?:ORCA(?:_|$)|ASTRA_CODEX_HOME$|CLAUDECODE$|VSCODE_|ELECTRON_|GDK_BACKEND$|CHROME_DESKTOP$)/i.test(key) ||
+      /^(?:APP_SERVER_LOGS|CLAUDE_AGENT_LOGS|CLAUDE_AGENT_ACP_PROTOCOL|DEFAULT_AUTH_REQUEST|CODEX_CONFIG|MODEL_PROVIDER|INITIAL_AGENT_MODE|DISABLE_MCP_CONFIG_FILTERING)$/i.test(key) ||
       /^CLAUDE_CODE_(?:PLUGIN_DIRS|SSE_PORT|EXECUTABLE|REMOTE|SESSION_ID)$/i.test(key) ||
       /^CODEX_(?:MANAGED_.*|PATH|THREAD_ID|SESSION_ID|TOOL_CALL_ID|VERSION|CI)$/i.test(key))
     .map(key => [key, null]))

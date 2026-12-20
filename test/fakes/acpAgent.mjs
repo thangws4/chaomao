@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 
 function fixture(name) {
@@ -7,15 +7,23 @@ function fixture(name) {
     .trim().split('\n').map(line => JSON.parse(line)).filter(r => r.direction === 'agent').map(r => r.message)
 }
 const synthetic = JSON.parse(readFileSync(new URL('../fixtures/chat/synthetic.json', import.meta.url), 'utf8'))
-const codex = fixture('codex-perm').find(m => m.method === 'session/request_permission')
-const perm = fixture('agy-perm')
 const load = fixture('agy-load')
-const chunks = fixture('codex-main').filter(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').slice(0, 2)
-const request = perm.find(m => m.method === 'session/request_permission')
-const updates = perm.filter(m => m.params?.update?.sessionUpdate?.startsWith('tool_call'))
+const scenarios = new Map()
+for (const branch of ['claude', 'codex', 'agy', 'ui']) {
+  const root = new URL('./scenarios/' + branch + '/', import.meta.url)
+  for (const name of readdirSync(root).filter(f => f.endsWith('.mjs')).sort()) {
+    const handlers = (await import(new URL(name, root))).default
+    for (const [prompt, handler] of Object.entries(handlers)) {
+      if (scenarios.has(prompt) || typeof handler !== 'function') throw Error('Invalid scenario')
+      scenarios.set(prompt, handler)
+    }
+  }
+}
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const reply = (id, result) => send({ id, result })
-let sessionId, pending, scenario, safe = false
+let sessionId, pending, safe = false, onResponse
+const config = currentValue => [{ id: 'model', type: 'select', category: 'model', name: 'Model', currentValue,
+  options: [{ group: 'test', name: 'Test', options: [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }] }] }]
 const update = update => send({ method: 'session/update', params: { sessionId, update } })
 const done = stopReason => { reply(pending, { stopReason }); pending = undefined }
 
@@ -35,72 +43,27 @@ for await (const line of createInterface({ input: process.stdin })) {
       for (const m of load) if (m.method === 'session/update') update(m.params.update)
     } else sessionId = 'fake-' + process.pid
     reply(id, { sessionId, modes: { currentModeId: 'auto', availableModes: [
-      { id: 'default', name: 'Manual' }, { id: 'auto', name: 'Auto' }] }, configOptions: [] })
+      { id: 'default', name: 'Manual' }, { id: 'auto', name: 'Auto' }, { id: 'plan', name: 'Plan' }] }, configOptions: config('small') })
   } else if (method === 'session/set_mode') {
-    safe = params.modeId === 'default'
+    safe = ['default', 'plan', 'read-only'].includes(params.modeId)
+    update({ sessionUpdate: 'current_mode_update', currentModeId: params.modeId })
     reply(id, {})
+  } else if (method === 'session/set_config_option') {
+    if (params.configId !== 'model' || !['small', 'large'].includes(params.value)) process.exit(11)
+    reply(id, { configOptions: config(params.value) })
+  } else if (method === 'session/list') {
+    reply(id, { sessions: [{ sessionId, cwd: process.cwd(), title: 'History' },
+      { sessionId: 'fake-0', cwd: resolve('..'), title: 'Outside' }] })
   } else if (method === 'session/prompt') {
     if (!safe || params.sessionId !== sessionId || pending !== undefined) process.exit(5)
     const text = params.prompt[0].text
-    scenario = text
-    if (text === 'error' || text === 'auth') {
-      send({ id, error: text === 'auth' ? synthetic.login : synthetic.quota })
-      continue
-    }
     pending = id
-    update(synthetic.thought)
-    if (text === 'signed-out') {
-      send({ method: 'auth/status_update', params: { state: 'unauthenticated' } })
-      continue
-    }
-    if (text === 'mode') {
-      update(synthetic.mode)
-      continue
-    }
-    if (text === 'allow') {
-      send({ ...codex, params: { ...codex.params, sessionId } })
-      continue
-    }
-    if (text === 'extensions') {
-      update(synthetic.steps)
-      update(synthetic.retry)
-      done('end_turn')
-      continue
-    }
-    if (text === 'wait') continue
-    if (text === 'read') {
-      send({ id: 0, method: 'fs/read_text_file', params: { sessionId, path: join(process.cwd(), 'sample.txt'), line: 2, limit: 1 } })
-      continue
-    }
-    update(synthetic.plan)
-    for (const m of chunks) update(m.params.update)
-    if (text === 'permission' || text === 'withdraw') {
-      update(updates[0].params.update)
-      send({ ...request, params: { ...request.params, sessionId } })
-      if (text === 'withdraw') setTimeout(() => send({ method: '$/cancel_request', params: { requestId: request.id } }), 150)
-    } else done('end_turn')
+    const handler = scenarios.get(text) ?? scenarios.get('*')
+    onResponse = await handler({ sessionId, id, params, update, done, send, fixture, synthetic,
+      fail: error => { send({ id, error }); pending = undefined } })
   } else if (method === 'session/cancel') {
     if (pending !== undefined && params.sessionId === sessionId) done('cancelled')
-  } else if (!method && id === 0 && pending !== undefined && scenario === 'allow') {
-    if (result?.outcome.optionId !== 'allow_once') process.exit(8)
-    update(synthetic.diff)
-    done('end_turn')
-  } else if (!method && id === 0 && pending !== undefined) {
-    if (error?.code !== -32601) process.exit(7)
-    send({ id: 2, method: 'terminal/create', params: { sessionId, command: 'unused' } })
-  } else if (!method && id === 2 && pending !== undefined) {
-    if (error?.code !== -32601) process.exit(9)
-    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'sample.txt:2' } })
-    done('end_turn')
-  } else if (!method && id === request.id && pending !== undefined) {
-    if (scenario === 'withdraw') {
-      if (result?.outcome.outcome !== 'cancelled' && error?.code !== -32800) process.exit(10)
-      done('end_turn')
-      continue
-    }
-    if (result?.outcome.outcome === 'cancelled') continue
-    if (result?.outcome.optionId !== request.params.options.find(o => o.kind === 'reject_once').optionId) process.exit(6)
-    update(updates.at(-1).params.update)
-    done('end_turn')
+  } else if (!method && pending !== undefined && onResponse) {
+    await onResponse({ id, result, error })
   } else if (method && id !== undefined) send({ id, error: { code: -32601, message: 'Unknown method' } })
 }
