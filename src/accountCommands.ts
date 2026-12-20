@@ -7,17 +7,40 @@ import type { UsageService } from './core/usageService'
 import type { Action } from './ui/protocol'
 import type { Log } from './core/log'
 
-export function accountCommands(store: AccountStore, root: string, manager: TerminalManager<Terminal>,
-  usage: UsageService, providers: ReadonlyMap<ProviderId, ProviderAdapter>, signal: AbortSignal,
-  removing: Set<string>, cancelIdentity: (id: string) => Promise<void>,
-  onRemoved: (id: string) => void, log: Log, refreshIdentity: (id: string) => Promise<void>) {
+interface CommandContext {
+  store: AccountStore
+  root: string
+  manager: TerminalManager<Terminal>
+  usage: UsageService
+  providers: ReadonlyMap<ProviderId, ProviderAdapter>
+  signal: AbortSignal
+  removing: Set<string>
+  log: Log
+  cancelIdentity(id: string): Promise<void>
+  refreshIdentity(id: string): Promise<void>
+  onRemoved(id: string): void
+  showGuide(): Promise<void>
+}
+
+export function accountCommands(context: CommandContext) {
+  const { store, root, manager, usage, providers, signal, removing, log,
+    cancelIdentity, refreshIdentity, onRemoved, showGuide } = context
   const opening = new Set<string>()
+
+  async function blocked(provider: ProviderId) {
+    const warning = providers.get(provider)?.isolationWarning?.()
+    if (!warning) return false
+    const guide = l10n.t('Mở hướng dẫn')
+    if (await window.showWarningMessage(l10n.t(warning), guide) === guide) await showGuide()
+    return true
+  }
 
   async function open(account: Account, login: boolean) {
     const adapter = providers.get(account.provider)
     if (!adapter || opening.has(account.id) || removing.has(account.id)) return
     opening.add(account.id)
     try {
+      if (!account.isSystemDefault && await blocked(account.provider)) return
       if (!await adapter.detectCli(signal)) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
@@ -36,12 +59,17 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
       return options
     })
     const selected = await window.showQuickPick(choices, { title: l10n.t('Chọn nhà cung cấp') })
-    if (!selected) return
+    if (!selected || (!selected.system && await blocked(selected.provider))) return
+    if (!selected.system && selected.provider === 'antigravity') {
+      const proceed = l10n.t('Tiếp tục')
+      if (await window.showWarningMessage(l10n.t('Chế độ thử nghiệm. agy và công cụ con dùng HOME riêng cho Git, SSH, cấu hình agy và MCP. Git được liên kết mặc định, SSH chỉ khi bật .ssh. Chỉ tiếp tục sau khi kiểm chứng cô lập.'),
+        { modal: true }, proceed) !== proceed) return
+    }
     const label = await window.showInputBox({
       title: l10n.t('Tên tài khoản'), value: selected.system ? 'System default' : '',
       validateInput: value => !value.trim() || /\p{Cc}/u.test(value) ? l10n.t('Nhập tên hợp lệ') : undefined
     })
-    if (!label) return
+    if (!label || (!selected.system && await blocked(selected.provider))) return
     const account = await store.add(selected.provider, label, selected.system)
     if (selected.system && account.provider === 'claude') await refreshIdentity(account.id)
     else if (selected.system) await usage.refresh(account.id)
@@ -72,6 +100,7 @@ export function accountCommands(store: AccountStore, root: string, manager: Term
           })
         ])
       } finally { clearTimeout(timer) }
+      await providers.get(account.provider)?.beforeRemove?.(account, signal)
       if (action === wipe && !account.isSystemDefault) await removeAccountHome(root, account)
       await store.remove(id)
       onRemoved(id)

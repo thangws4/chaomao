@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, realpath, stat, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, realpath, stat, readFile, readlink, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Account, ProviderId } from './types'
@@ -56,7 +56,7 @@ async function copyFile(source: string, dest: string, replace: boolean) {
 async function configSource(path: string) {
   if (!await inspect(path)) return
   const target = await realpath(path)
-  if (/^(?:\.credentials\.json|\.claude(?:\.json)?|\.codex|auth\.json|projects|history.*|antigravity-oauth-token.*)$/i.test(basename(target)) ||
+  if (/^(?:\.credentials\.json|\.claude(?:\.json)?|\.codex|auth\.json|\.gemini|antigravity-cli|credential-user-scope|projects|history.*|antigravity-oauth-token.*)$/i.test(basename(target)) ||
       /[\\/]\.claude[\\/](?:projects|history[^\\/]*)[\\/]/i.test(target)) {
     throw new Error('Nguồn cấu hình trỏ tới dữ liệu riêng')
   }
@@ -86,6 +86,12 @@ export async function linkConfig(provider: keyof typeof allowed, sourceHome: str
   const resolved = await configSource(source)
   if (!resolved) return false
   const { info: stat, target } = resolved
+  if (provider === 'antigravity' && entry !== '.ssh' && /[\\/]\.ssh(?:[\\/]|$)/i.test(target)) {
+    throw new Error('Không chia sẻ SSH qua cấu hình Git')
+  }
+  if (provider === 'antigravity' && (entry === '.gitconfig' ? !stat.isFile() : !stat.isDirectory())) {
+    throw new Error('Sai loại mục cấu hình agy')
+  }
   if (!stat.isFile() && !stat.isDirectory()) throw new Error('Nguồn phải là file hoặc thư mục thật')
   await directory(home)
   if (dirname(dest) !== home) {
@@ -100,6 +106,15 @@ export async function linkConfig(provider: keyof typeof allowed, sourceHome: str
     else await copyFile(target, dest, false)
   }
   return true
+}
+
+// Khi bỏ chọn một mục, chỉ gỡ đúng symlink mà extension có thể đã tạo.
+export async function unlinkSharedEntry(home: string, entry: string) {
+  if (!allowed.antigravity.includes(entry)) throw new Error('Mục không hợp lệ')
+  const dest = join(home, entry)
+  if (!(await inspect(dirname(dest)))?.isDirectory() || !(await inspect(dest))?.isSymbolicLink()) return
+  const source = join(homedir(), entry)
+  if (await inspect(source) && await readlink(dest) === await realpath(source)) await unlink(dest)
 }
 
 // Chỉ cho phép xóa đúng thư mục UUID trong root hiện tại, không đi qua symlink.

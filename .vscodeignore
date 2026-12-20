@@ -6,3 +6,5 @@
 !dist/webview/*.js
 !dist/webview/*.css
 !dist/webview/*.ttf
+!README.md
+!scripts/verify-agy-isolation.sh

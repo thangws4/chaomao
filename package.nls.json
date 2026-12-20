@@ -11,5 +11,6 @@
   "interval": "Số phút giữa hai lần cập nhật hạn mức khi cửa sổ đang được chọn.",
   "share": "Liên kết cấu hình Claude dùng chung vào home riêng.",
   "poll": "Tự động cập nhật hạn mức của nhà cung cấp này.",
+  "isolated": "Thử nghiệm trên POSIX. Chỉ bật sau khi kiểm tra login riêng với keyring tạm theo README. Tắt để chỉ dùng System default.",
   "links": "Công cụ con của agy dùng HOME riêng. Chọn cấu hình dùng chung. Bật .ssh sẽ cho phép truy cập cả thư mục SSH."
 }

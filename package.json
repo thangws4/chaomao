@@ -51,6 +51,7 @@
         "agentAccounts.claude.shareConfig": { "type": "boolean", "default": true, "scope": "machine", "description": "%share%" },
         "agentAccounts.claude.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
         "agentAccounts.codex.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
+        "agentAccounts.antigravity.isolatedAccounts": { "type": "boolean", "default": false, "scope": "machine", "description": "%isolated%" },
         "agentAccounts.antigravity.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
         "agentAccounts.antigravity.linkHomeEntries": {
           "type": "array", "uniqueItems": true, "scope": "machine",

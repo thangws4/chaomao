@@ -10,3 +10,4 @@ progress { width: 100%; height: 9px; accent-color: var(--vscode-progressBar-back
 button { cursor: pointer; display: inline-flex; align-items: center; min-height: 26px; font: inherit; border: 1px solid var(--vscode-contrastBorder,transparent); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+section[aria-disabled="true"] { color: var(--vscode-disabledForeground); }

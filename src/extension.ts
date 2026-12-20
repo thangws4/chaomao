@@ -22,7 +22,10 @@ export async function activate(context: vscode.ExtensionContext) {
     else emails.delete(id)
   }
   const providers = createProviders(message => { void window.showWarningMessage(l10n.t(message)) }, setEmail,
-    () => settings().get('claude.shareConfig', true))
+    () => settings().get('claude.shareConfig', true), {
+      isolatedAccounts: () => settings().get('antigravity.isolatedAccounts', false),
+      linkHomeEntries: () => settings().get('antigravity.linkHomeEntries', ['.gitconfig', '.config/git'])
+    })
   const removing = new Set<string>()
   let root: string
   let store: AccountStore
@@ -101,11 +104,19 @@ export async function activate(context: vscode.ExtensionContext) {
     onClose: listener => window.onDidCloseTerminal(listener)
   }, id => { if (store.get(id)) usage.terminalClosed(id) }, refreshIdentity)
 
-  const run = accountCommands(store, root, manager, usage, providers, lifetime.signal, removing, async id => {
-    const current = identities.get(id)
-    current?.controller.abort()
-    await current?.done
-  }, id => emails.delete(id), log, refreshIdentity)
+  const run = accountCommands({
+    store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
+    async cancelIdentity(id) {
+      const current = identities.get(id)
+      current?.controller.abort()
+      await current?.done
+    },
+    onRemoved: id => emails.delete(id),
+    async showGuide() {
+      const file = vscode.Uri.joinPath(context.extensionUri, 'README.md')
+      await commands.executeCommand('markdown.showPreview', file)
+    }
+  })
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined,
     () => store.list().map(a => {
       const snapshot = usage.get(a.id)

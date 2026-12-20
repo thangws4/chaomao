@@ -21,11 +21,14 @@ function Row({ account: a, strings }: { account: AccountView, strings: SidebarSt
     <p role="status">{a.loading ? statuses.loading : usage ? usage.message || statuses[usage.status] : strings.pending}</p>
     {usage?.windows.map(w => {
       const label = windowLabel(w, strings.duration)
-      return <section key={w.key}>
-      <div>{label} · {w.usedPercent === undefined ? statuses.unavailable : Math.round(w.usedPercent) + '% ' + strings.used}</div>
-      {w.usedPercent !== undefined && <progress aria-label={label} value={w.usedPercent} max={100}/>}
-      {w.resetsAt && <small>{strings.reset} {new Date(w.resetsAt).toLocaleString('vi-VN')}</small>}
-    </section>
+      const detail = w.disabled ? strings.disabled : w.usedPercent !== undefined ?
+        Math.round(w.usedPercent) + '% ' + strings.used : w.remainingAmount !== undefined ?
+          w.remainingAmount + ' ' + strings.remaining : statuses.unavailable
+      return <section key={w.key} aria-disabled={w.disabled}>
+        <div>{label} · {detail}</div>
+        {!w.disabled && w.usedPercent !== undefined && <progress aria-label={label} value={w.usedPercent} max={100}/>}
+        {!w.disabled && w.resetsAt && <small>{strings.reset} {new Date(w.resetsAt).toLocaleString('vi-VN')}</small>}
+      </section>
     })}
     {(credits?.unlimited || credits?.balance) && <p>{strings.credits} · {credits.unlimited ? strings.unlimited : credits.balance}</p>}
     {usage?.fetchedAt && <small>{strings.updated} {new Date(usage.fetchedAt).toLocaleString('vi-VN')}</small>}

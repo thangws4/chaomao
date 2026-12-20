@@ -18,6 +18,8 @@ export interface SidebarStrings {
   login: string
   remove: string
   duration: Record<'week' | 'primary' | 'secondary' | 'hours' | 'minutes', string>
+  remaining: string
+  disabled: string
   used: string
   reset: string
   credits: string

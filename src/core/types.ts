@@ -46,5 +46,7 @@ export interface ProviderAdapter {
   launchArgs(account: Account): string[];
   readIdentity(account: Account, signal: AbortSignal): Promise<Account['identity'] | null>;
   fetchUsage(account: Account, signal: AbortSignal, manual?: boolean): Promise<UsageSnapshot>;
+  isolationWarning?(): string | undefined;
+  beforeRemove?(account: Account, signal: AbortSignal): Promise<void>;
   activate?(account: Account): Promise<void>;               // chỉ shared-switch
 }

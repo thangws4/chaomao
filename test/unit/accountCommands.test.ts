@@ -9,6 +9,7 @@ import { AccountStore } from '../../src/core/accountStore'
 import { removeAccountHome } from '../../src/core/paths'
 import { TerminalManager } from '../../src/core/terminalManager'
 import { UsageService } from '../../src/core/usageService'
+import { AntigravityAdapter } from '../../src/providers/antigravity/adapter'
 import { CodexAdapter } from '../../src/providers/codex/adapter'
 import { Memory, home } from './helpers'
 
@@ -42,9 +43,17 @@ async function setup(cancelIdentity = async () => {}) {
       return terminal as unknown as Terminal
     }
   }, vi.fn(), vi.fn())
-  const run = accountCommands(store, home, manager, usage, new Map([['codex', adapter]]),
-    new AbortController().signal, new Set(), cancelIdentity, vi.fn(), new Log({ appendLine: vi.fn(), dispose: vi.fn() }), vi.fn())
-  return { run, store, manager, commands, usage, close: (t: Terminal) => close(t) }
+  const agy = new AntigravityAdapter({ isolatedAccounts: () => false, linkHomeEntries: () => [] })
+  const guide = vi.fn()
+  const run = accountCommands({
+    store, root: home, manager, usage, signal: new AbortController().signal, removing: new Set(),
+    providers: new Map<'codex' | 'antigravity', CodexAdapter | AntigravityAdapter>([
+      ['codex', adapter], ['antigravity', agy]
+    ]),
+    cancelIdentity, onRemoved: vi.fn(), log: new Log({ appendLine: vi.fn(), dispose: vi.fn() }),
+    refreshIdentity: vi.fn(), showGuide: guide
+  })
+  return { run, store, manager, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
 }
 
 it('tạo home riêng và mở login, mở CLI riêng, đợi terminal đóng rồi mới xóa home', async () => {
@@ -121,4 +130,36 @@ it('không xóa khi tiến trình đọc danh tính vẫn giữ home sau 3 giây
     usage.dispose()
     vi.useRealTimers()
   }
+})
+
+it('M2 tắt mở hướng dẫn thay vì tạo account, vẫn thêm được System default', async () => {
+  const { run, store, manager, usage, guide } = await setup()
+  ui.showQuickPick.mockImplementationOnce(options => options[2])
+  ui.showWarningMessage.mockImplementationOnce((_warning, open) => open)
+  await run('addAccount')
+  expect(guide).toHaveBeenCalledOnce()
+  expect(store.list()).toHaveLength(0)
+  ui.showQuickPick.mockImplementationOnce(options => options[3])
+  ui.showInputBox.mockResolvedValueOnce('system')
+  await run('addAccount')
+  expect(store.list()).toMatchObject([{ provider: 'antigravity', isSystemDefault: true }])
+  manager.dispose()
+  usage.dispose()
+})
+
+it('dừng daemon trước khi xóa, giữ account và home nếu stop lỗi', async () => {
+  const { run, store, manager, usage, agy } = await setup()
+  const a = await store.add('antigravity', 'private')
+  await mkdir(a.homeDir!, { recursive: true })
+  const stop = vi.spyOn(agy, 'beforeRemove').mockRejectedValueOnce(new Error('stop failed'))
+    .mockImplementationOnce(async () => { expect(existsSync(a.homeDir!)).toBe(true) })
+  for (const kept of [true, false]) {
+    ui.showWarningMessage.mockImplementationOnce((...args) => args.at(-1))
+    await run('remove', a.id)
+    expect(existsSync(a.homeDir!)).toBe(kept)
+    expect(!!store.get(a.id)).toBe(kept)
+  }
+  expect(stop).toHaveBeenCalledTimes(2)
+  manager.dispose()
+  usage.dispose()
 })

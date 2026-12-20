@@ -9,6 +9,7 @@ export class SidebarProvider implements WebviewViewProvider {
     credits: l10n.t('Tín dụng'), unlimited: l10n.t('Không giới hạn'), updated: l10n.t('Cập nhật'),
     duration: { week: l10n.t('Tuần'), primary: l10n.t('Chính'), secondary: l10n.t('Phụ'),
       hours: l10n.t('giờ'), minutes: l10n.t('phút') },
+    remaining: l10n.t('còn lại'), disabled: l10n.t('Đã tắt'),
     pending: l10n.t('Chưa cập nhật'),
     statuses: {
       ok: l10n.t('Đã cập nhật'), loading: l10n.t('Đang tải…'), not_signed_in: l10n.t('Chưa đăng nhập'),
