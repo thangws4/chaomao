@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, realpath, stat, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import type { ProviderId } from './types'
 
 export function homeRoot(setting = '~/.agent-accounts', userHome = homedir()) {
-  const path = setting.startsWith('~/') ? join(userHome, setting.slice(2)) : setting
+  const prefix = /^(?:~|\$HOME|\$\{env:HOME\})(?:[\\/]|$)/
+  const path = prefix.test(setting) ? join(userHome, setting.replace(prefix, '').replaceAll('\\', '/')) : setting
+  if (resolve(path) === resolve(userHome) && prefix.test(setting)) return join(userHome, '.agent-accounts')
   if (!isAbsolute(path) || resolve(path) === resolve(userHome) || dirname(resolve(path)) === resolve(path)) {
     throw new Error('Cần đường dẫn tuyệt đối đến thư mục riêng')
   }
@@ -51,11 +53,25 @@ async function copyFile(source: string, dest: string, replace: boolean) {
   }
 }
 
+async function configSource(path: string) {
+  if (!await inspect(path)) return
+  const target = await realpath(path)
+  if (target.split(/[\\/]/).some(part =>
+    /^(?:\.credentials\.json|\.claude\.json|auth\.json|projects|history.*|antigravity-oauth-token.*)$/i.test(part))) {
+    throw new Error('Nguồn cấu hình trỏ tới dữ liệu riêng')
+  }
+  return { target, info: await stat(target) }
+}
+
 export async function mirrorCodexConfig(sourceHome: string, home: string) {
-  const source = join(sourceHome, 'config.toml')
-  if (!(await inspect(source))?.isFile()) throw new Error('Không đọc được config.toml')
+  const source = await configSource(join(sourceHome, 'config.toml'))
+  if (!source) return 'missing'
+  if (!source.info.isFile()) throw new Error('Không đọc được config.toml')
   await directory(home)
-  await copyFile(source, join(home, 'config.toml'), true)
+  const dest = join(home, 'config.toml')
+  if ((await inspect(dest))?.isSymbolicLink()) throw new Error('Đích config.toml là liên kết')
+  await copyFile(source.target, dest, true)
+  return 'copied'
 }
 
 const allowed = {
@@ -67,21 +83,21 @@ export async function linkConfig(provider: keyof typeof allowed, sourceHome: str
   if (!allowed[provider].includes(entry)) throw new Error('Không được chia sẻ mục này')
   const source = join(sourceHome, entry)
   const dest = join(home, entry)
-  const stat = await inspect(source)
-  if (!stat) return false
+  const resolved = await configSource(source)
+  if (!resolved) return false
+  const { info: stat, target } = resolved
   if (!stat.isFile() && !stat.isDirectory()) throw new Error('Nguồn phải là file hoặc thư mục thật')
   await directory(home)
   if (dirname(dest) !== home) {
-    if (!(await lstat(dirname(source))).isDirectory()) throw new Error('Thư mục nguồn là liên kết')
     await directory(dirname(dest))
   }
   if (await inspect(dest)) return false
   try {
-    await symlink(resolve(source), dest, stat.isDirectory() ? 'dir' : 'file')
+    await symlink(target, dest, stat.isDirectory() ? 'dir' : 'file')
   } catch (error) {
     if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
-    if (stat.isDirectory()) await symlink(resolve(source), dest, 'junction')
-    else await copyFile(source, dest, false)
+    if (stat.isDirectory()) await symlink(target, dest, 'junction')
+    else await copyFile(target, dest, false)
   }
   return true
 }

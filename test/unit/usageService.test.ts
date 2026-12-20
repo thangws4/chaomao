@@ -118,23 +118,23 @@ it('cache và event, mỗi mốc reset chỉ refresh một lần dù API trả d
   const state = new Memory()
   const now = Date.now()
   const fetch = vi.fn(async (a: Account) => ({
-    ...ok(a), windows: [0, now + 10, now + 10, now + 20].map((resetsAt, i) =>
+    ...ok(a), windows: [0, now + minute, now + minute, now + 2 * minute].map((resetsAt, i) =>
       ({ key: String(i), label: 'Quota', resetsAt }))
   }))
   const s = start({ state, fetch })
   const changed = vi.fn()
   const listener = s.onDidChange(changed)
-  await advance(9)
+  await advance(minute - 1)
   expect(changed).toHaveBeenCalledTimes(1)
   await advance(1)
-  expect(changed).toHaveBeenCalledTimes(2)
+  expect(changed).toHaveBeenCalledTimes(3)
   listener.dispose()
-  await advance(100)
+  await advance(minute)
   expect(fetch).toHaveBeenCalledTimes(3)
-  expect(changed).toHaveBeenCalledTimes(2)
+  expect(changed).toHaveBeenCalledTimes(3)
   s.dispose()
   const restored = start({ state, fetch })
-  expect(restored.get('a')?.fetchedAt).toBe(now + 20)
+  expect(restored.get('a')?.fetchedAt).toBe(now + 2 * minute)
   await advance(minute)
   expect(fetch).toHaveBeenCalledTimes(3)
 })
@@ -183,4 +183,58 @@ it('reset qua khi mất focus chỉ được xử lý một lần khi focus lạ
   s.setFocused(true)
   await advance(minute)
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('ok rồi 429 và lỗi trả về vẫn giữ windows, credits và thời điểm thành công', async () => {
+  const onError = vi.fn()
+  const snapshot = { ...ok(account()), windows: [{ key: '5h', label: '5h', usedPercent: 40 }], credits: { balance: '3' } }
+  const fetch = vi.fn().mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error('HTTP 429 Bearer hidden'))
+    .mockResolvedValueOnce({ ...ok(account()), status: 'error', message: 'offline' })
+  const s = start({ fetch, onError })
+  await advance(100)
+  await s.refresh()
+  expect(s.get('a')).toMatchObject({ ...snapshot, status: 'error', message: 'HTTP 429 Bearer [redacted]' })
+  expect(onError).toHaveBeenCalledWith('HTTP 429 Bearer [redacted]')
+  await advance(minute)
+  expect(s.get('a')).toMatchObject({ ...snapshot, status: 'error', message: 'offline' })
+})
+
+it('mốc quá hạn trôi theo đồng hồ không tạo vòng fetch mỗi 5ms', async () => {
+  const fetch = vi.fn(async (a: Account) => {
+    await new Promise(resolve => setTimeout(resolve, 5))
+    return { ...ok(a), windows: [{ key: '5h', label: '5h', resetsAt: Date.now() - 1000 }] }
+  })
+  start({ fetch })
+  await advance(1000)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await advance(2 * minute)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('reset trong lúc fetch được kiểm lại sau một phút, có event loading', async () => {
+  const deadline = Date.now() + 2
+  const fetch = vi.fn(async (a: Account) => {
+    await new Promise(resolve => setTimeout(resolve, 5))
+    return { ...ok(a), windows: [{ key: '5h', label: '5h', resetsAt: deadline }] }
+  })
+  const s = start({ fetch, focused: false })
+  const states: boolean[] = []
+  s.onDidChange(() => states.push(s.isLoading('a')))
+  s.setFocused(true)
+  await advance(minute + 4)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await advance(2 * minute)
+  expect(states).toEqual([true, false, true, false])
+})
+
+it('bỏ cache sai shape và chỉ giữ từng snapshot còn hợp lệ', async () => {
+  const state = new Memory()
+  const onCacheError = vi.fn()
+  for (const saved of [{ broken: true }, [null, { checkedAt: 1, snapshot: { ...ok(account()), windows: [null] } },
+    { checkedAt: Date.now(), snapshot: ok(account()) }]]) {
+    await state.update('agentAccounts.usage.v1', saved)
+    const s = start({ state, onCacheError, focused: false })
+    expect(s.get('a')?.status).toBe(Array.isArray(saved) ? 'ok' : undefined)
+  }
+  expect(onCacheError).toHaveBeenCalledTimes(2)
 })

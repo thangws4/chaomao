@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { join } from 'node:path'
-import { processEnv, type Env } from './env'
+import { statSync, constants, accessSync } from 'node:fs'
+import { delimiter, isAbsolute, join } from 'node:path'
+import { quoteArgv } from './terminalManager'
+import { childEnv, type Env } from './env'
 
 export function killTree(child: ChildProcess) {
   if (!child.pid) return
@@ -19,19 +21,65 @@ export function killTree(child: ChildProcess) {
 
 interface Options {
   cwd?: string
-  env?: Env
+  env: Env
   signal?: AbortSignal
   timeoutMs?: number
 }
 
-export function exec(file: string, args: readonly string[], options: Options = {}) {
+export function resolveCli(file: string, env: NodeJS.ProcessEnv, windows = process.platform === 'win32') {
+  const path = env.PATH ?? env.Path ?? ''
+  const extensions = (env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')
+    .filter(ext => /^\.(exe|com|bat|cmd)$/i.test(ext))
+  const suffixes = windows && !/\.(exe|com|bat|cmd)$/i.test(file) ? extensions : ['']
+  for (const dir of isAbsolute(file) ? [''] : path.split(delimiter).filter(isAbsolute)) {
+    for (const suffix of suffixes) {
+      const candidate = join(dir, file + suffix)
+      try {
+        if (!windows) accessSync(candidate, constants.X_OK)
+        if (statSync(candidate).isFile()) return candidate
+      } catch { /* thử thư mục tiếp theo */ }
+    }
+  }
+}
+
+export function windowsCommand(path: string, args: readonly string[]) {
+  if (!/\.(cmd|bat)$/i.test(path)) return { file: path, args }
+  if (args.some(arg => arg.includes('"'))) throw new Error('Shim Windows không hỗ trợ nháy kép')
+  const command = quoteArgv([path, ...args], 'cmd')
+  return {
+    file: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
+    args: ['/d', '/s', '/c', '"' + command + '"'], windowsVerbatimArguments: true
+  }
+}
+
+export function spawnCli(file: string, args: readonly string[], patch: Env, cwd?: string) {
+  const env = childEnv(patch)
+  const windows = process.platform === 'win32'
+  const path = windows ? resolveCli(file, env) : file
+  if (!path) throw new Error('ENOENT')
+  const command = windows ? windowsCommand(path, args) : { file: path, args }
+  try {
+    return spawn(command.file, command.args, {
+      cwd, env, shell: false, windowsHide: true, detached: !windows, stdio: 'pipe',
+      windowsVerbatimArguments: command.windowsVerbatimArguments
+    })
+  } catch (error) {
+    throw spawnError(error as NodeJS.ErrnoException)
+  }
+}
+
+export function spawnError(error: NodeJS.ErrnoException) {
+  if (error.code === 'ENOENT') return new Error('ENOENT')
+  if (error.code === 'EINVAL') return new Error('Đường dẫn hoặc đối số CLI không hợp lệ')
+  return new Error('Không chạy được tiến trình')
+}
+
+export function exec(file: string, args: readonly string[], options: Options) {
   const { signal, timeoutMs = 15_000 } = options
   return new Promise<{ code: number | null, stdout: string, stderr: string }>((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('Aborted'))
-    const child = spawn(file, args, {
-      cwd: options.cwd, env: processEnv(options.env ?? {}), shell: false,
-      detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
-    })
+    const child = spawnCli(file, args, options.env, options.cwd)
+    child.stdin.on('error', () => {}).end()
     let stdout = '', stderr = ''
     let failure: Error | undefined
     const abort = () => stop('Aborted')
@@ -47,7 +95,7 @@ export function exec(file: string, args: readonly string[], options: Options = {
     child.stdout.setEncoding('utf8').on('data', data => { stdout += data })
     child.stderr.setEncoding('utf8').on('data', data => { stderr += data })
     child.once('error', (error: NodeJS.ErrnoException) =>
-      stop(error.code === 'ENOENT' ? 'ENOENT' : 'Không chạy được tiến trình'))
+      stop(spawnError(error).message))
     child.once('close', code => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)

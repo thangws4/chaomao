@@ -4,11 +4,12 @@ interface Output {
 }
 
 export function redact(text: string) {
-  return text
+  return text.slice(0, 4096)
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[URL]')
-    .replace(/(bearer|basic)\s+[^\s"',}]+/gi, '$1 [redacted]')
-    .replace(/((?:\b[\w.-]*(?:token|api[_-]?key|secret|password|authorization)|account[_-]?id|email)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,}]+)/gi, '$1[redacted]')
-    .replace(/(?:sk-|ya29\.|AIza|GOCSPX-|eyJ)[\w./+=-]+/g, '[redacted]')
+    .replace(/\bcookie:[^\r\n]*/gi, 'Cookie: [redacted]')
+    .replace(/\b(bearer|basic|token)\s+[^\s"',}]+/gi, '$1 [redacted]')
+    .replace(/((?:(?<![\w.-])[\w.-]*?(?:token|api[_-]?key|secret|password|authorization|cookie|key)|account[_-]?id|email)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,}]+)/gi, '$1[redacted]')
+    .replace(/(?:ghp_|sk-|ya29\.|AIza|GOCSPX-|eyJ)[\w./+=-]+/g, '[redacted]')
     .replace(/(?:^|(?<=[\s"'<>]))[^\s"'<>]+@[^\s"'<>]+|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi, '[redacted]')
 }
 

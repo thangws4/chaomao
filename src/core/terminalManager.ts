@@ -1,12 +1,14 @@
-import { accountEnv, type Env } from './env'
+import { ChangeEvent } from './event'
+import type { Env } from './env'
 import type { Account, ProviderAdapter } from './types'
 
-type Shell = 'posix' | 'powershell' | 'cmd'
+type Shell = 'fish' | 'unknown' | 'posix' | 'powershell' | 'cmd'
 
 export function shellKind(path: string): Shell {
   const file = path.split(/[\\/]/).pop()?.replace(/\.exe$/i, '').toLowerCase()
-  if (file === 'pwsh' || file === 'powershell') return 'powershell'
-  return file === 'cmd' ? 'cmd' : 'posix'
+  if (file?.startsWith('pwsh') || file === 'powershell') return 'powershell'
+  if (file === 'cmd' || file === 'fish') return file
+  return file && ['bash', 'zsh', 'sh', 'dash', 'ksh', 'ash'].includes(file) ? 'posix' : 'unknown'
 }
 
 export function quoteArgv(argv: readonly string[], shell: Shell) {
@@ -14,10 +16,16 @@ export function quoteArgv(argv: readonly string[], shell: Shell) {
     throw new Error('Lệnh terminal không hợp lệ')
   }
   switch (shell) {
+    case 'unknown': throw new Error('Shell này cần bật Shell Integration để chạy lệnh an toàn')
+    case 'fish':
+      return argv.map(s => "'" + s.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'").join(' ')
     case 'posix':
       return argv.map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(' ')
     case 'powershell':
       if (argv.some(s => /[\u2018-\u201b]/.test(s))) throw new Error('Dấu nháy PowerShell không an toàn')
+      if (argv.some(s => !s || s.includes('"') || (/\s/.test(s) && s.endsWith('\\')))) {
+        throw new Error('PowerShell cũ không truyền được đối số này')
+      }
       return '& ' + argv.map(s => "'" + s.replaceAll("'", "''") + "'").join(' ')
     case 'cmd':
       // cmd mở rộng biến kể cả bên trong nháy kép. Không gửi lệnh nếu có thể bị thay đổi.
@@ -32,7 +40,7 @@ export function quoteArgv(argv: readonly string[], shell: Shell) {
 
 interface Terminal {
   readonly name: string
-  readonly shellIntegration?: { executeCommand(command: string): unknown }
+  readonly shellIntegration?: { executeCommand(command: string, args: string[]): unknown }
   show(): void
   sendText(text: string): void
   dispose(): void
@@ -43,20 +51,38 @@ interface TerminalHost<T extends Terminal> {
   reuse(): boolean
   column(names: Set<string>): number
   create(name: string, env: Env, column: number): T
+  onIntegration(handler: (terminal: T) => void): { dispose(): void }
+  onEnd(handler: (terminal: T, execution: unknown) => void): { dispose(): void }
   onClose(handler: (terminal: T) => void): { dispose(): void }
 }
 
 export class TerminalManager<T extends Terminal> {
   private readonly owners = new Map<T, string>()
   private readonly pending = new Map<string, Promise<T>>()
+  private readonly changed = new ChangeEvent<string>()
+  readonly onDidChange = this.changed.subscribe
+  private readonly waiting = new Map<T, () => void>()
+  private readonly login = new Map<T, unknown>()
+  private readonly endListener
   private readonly closeListener
   private disposed = false
 
-  constructor(private readonly host: TerminalHost<T>, closed: (id: string) => void) {
+  constructor(private readonly host: TerminalHost<T>, closed: (id: string) => void,
+    loginEnded: (id: string) => void) {
+    const complete = (t: T) => {
+      const id = this.owner(t)
+      if (this.login.delete(t) && id) loginEnded(id)
+    }
+    this.endListener = host.onEnd((t, execution) => {
+      if (this.login.get(t) === execution) complete(t)
+    })
     this.closeListener = host.onClose(terminal => {
       const owner = this.owners.get(terminal)
       if (!owner) return
+      this.waiting.get(terminal)?.()
+      complete(terminal)
       this.owners.delete(terminal)
+      this.changed.fire(owner)
       closed(owner)
     })
   }
@@ -81,28 +107,53 @@ export class TerminalManager<T extends Terminal> {
     }
     const creating = adapter.prepareHome(account).then(() => {
       const argv = options.login ? adapter.loginArgs(account) : adapter.launchArgs(account)
-      const env = { ...adapter.env(account), ...accountEnv(account) }
-      if (adapter.id === 'antigravity') {
-        for (const key of Object.keys(env)) if (key === 'HOME' || key.startsWith('XDG_')) delete env[key]
-      }
+      const env = adapter.env(account, 'shell')
       const name = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }[account.provider]
-      return this.create(id, name + ' · ' + account.label, env, argv)
+      return this.create(id, name + ' · ' + account.label, env, argv, options.login)
     })
     if (!reuse) return creating
     this.pending.set(id, creating)
     return creating.finally(() => this.pending.delete(id))
   }
 
-  create(id: string, name: string, env: Env, argv: string[]) {
+  private waitForIntegration(terminal: T) {
+    if (terminal.shellIntegration) return
+    return new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(timer)
+        listener.dispose()
+        this.waiting.delete(terminal)
+        resolve()
+      }
+      const timer = setTimeout(done, 3000)
+      const listener = this.host.onIntegration(t => { if (t === terminal && t.shellIntegration) done() })
+      this.waiting.set(terminal, done)
+    })
+  }
+
+  async create(id: string, name: string, env: Env, argv: string[], login = false) {
     if (this.disposed) throw new Error('Terminal manager đã đóng')
-    const command = quoteArgv(argv, shellKind(this.host.shell()))
+    const shell = shellKind(this.host.shell())
+    const command = shell === 'unknown' ? undefined : quoteArgv(argv, shell)
     const names = new Set([...this.owners.keys()].map(t => t.name))
     const terminal = this.host.create(name, env, this.host.column(names))
     this.owners.set(terminal, id)
+    this.changed.fire(id)
     terminal.show()
-    if (terminal.shellIntegration) terminal.shellIntegration.executeCommand(command)
-    else terminal.sendText(command)
-    return terminal
+    await this.waitForIntegration(terminal)
+    if (!this.owners.has(terminal)) return terminal
+    try {
+      let execution: unknown
+      // Chỉ dùng overload argv với đối số cố định của adapter.
+      if (terminal.shellIntegration && argv.every(arg => /^[a-zA-Z0-9._-]+$/.test(arg))) {
+        execution = terminal.shellIntegration.executeCommand(argv[0], argv.slice(1))
+      } else terminal.sendText(command ?? quoteArgv(argv, shell))
+      if (login) this.login.set(terminal, execution)
+      return terminal
+    } catch (error) {
+      terminal.dispose()
+      throw error
+    }
   }
 
   close(id: string) {
@@ -112,6 +163,10 @@ export class TerminalManager<T extends Terminal> {
   dispose() {
     this.disposed = true
     this.closeListener.dispose()
+    this.endListener.dispose()
+    for (const done of this.waiting.values()) done()
+    this.login.clear()
+    this.changed.dispose()
     this.owners.clear()
   }
 }

@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "tasks": [{
-    "label": "Agent Accounts build", "type": "process",
+    "label": "Agent Accounts build", "type": "shell",
     "command": "pnpm", "args": ["build"], "problemMatcher": []
   }]
 }

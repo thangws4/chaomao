@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { accountEnv, inheritedOverrides, processEnv, type Env } from '../../src/core/env'
@@ -17,9 +17,14 @@ it('POSIX khôi phục đúng argv kể cả lệnh con, nháy, khoảng trắng
 
 it('PowerShell dùng call operator và nháy đơn kép cho apostrophe', () => {
   const shell = shellKind('C:\\Program Files\\PowerShell\\pwsh.exe')
-  expect(quoteArgv(['my cli', "a'b", '"; $(& whoami) | `x', ''], shell))
-    .toBe("& 'my cli' 'a''b' '\"; $(& whoami) | `x' ''")
-  expect(() => quoteArgv(['exe', '’ ; exit'], shell)).toThrow()
+  expect(quoteArgv(['my cli', "a'b", '; $(& whoami)'], shell)).toBe("& 'my cli' 'a''b' '; $(& whoami)'")
+  for (const arg of ['’ ; exit', '"dq"', '', 'C:\\a b\\']) expect(() => quoteArgv(['exe', arg], shell)).toThrow()
+})
+
+it('nhận diện preview, escape fish và không giả định shell lạ là POSIX', () => {
+  expect(shellKind('pwsh-preview.exe')).toBe('powershell')
+  expect(quoteArgv(['cli', "a\\'b"], shellKind('/bin/fish'))).toBe("'cli' 'a\\\\\\'b'")
+  for (const file of ['nu', 'tcsh', 'xonsh']) expect(() => quoteArgv(['cli'], shellKind(file))).toThrow()
 })
 
 it('cmd bảo vệ metacharacter, nháy kép và backslash cuối theo CRT', () => {
@@ -66,7 +71,7 @@ it('agy giữ HOME cho shell, đổi XDG cho CLI và gỡ biến thay thế logi
 
 it('hai lần mở đồng thời chỉ launch một lần, tab mới cùng group, đóng tab gỡ đúng map', async () => {
   const create = vi.fn((name: string, env: Env, column: number) => ({
-    name, env, column, show: vi.fn(), sendText: vi.fn(), dispose: vi.fn()
+    name, env, column, shellIntegration: { executeCommand: vi.fn() }, show: vi.fn(), sendText: vi.fn(), dispose: vi.fn()
   }))
   type Fake = ReturnType<typeof create>
   let close!: (t: Fake) => void
@@ -74,11 +79,12 @@ it('hai lần mở đồng thời chỉ launch một lần, tab mới cùng grou
   const manager = new TerminalManager<Fake>({
     shell: () => 'bash', reuse: () => true, create,
     column: names => names.has('Claude · $(exit)') ? 3 : -2,
+    onIntegration: () => ({ dispose() {} }), onEnd: () => ({ dispose() {} }),
     onClose: listener => { close = listener; return { dispose() {} } }
-  }, closed)
+  }, closed, vi.fn())
   const adapter: ProviderAdapter = {
     id: 'claude', isolation: 'isolated', prepareHome: async () => {},
-    env: () => ({}), launchArgs: () => ['cli', 'a b'], loginArgs: () => ['cli', 'login'],
+    env: accountEnv, launchArgs: () => ['cli', 'a b'], loginArgs: () => ['cli', 'login'],
     readIdentity: async () => null, detectCli: async () => null, fetchUsage: vi.fn()
   }
   const a = { ...account(), label: '$(exit)' }
@@ -97,4 +103,65 @@ it('hai lần mở đồng thời chỉ launch một lần, tab mới cùng grou
   expect(one.show).toHaveBeenCalledTimes(2)
   expect(one.sendText).toHaveBeenCalledTimes(1)
   manager.dispose()
+})
+
+it('đợi đúng terminal, kết thúc login một lần, từ chối sendText cho nu', async () => {
+  vi.useFakeTimers()
+  const execution = {}
+  const executeCommand = vi.fn(() => execution)
+  const make = () => ({ name: 'test', show: vi.fn(), dispose: vi.fn(), sendText: vi.fn(),
+    shellIntegration: undefined as { executeCommand: typeof executeCommand } | undefined })
+  type Fake = ReturnType<typeof make>
+  const first = make()
+  const second = make()
+  let changed!: (t: Fake) => void
+  let end!: (t: Fake, e: unknown) => void
+  let close!: (t: Fake) => void
+  const done = vi.fn()
+  const manager = new TerminalManager<Fake>({
+    shell: () => 'nu', reuse: () => false, column: () => 2,
+    create: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second),
+    onIntegration: fn => { changed = fn; return { dispose() {} } },
+    onEnd: fn => { end = fn; return { dispose() {} } },
+    onClose: fn => { close = fn; return { dispose() {} } }
+  }, vi.fn(), done)
+  const counts: number[] = []
+  manager.onDidChange(id => counts.push(manager.terminals(id).length))
+  try {
+    const opening = manager.create('a', 'test', {}, ['cli', 'login'], true)
+    changed(second)
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(executeCommand).not.toHaveBeenCalled()
+    first.shellIntegration = { executeCommand }
+    changed(first)
+    await opening
+    expect(executeCommand).toHaveBeenCalledWith('cli', ['login'])
+    end(first, {})
+    expect(done).not.toHaveBeenCalled()
+    end(first, execution)
+    close(first)
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(counts).toEqual([1, 0])
+    const rejected = expect(manager.create('b', 'test', {}, ['cli'])).rejects.toThrow('Shell Integration')
+    await vi.advanceTimersByTimeAsync(3000)
+    await rejected
+    expect(second.sendText).not.toHaveBeenCalled()
+  } finally {
+    manager.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it.skipIf(process.platform !== 'win32')('round trip PowerShell 5.1, pwsh và cmd qua Node', async () => {
+  const { writeFile } = await import('node:fs/promises')
+  const script = join(home, 'print argv.cjs')
+  await writeFile(script, 'console.log(JSON.stringify(process.argv.slice(2)))')
+  for (const shell of ['powershell.exe', 'pwsh.exe', 'cmd.exe']) {
+    const args = ["a'b", 'a & b', 'C:\\test\\', '$(exit 8)']
+    const command = quoteArgv([process.execPath, script, ...args], shellKind(shell))
+    const cmd = shell === 'cmd.exe'
+    const output = spawnSync(shell, cmd ? ['/d', '/s', '/c', '"' + command + '"'] :
+      ['-NoProfile', '-Command', command], { encoding: 'utf8', windowsVerbatimArguments: cmd, cwd: home })
+    expect(JSON.parse(output.stdout)).toEqual(args)
+  }
 })

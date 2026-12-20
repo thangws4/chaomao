@@ -11,6 +11,7 @@ interface Options {
   intervalMinutes(): number
   fetch(account: Account, signal: AbortSignal): Promise<UsageSnapshot>
   focused: boolean
+  onError?(message: string): void
   onCacheError?(): void
 }
 
@@ -24,7 +25,7 @@ interface Job {
 interface Cached {
   snapshot: UsageSnapshot
   checkedAt: number
-  lastReset: number
+  startedAt: number
 }
 
 // Phản hồi CLI có thể chứa thêm trường nhạy cảm ngoài type của adapter.
@@ -32,11 +33,27 @@ function snapshotForCache(id: string, value: UsageSnapshot): UsageSnapshot {
   const { status, credits, fetchedAt, message } = value
   return {
     accountId: id, status, fetchedAt,
-    message: message && redact(message),
+    message: message && redact(message).slice(0, 200),
     credits: credits && { balance: credits.balance, unlimited: credits.unlimited },
     windows: value.windows.map(({ key, label, usedPercent, remainingAmount, disabled, resetsAt, windowMinutes }) =>
       ({ key, label, usedPercent, remainingAmount, disabled, resetsAt, windowMinutes }))
   }
+}
+
+function restore(item: Cached): Cached | undefined {
+  const s = item?.snapshot
+  if (!s || typeof s.accountId !== 'string' || !Number.isFinite(item.checkedAt) ||
+      !Number.isFinite(s.fetchedAt) || !Array.isArray(s.windows) ||
+      !['ok','not_signed_in','token_expired','not_eligible','unavailable','cli_missing','error'].includes(s.status) ||
+      (s.message !== undefined && typeof s.message !== 'string') ||
+      (s.credits !== undefined && (!s.credits || typeof s.credits !== 'object' ||
+        (s.credits.balance !== undefined && typeof s.credits.balance !== 'string') ||
+        (s.credits.unlimited !== undefined && typeof s.credits.unlimited !== 'boolean'))) ||
+      s.windows.some(w => !w || typeof w.key !== 'string' || typeof w.label !== 'string' ||
+        (w.disabled !== undefined && typeof w.disabled !== 'boolean') ||
+        [w.usedPercent, w.remainingAmount, w.resetsAt, w.windowMinutes].some(n => n !== undefined && !Number.isFinite(n)))) return
+  return { snapshot: snapshotForCache(s.accountId, s), checkedAt: item.checkedAt,
+    startedAt: Number.isFinite(item.startedAt) ? item.startedAt : item.checkedAt }
 }
 
 function resetTimes(snapshot?: UsageSnapshot) {
@@ -61,11 +78,19 @@ export class UsageService {
   constructor(private readonly options: Options) {
     this.focused = options.focused
     const saved = options.state.get<Cached[]>(cacheKey) ?? []
-    for (const item of saved) this.cache.set(item.snapshot.accountId, item)
+    let broken = !Array.isArray(saved)
+    if (Array.isArray(saved)) for (const item of saved) {
+      const valid = restore(item)
+      if (valid) this.cache.set(valid.snapshot.accountId, valid)
+      else broken = true
+    }
+    if (broken) options.onCacheError?.()
     this.schedule()
   }
 
   get(id: string) { return structuredClone(this.cache.get(id)?.snapshot) }
+
+  isLoading(id: string) { return this.active.has(id) }
 
   isStale(id: string) {
     const item = this.cache.get(id)
@@ -118,7 +143,8 @@ export class UsageService {
       if (!this.options.enabled(account) || this.jobs.has(id)) continue
       const cached = this.cache.get(id)
       const last = cached?.checkedAt
-      const resets = resetTimes(cached?.snapshot).filter(t => t > (cached?.lastReset ?? 0))
+      const resets = resetTimes(cached?.snapshot).filter(t => t > (cached?.startedAt ?? 0))
+        .map(t => Math.max(t, (last ?? now) + minute))
       const due = this.retry.get(id)?.at ?? Math.min(
         last === undefined ? now : last + interval,
         regained && last !== undefined && now - last > 5 * minute ? now : Infinity,
@@ -156,9 +182,14 @@ export class UsageService {
       }
       const controller = new AbortController()
       this.active.set(job.id, controller)
+      for (const listener of this.listeners) listener({
+        accountId: job.id, windows: [], fetchedAt: 0, ...this.get(job.id), status: 'loading'
+      })
       void this.run(account, controller).finally(() => {
         this.active.delete(job.id)
         this.jobs.delete(job.id)
+        const snapshot = this.get(job.id)
+        if (snapshot) for (const listener of this.listeners) listener(snapshot)
         job.finish()
         this.drain()
         this.schedule()
@@ -179,24 +210,24 @@ export class UsageService {
         signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true }))
       const value = await Promise.race([this.options.fetch(account, signal), aborted])
       snapshot = snapshotForCache(id, value)
-    } catch {
-      snapshot = { accountId: id, fetchedAt: Date.now(), windows: [], status: 'error' }
+    } catch (error) {
+      const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Lỗi cập nhật hạn mức'
+      snapshot = { accountId: id, fetchedAt: Date.now(), windows: [], status: 'error', message: redact(detail).slice(0, 200) }
     } finally {
       clearTimeout(timer)
     }
     if (this.disposed || !this.options.accounts().some(a => a.id === id)) return
     if (snapshot.status === 'error') {
+      const message = snapshot.message || 'Lỗi cập nhật hạn mức'
+      if (previous) snapshot = { ...previous.snapshot, status: 'error', message }
+      else snapshot.message = message
+      this.options.onError?.(message)
       const failures = (this.retry.get(id)?.failures ?? 0) + 1
       this.retry.set(id, { failures, at: Date.now() + Math.min(30, 2 ** (failures - 1)) * minute })
     } else this.retry.delete(id)
 
-    // Chỉ tiêu thụ mốc đã biết trước request. Mốc mới phát hiện quá hạn
-    // được kiểm lại một lần, kể cả khi API tiếp tục trả cùng timestamp.
-    const lastReset = Math.max(previous?.lastReset ?? 0,
-      ...resetTimes(previous?.snapshot).filter(t => t <= started))
-    this.cache.set(id, { snapshot, lastReset, checkedAt: Date.now() })
+    this.cache.set(id, { snapshot, startedAt: started, checkedAt: Date.now() })
     this.persist()
-    for (const listener of this.listeners) listener(structuredClone(snapshot))
   }
 
   private persist() {

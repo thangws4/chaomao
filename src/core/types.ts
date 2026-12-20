@@ -36,9 +36,9 @@ export interface UsageSnapshot {
 export interface ProviderAdapter {
   readonly id: ProviderId;
   readonly isolation: 'isolated' | 'shared-switch';
-  detectCli(): Promise<{ path: string; version: string } | null>;
+  detectCli(signal: AbortSignal): Promise<{ path: string; version: string } | null>;
   prepareHome(account: Account): Promise<void>;             // tạo dir 0700, link/copy config
-  env(account: Account): Record<string, string | null>;     // null gỡ biến kế thừa, HOME riêng của agy xem §3.3
+  env(account: Account, target: 'shell' | 'process'): Record<string, string | null>;     // null gỡ biến kế thừa, HOME riêng của agy xem §3.3
   loginArgs(account: Account): string[];                    // argv, KHÔNG phải chuỗi shell
   launchArgs(account: Account): string[];
   readIdentity(account: Account, signal: AbortSignal): Promise<Account['identity'] | null>;

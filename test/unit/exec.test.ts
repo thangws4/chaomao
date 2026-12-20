@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { expect, it } from 'vitest'
-import { exec } from '../../src/core/exec'
+import { expect, it, vi } from 'vitest'
+import { exec, windowsCommand, resolveCli } from '../../src/core/exec'
 import { Log, redact } from '../../src/core/log'
 import { home } from './helpers'
 
@@ -55,4 +55,31 @@ it('lọc header, JSON, biến môi trường, URL và chuỗi bí mật độc 
 it('thiếu executable trả ENOENT và không đưa argv vào lỗi', async () => {
   const missing = join(home, 'missing-cli')
   await expect(exec(missing, ['hidden'], options)).rejects.toThrow(/^ENOENT$/)
+})
+
+it('lọc chuỗi 64 KB nhiều dấu gạch trong thời gian hữu hạn', () => {
+  const input = 'a-'.repeat(32_000)
+  const started = performance.now()
+  expect(redact(input).length).toBeLessThanOrEqual(4096)
+  expect(performance.now() - started).toBeLessThan(250)
+})
+
+it('exec không truyền tiếp override nếu adapter quên đặt null', async () => {
+  vi.stubEnv('CODEX_HOME', home)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', home)
+  const script = "if (process.env.CLAUDE_CONFIG_DIR || process.env.CODEX_HOME) process.exitCode = 42"
+  expect((await exec(process.execPath, ['-e', script], options)).code).toBe(0)
+})
+
+it('phân giải shim theo PATHEXT và bảo vệ đường dẫn có khoảng trắng', async () => {
+  const path = join(home, 'test cli.cmd')
+  writeFileSync(path, '@echo off\r\necho %~1\r\n')
+  const env = { PATH: home, PATHEXT: '.exe;.cmd' }
+  expect(resolveCli('test cli', env, true)).toBe(path)
+  expect(windowsCommand(path, ['app-server']).args).toEqual(['/d', '/s', '/c', '""' + path + '" "app-server""'])
+  expect(() => windowsCommand(path, ['%PATH%'])).toThrow()
+  if (process.platform === 'win32') {
+    const result = await exec('test cli', ['hello'], { env })
+    expect(result.stdout.trim()).toBe('hello')
+  }
 })

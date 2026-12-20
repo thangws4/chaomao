@@ -49,3 +49,9 @@ export function processEnv(patch: Env, base = process.env, windows = process.pla
   }
   return env
 }
+
+// Xóa override trước khi áp dụng patch tường minh của adapter.
+export function childEnv(patch: Env) {
+  const clear = Object.fromEntries(inheritedOverrides(process.env).map(name => [name, null]))
+  return processEnv({ ...clear, ...patch })
+}

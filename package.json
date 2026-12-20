@@ -29,7 +29,7 @@
       { "command": "agentAccounts.openTestTerminal", "title": "Open test terminal", "category": "Agent Accounts" }
     ],
     "menus": {
-      "editor/title": [{ "command": "agentAccounts.openTerminal", "group": "navigation" }],
+      "editor/title": [{ "command": "agentAccounts.openTerminal", "group": "navigation", "when": "agentAccounts.hasAccounts" }],
       "view/title": [
         { "command": "agentAccounts.addAccount", "when": "view == agentAccounts.sidebar", "group": "navigation@1" },
         { "command": "agentAccounts.refresh", "when": "view == agentAccounts.sidebar", "group": "navigation@2" },
@@ -39,7 +39,7 @@
     },
     "keybindings": [{
       "command": "agentAccounts.openTerminal", "key": "ctrl+escape", "mac": "cmd+escape",
-      "when": "focusedView == agentAccounts.sidebar && !inputFocus"
+      "when": "focusedView == agentAccounts.sidebar && !inputFocus || terminalFocus && agentAccounts.ownTerminalFocused"
     }],
     "configuration": {
       "title": "Agent Accounts",

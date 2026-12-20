@@ -30,6 +30,7 @@ flowchart LR
 
 | Vấn đề | Chọn | Lý do / phương án bị loại |
 |---|---|---|
+| Restricted Mode | Tắt extension trong workspace chưa tin cậy | Lệnh CLI chạy trong workspace. |
 | Terminal | **VS Code native terminal** `window.createTerminal({ location: { viewColumn: ViewColumn.Beside } })` | Loại xterm.js + `node-pty` trong webview: `node-pty` là native module, phải build theo từng Electron/OS, hack `require` node-pty nội bộ của VS Code rất dễ vỡ. Native terminal có sẵn shell integration, copy/paste, link, theme. |
 | Sidebar | **WebviewView** trong Activity Bar container riêng | TreeView không vẽ được progress bar/đếm ngược. |
 | UI webview | **Preact + TypeScript**, CSS dùng biến `--vscode-*`, icon `@vscode/codicons` | Nhẹ, JSX quen thuộc; không dùng UI kit nặng. |
@@ -79,7 +80,7 @@ flowchart LR
 
 - **Usage**: `agy usage --json` (cần ≥ 1.5.22). JSON `{status:"SUCCESS", command:{name:"usage", data:{groups:[{name, description?, buckets:[{id?, name, description?, window? ('weekly'|'5h'), disabled?, remaining_fraction? (0..1), remaining_amount? (int), reset_time? (ISO)}]}]}}}`. `usedPercent = (1 - remaining_fraction) * 100`. Chỉ có `remaining_amount` thì hiển thị 'N còn lại', không suy ra %. Không có cả hai field thì hiển thị 'Không có dữ liệu'. Bỏ qua hoặc làm mờ bucket có `disabled`. `reset_time` thiếu, sai định dạng hoặc bằng `1970-01-01T00:00:00Z` thì coi là chưa biết giờ reset (không suy ra mức dùng, không kích hoạt refresh). Lỗi: exit ≠ 0, stderr khớp `/eligib|not eligible/i` thì trả `not_eligible`. Nếu khớp `/sign in/i` thì trả `not_signed_in`. Còn lại trả `error` (bỏ URL khỏi message).
 - **Cô lập — [SPIKE] quyết định nhánh**
-  - **Nhánh A (ưu tiên)**. Env: `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` trỏ vào `<home>`, cộng `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Chỉ đặt cho **tiến trình agy** (`launchArgs = ['env', …, 'agy']`), không đặt cho shell. Tool con của agy vẫn thấy HOME giả: symlink theo `agentAccounts.antigravity.linkHomeEntries` (mặc định `.gitconfig`, `.config/git`, `.ssh` opt-in, không bao giờ link token). Shared CLI server tách theo HOME (`<home>/.gemini/antigravity-cli/daemon/`): khi xoá account hoặc đổi home thì chạy `agy server stop` trong env account trước. **Chỉ chốt A khi** script kiểm chứng (docs/reviews/phase-0.md §5) đạt cả hai biến thể, kể cả biến thể có D-Bus.
+  - **Nhánh A (ưu tiên)**. Cách chạy qua `env` chỉ dành cho POSIX. Trên Windows cần kiểm chứng cách đặt biến riêng cho tiến trình trước khi bật nhánh A. Env: `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` trỏ vào `<home>`, cộng `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Chỉ đặt cho **tiến trình agy** (`launchArgs = ['env', …, 'agy']`), không đặt cho shell. Tool con của agy vẫn thấy HOME giả: symlink theo `agentAccounts.antigravity.linkHomeEntries` (mặc định `.gitconfig`, `.config/git`, `.ssh` opt-in, không bao giờ link token). Shared CLI server tách theo HOME (`<home>/.gemini/antigravity-cli/daemon/`): khi xoá account hoặc đổi home thì chạy `agy server stop` trong env account trước. **Chỉ chốt A khi** script kiểm chứng (docs/reviews/phase-0.md §5) đạt cả hai biến thể, kể cả biến thể có D-Bus.
   - **Chủ dự án đã chốt M3**. Chỉ cho phép ba đường dẫn trên, `.ssh` tắt mặc định. UI và README nêu rõ tác động đến git, SSH, cấu hình agy và MCP. XDG lần lượt nằm ở `.config`, `.local/share`, `.cache`, `.local/state` của HOME riêng. Kiểm M2 bằng keyring dùng một lần không đổi, token chỉ ở home thử, login mặc định giữ nguyên và quota đúng account.
   - **Nhánh B (fallback, như Orca)**: `agy` chỉ có 1 login/máy → adapter kiểu `shared-switch`: "Save current account" (snapshot credential), "Activate" (ghi credential vào store của agy rồi xác minh bằng `agy usage`). Linux dùng keyring qua `secret-tool` (máy dev **chưa cài** `secret-tool` → hướng dẫn cài `libsecret-tools` hoặc dùng chế độ file `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`). Chỉ account đang active có usage live; account khác hiển thị số cũ + "cập nhật lúc …". Cảnh báo khi switch mà còn terminal agy đang chạy.
 - Lỗi đăng nhập bằng Gemini API key → `usage` không hỗ trợ → status `unavailable`.
@@ -125,9 +126,9 @@ interface UsageSnapshot {
 interface ProviderAdapter {
   readonly id: ProviderId;
   readonly isolation: 'isolated' | 'shared-switch';
-  detectCli(): Promise<{ path: string; version: string } | null>;
+  detectCli(signal: AbortSignal): Promise<{ path: string; version: string } | null>;
   prepareHome(account: Account): Promise<void>;             // tạo dir 0700, link/copy config
-  env(account: Account): Record<string, string | null>;     // null gỡ biến kế thừa, HOME riêng của agy xem §3.3
+  env(account: Account, target: 'shell' | 'process'): Record<string, string | null>;     // null gỡ biến kế thừa, HOME riêng của agy xem §3.3
   loginArgs(account: Account): string[];                    // argv, KHÔNG phải chuỗi shell
   launchArgs(account: Account): string[];
   readIdentity(account: Account, signal: AbortSignal): Promise<Account['identity'] | null>;
@@ -149,7 +150,9 @@ src/
     accountStore.ts         CRUD + order, globalState, migration theo version
     usageService.ts         poll, cache, backoff, giới hạn đồng thời, event onDidChange
     terminalManager.ts      tạo/focus terminal theo account, map terminal↔account
-    exec.ts                 spawn có timeout + AbortSignal, không dùng shell
+    env.ts                  accountEnv cho shell/process, gỡ override kế thừa
+    event.ts                đăng ký và hủy listener thay đổi
+    exec.ts                 spawn argv có timeout + AbortSignal, shim Windows qua cmd.exe
     log.ts                  OutputChannel, hàm redact token
   providers/
     index.ts                registry
@@ -186,7 +189,7 @@ docs/PLAN.md  docs/spikes.md  docs/reviews/
 - Hỗ trợ bàn phím (tab, enter), `aria-label`, theme sáng/tối/high-contrast.
 
 ### 6.2 Terminal (bên phải)
-- `createTerminal({ name: "<Provider> · <label>", cwd: workspace folder đầu tiên (hoặc folder của file active), env: adapter.env(account), iconPath, color, location: { viewColumn: ViewColumn.Beside, preserveFocus: false } })`, sau đó chạy argv đã quote an toàn theo shell (POSIX, PowerShell, cmd).
+- `createTerminal({ name: "<Provider> · <label>", cwd: workspace folder đầu tiên (hoặc folder của file active), env: adapter.env(account, 'shell'), iconPath, color, location: { viewColumn: ViewColumn.Beside, preserveFocus: false } })`, sau đó chạy argv đã quote an toàn theo shell (POSIX, PowerShell, cmd).
 - Để dùng cùng editor group bên phải, tìm trong `window.tabGroups.all` (≥1.67) group có tab `TabInputTerminal` với `tab.label` thuộc map terminal của extension, rồi dùng `group.viewColumn`. Không thấy thì dùng `ViewColumn.Beside`. Đặt `isTransient: true`. Fallback `sendText` với argv đã quote khi `shellIntegration` là undefined.
 - Setting `agentAccounts.terminal.reuseExisting` (mặc định `true`): click account đã có terminal → focus terminal đó; `Shift`/menu "Mở terminal mới" → luôn tạo mới.
 - `onDidCloseTerminal` → gỡ map. Khi terminal đóng → trigger refresh usage của account đó (sau 3s).
@@ -279,3 +282,4 @@ Tự động chuyển account khi chạm giới hạn, chọn account theo proje
 ## Nhật ký thay đổi PLAN
 
 - **2026-12-20** · [Review Phase 0](reviews/phase-0.md) §7. Cập nhật env, giao thức, quota, kiểu dữ liệu, nguồn fixture và cổng M1/M2. Chốt chính sách link home agy (M3), chuyển thử GUI sang Phase 1, sửa checklist, rủi ro và quy trình commit.
+- **2026-12-20** · [Review Phase 1–2](reviews/phase-1-2.md). §2, §4–5 ghi rõ Restricted Mode, env, event, signal và đường chạy shim Windows. §3.3 giới hạn cách gọi `env` ở POSIX. Giữ chính sách agy của §2 (n7) đến khi chủ dự án đổi quyết định. §6.1–3 giữ số liệu cũ cùng lỗi, chỉ xét mốc sau khi bắt đầu request gần nhất và gộp các mốc cách lần kiểm tra dưới một phút. Chờ shell integration tối đa 3 giây, chỉ dùng overload argv với lệnh cố định an toàn. `~` hoặc `$HOME` đứng riêng chọn thư mục con mặc định. Kho không tương thích khóa ghi, quarantine chỉ lưu metadata phục hồi để tránh nhân bản dữ liệu nhạy cảm.
