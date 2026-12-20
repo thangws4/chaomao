@@ -129,9 +129,12 @@ exports.run = async () => {
   assert.ok(alive(restarted))
   await interact('force-stop')
   await until(() => !alive(restarted))
+  fs.writeFileSync(path.join(process.env.HOME, 'default-interrupt'), '')
   await interact('add-tab')
   await until(() => launched('isolated') && Number(read('shell-pid')) !== restarted)
-  await wait(500)
+  const shell = Number(read('shell-pid'))
+  await interact('signal-stop')
+  assert.ok(alive(shell))
   fs.writeFileSync(reload, '')
   // The driver is activated again in the next extension host.
   void command('workbench.action.reloadWindow')

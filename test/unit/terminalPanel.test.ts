@@ -1,4 +1,3 @@
-import { compact } from '../../webview/compact'
 import { join } from 'node:path'
 import { Terminal } from '@xterm/headless'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -245,24 +244,6 @@ it('ẩn tab đang pause hủy ACK và replay cũ, tiếp tục ghi vào headles
   expect(stale).not.toHaveBeenCalled()
   expect(snapshot).toContain('hidden')
   flow.dispose()
-})
-
-it('gom dòng lặp chỉ bỏ dòng ngoài scrollback, giữ echo, dòng dở và ký tự điều khiển', async () => {
-  const data = 'partial\r\n' + 'x\r\n'.repeat(20000) + 'Z\r\n' + 'y\r\n'.repeat(10000) + 'end'
-  const shortened = compact(data, 30)
-  expect(shortened.length).toBeLessThan(200)
-  expect(shortened).toContain('Z')
-  expect(compact(data + '\x1b[2J', 30)).toBe(data + '\x1b[2J')
-  expect(compact(data, 40000)).toBe(data)
-  async function render(text: string) {
-    const term = new Terminal({ cols: 20, rows: 10, scrollback: 20, allowProposedApi: true })
-    await new Promise<void>(resolve => term.write('prefix' + text, resolve))
-    const b = term.buffer.active
-    const screen = [b.cursorX, b.cursorY, ...Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString())]
-    term.dispose()
-    return screen
-  }
-  expect(await render(shortened)).toEqual(await render(data))
 })
 
 it('trở về shell sau replay alt screen khôi phục đủ lịch sử và chỉ gắn lại một lần', async () => {

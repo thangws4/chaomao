@@ -32,7 +32,7 @@ if (action === 'serialized' || action === 'add-tab') {
     await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("Demo")', 'Thiếu Demo')
     await enter()
   }
-} else if (['change-account', 'three-tabs', 'reused', 'only-demo', 'restart', 'force-stop'].includes(action)) {
+} else if (['change-account', 'three-tabs', 'reused', 'only-demo', 'restart', 'force-stop', 'signal-stop'].includes(action)) {
   const frame = (await Promise.all(contexts.map(async c =>
     await evaluate('!!document.querySelector("#terminal .xterm-rows")', c) ? c : undefined))).find(Boolean)
   assert.ok(frame, 'Thiếu terminal')
@@ -63,6 +63,12 @@ if (action === 'serialized' || action === 'add-tab') {
     assert.ok(!await evaluate(terminal + '.includes("isolated ' + pid + '")', frame))
     assert.equal(await evaluate('[...document.querySelectorAll("header progress")].map(p => p.value).join()', frame), '38,71')
     await evaluate(tabs + '[2].dispatchEvent(new MouseEvent("auxclick",{button:1,bubbles:true}))', frame)
+  } else if (action === 'signal-stop') {
+    await check(2, 'isolated')
+    await evaluate('document.querySelector(".tools button:last-child").click()', frame)
+    await until('document.querySelector("footer").textContent.includes("(130)")', 'Mất mã SIGINT', frame)
+    await wait(1800)
+    assert.ok(await evaluate('document.querySelector("footer").textContent.includes("Shell đang chạy")', frame))
   } else if (action === 'restart' || action === 'force-stop') {
     await check(1, 'isolated')
     await evaluate('document.querySelector(".tools button:last-child").click()', frame)

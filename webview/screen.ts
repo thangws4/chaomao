@@ -1,4 +1,3 @@
-import { compact } from './compact'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -48,7 +47,7 @@ export function mount(term: Terminal, root: HTMLElement, renderer: Renderer) {
   }
 }
 
-export function writer(term: Terminal, ack: (units: number) => void, plain = true) {
+export function writer(term: Terminal, ack: (units: number) => void) {
   let units = 0
   let frame = 0
   let timer = 0
@@ -59,47 +58,22 @@ export function writer(term: Terminal, ack: (units: number) => void, plain = tru
     if (units) ack(units)
     units = 0
   }
-  let pending = ''
-  let batch = 0
   let disposed = false
-  let callbacks: (() => void)[] = []
-  // Only compact with normal scrolling and a known parser state. Once an
-  // unknown escape or partial sequence occurs, pass all output through.
-  const drain = () => {
-    clearTimeout(batch)
-    batch = 0
-    const data = pending
-    const done = callbacks
-    pending = ''
-    callbacks = []
-    const buffer = term.buffer.active
-    const text = plain && data.length >= 8192 && !term.hasSelection() &&
-      buffer.type === 'normal' && buffer.baseY === buffer.viewportY
-      ? compact(data, term.rows + (term.options.scrollback ?? 0)) : data
-    term.write(text, () => {
-      if (disposed) return
-      units += data.length
-      if (units >= 8192) flush()
-      else if (!frame) {
-        frame = requestAnimationFrame(flush)
-        timer = window.setTimeout(flush, 32)
-      }
-      for (const callback of done) callback()
-    })
-  }
   return {
     write(data: string, done?: () => void) {
-      if (plain && /[\x1b\x80-\x9f]/.test(data.replace(/\x1b\[(?:[\d;]*m|\?2004[lh])/g, ''))) plain = false
-      pending += data
-      if (done) callbacks.push(done)
-      // Coalesce only dense plain-text bursts. Single keystrokes bypass the timer.
-      const firstBreak = data.indexOf('\r\n')
-      if (!plain || data.length < 8192 || pending.length >= 120 * 1024 || firstBreak < 0 || firstBreak > 16) drain()
-      else if (!batch) batch = window.setTimeout(drain, 5)
+      term.write(data, () => {
+        if (disposed) return
+        units += data.length
+        if (units >= 8192) flush()
+        else if (!frame) {
+          frame = requestAnimationFrame(flush)
+          timer = window.setTimeout(flush, 32)
+        }
+        done?.()
+      })
     },
     dispose() {
       disposed = true
-      clearTimeout(batch)
       cancelAnimationFrame(frame)
       clearTimeout(timer)
     }

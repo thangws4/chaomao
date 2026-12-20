@@ -57,6 +57,7 @@ if [ -n "$AGENT_ACCOUNTS_PTY" ]; then
     stty -isig
     trap 'stty isig echo; echo INTERRUPTED; exit 130' INT
     if [ -f "$HOME/ignore-interrupt" ]; then trap "" INT; fi
+    if [ -f "$HOME/default-interrupt" ]; then trap - INT; stty isig echo; echo PANEL_READY isolated; exec sleep 90; fi
   fi
   echo PANEL_READY "$(cat "$HOME/panel-ready")" "$PPID"
   for i in 0 1 2; do

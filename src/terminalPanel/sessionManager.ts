@@ -63,7 +63,8 @@ function completion(kind: ReturnType<typeof shellKind>) {
   switch (kind) {
     case 'cmd': return ' & call echo AA_EXIT_%%errorlevel%%_END'
     case 'powershell': return '; [Console]::Write([char]27 + "]633;D;" + $LASTEXITCODE + [char]7)'
-    default: return "; printf '\\033]633;D;%d\\007' " + (kind === 'fish' ? '$status' : '$?')
+
+    default: return (kind === 'posix' ? '' : '; ') + "printf '\\033]633;D;%d\\007' " + (kind === 'fish' ? '$status' : '$?')
   }
 }
 
@@ -86,7 +87,7 @@ export class SessionManager {
     this.panel = new Panel(root, m => this.receive(m), () => this.closed(), () => this.focus())
   }
 
-  count(id: string) { return [...this.tabs.values()].filter(t => t.owner === id).length }
+  count(id: string) { return [...this.tabs.values()].filter(t => t.owner === id && t.session).length }
 
   restore(panel: WebviewPanel, state: { ids: string[], active: number }) {
     if (this.tabs.size) return this.panel.open(panel)
@@ -171,11 +172,12 @@ export class SessionManager {
     } catch { this.finish(tab, 1) }
   }
 
-  private async confirm(tabs: Tab[]) {
+  private async confirm(tabs: Tab[], restart = false) {
     const count = tabs.filter(t => t.session).length
     if (!count || !settings().get('confirmClose', true)) return true
-    const close = l10n.t('Đóng phiên')
-    return await window.showWarningMessage(l10n.t('Đóng {0} phiên Agent Terminal đang chạy?', count),
+    const close = restart ? l10n.t('Khởi động lại') : l10n.t('Đóng phiên')
+    return await window.showWarningMessage(restart ? l10n.t('Khởi động lại phiên Agent Terminal đang chạy?') :
+      l10n.t('Đóng {0} phiên Agent Terminal đang chạy?', count),
       { modal: true }, close) === close
   }
 
@@ -208,14 +210,16 @@ export class SessionManager {
     const config = settings()
     if (config.get<string>('location', 'panel') === 'native') return false
     if (adapter.id !== account.provider) throw new Error('Sai nhà cung cấp')
-    const existing = this.selected?.owner === account.id ? this.selected :
-      [...this.tabs.values()].reverse().find(t => t.owner === account.id)
-    if (existing && !newTab && config.get('reuseExisting', true)) {
+    const reuse = !options.replace && !newTab && config.get('reuseExisting', true)
+    const owned = [...this.tabs.values()].reverse().filter(t => t.owner === account.id)
+    const preferred = this.selected?.owner === account.id ? this.selected : owned[0]
+    const existing = preferred?.session ? preferred : owned.find(t => t.session)
+    if (existing && reuse) {
       this.panel.open()
       this.select(existing)
       return true
     }
-    const replace = options.replace ? this.tabs.get(options.replace) : undefined
+    const replace = options.replace ? this.tabs.get(options.replace) : reuse ? preferred : undefined
     if (options.replace && replace?.owner !== account.id) return true
     const profile = shell()
     const kind = shellKind(profile.file)
@@ -224,13 +228,17 @@ export class SessionManager {
       return false
     }
     await adapter.prepareHome(account)
-    const command = ' ' + quoteArgv(adapter.launchArgs(account), kind) + completion(kind)
+    const cli = quoteArgv(adapter.launchArgs(account), kind)
+    // Bash aborts a plain command list on foreground SIGINT. An if condition
+    // explicitly handles that failure and preserves the actual exit code.
+    const command = ' ' + (kind === 'posix'
+      ? `if ${cli}; then ${completion(kind)}; else ${completion(kind)}; fi` : cli + completion(kind))
     const lines = config.get<number>('scrollback') ?? workspace.getConfiguration('terminal.integrated').get('scrollback', 1000)
     const marker = randomUUID()
     const patch = adapter.env(account, 'shell')
-    const dir = options.cwd ?? cwd()
+    const dir = options.cwd ?? replace?.cwd ?? cwd()
     if (replace) {
-      if (!await this.confirm([replace])) return true
+      if (!await this.confirm([replace], true)) return true
       await this.stop(replace)
       this.update()
     }
@@ -279,6 +287,7 @@ export class SessionManager {
     const session = tab.session
     tab.session = undefined
     if (!session) return
+    this.changed.fire()
     const done = session.stop(save)
     this.stopping.add(done)
     try { await done }

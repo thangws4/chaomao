@@ -9,14 +9,14 @@ REPEAT=3 LOADS=hidden xvfb-run -a pnpm test:terminal-perf
 
 ## Phiên dài · N4
 
-Cùng renderer, mỗi lượt tạo PTY, bộ đệm host và xterm mới, hủy terminal cũ trước lượt tiếp theo. Dùng cùng đường ghi xterm như sản phẩm. Harness đo tải riêng, không chạy thao tác QuickPick trong lúc đo. Mỗi lượt chạy `yes | head -c 50M`, đo echo và lấy RSS như [T1](bench-terminal-t1.md). Ép GC renderer qua CDP trước mỗi nền và lấy thêm một mẫu sau GC ngay sau mẫu 15 giây. Không ép GC host. Đỉnh lấy mẫu cách 250 ms. RSS gồm cả workbench và có thể thay đổi theo tải máy.
+Cùng renderer, mỗi lượt tạo PTY, bộ đệm host và xterm mới, hủy terminal cũ trước lượt tiếp theo. **Đính chính theo review T2 #1**. Harness chạy không có prompt, bật gom dòng. Prompt OSC 0, marker và replay trong sản phẩm thường tắt nhánh này. Bảng này chỉ mô tả harness cũ. Harness đo tải riêng, không chạy thao tác QuickPick trong lúc đo. Mỗi lượt chạy `yes | head -c 50M`, đo echo và lấy RSS như [T1](bench-terminal-t1.md). Ép GC renderer qua CDP trước mỗi nền và lấy thêm một mẫu sau GC ngay sau mẫu 15 giây. Không ép GC host. Đỉnh lấy mẫu cách 250 ms. RSS gồm cả workbench và có thể thay đổi theo tải máy.
 
 | Bản | Thời gian 3 lượt (s) | C2 giây | p95 echo (ms) | Max echo (ms) | Backlog (UTF-16) |
 |---|---|---|---|---|---|
 | 1.95.0 | 21,9 · 30,6 · 31,7 | 30,6 / 31,7 | 79,2 / 82,6 | 147,1 / 188,6 | 146.328 / 150.046 |
 | 1.151.1 | 23,5 · 21,4 · 21,3 | 21,4 / 23,5 | 49,6 / 57,6 | 104,3 / 124,7 | 148.420 / 149.091 |
 
-**C2 chưa đạt 20 giây ở cả hai bản.** Lượt thứ ba trên 1.95.0 còn vượt ngưỡng echo 80/150 ms. Cả sáu lượt thoát 0, đúng tổng byte và ACK, backlog dưới 163.840. Trước khi gom dòng lặp ở renderer, thời gian ba lượt trên 1.95.0 là 35,9 · 36,1 · 37,9 giây và stable là 30,5 · 32,6 · 36,9 giây. Các lượt này là quan sát trên máy dùng chung, không đủ để quy toàn bộ chênh lệch cho một thay đổi. Không dùng kết quả này thay cho C1, C3 hay C4 của T1.
+**C2 chưa đạt 20 giây ở cả hai bản.** Lượt thứ ba trên 1.95.0 còn vượt ngưỡng echo 80/150 ms. Cả sáu lượt thoát 0, đúng tổng byte và ACK, backlog dưới 163.840. Trước khi gom dòng lặp ở renderer, thời gian ba lượt trên 1.95.0 là 35,9 · 36,1 · 37,9 giây và stable là 30,5 · 32,6 · 36,9 giây. Không thể dùng chênh lệch giữa hai nhóm này để kết luận sản phẩm nhanh hơn. Review đo đường sản phẩm trên 1.95.0 được 34,2 / 35,5 / 35,4 giây. Không dùng kết quả này thay cho C1, C3 hay C4 của T1.
 
 | Bản | Δ host đỉnh (MiB) | Δ host 15 s | Δ renderer đỉnh | Δ renderer 15 s | Δ renderer sau GC |
 |---|---|---|---|---|---|

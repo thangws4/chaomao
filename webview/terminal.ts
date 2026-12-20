@@ -26,7 +26,7 @@ function start(m: Extract<HostMessage, { type: 'start' }>) {
   term.options.disableStdin = !!m.readOnly
   const fit = new FitAddon()
   term.loadAddon(fit)
-  const output = writer(term, units => api.postMessage({ type: 'ack', tab, epoch, units }), !m.snapshot.byteLength)
+  const output = writer(term, units => api.postMessage({ type: 'ack', tab, epoch, units }))
   const resize = () => {
     if (!root.clientWidth || !root.clientHeight) return
     const size = fit.proposeDimensions()
