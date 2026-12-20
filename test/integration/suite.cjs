@@ -15,6 +15,8 @@ async function until(read) {
 
 exports.run = async () => {
   const api = await vscode.extensions.getExtension('agent-accounts.agent-accounts').activate()
+  await vscode.commands.executeCommand('agentAccounts.sidebar.focus')
+  await vscode.commands.executeCommand('agentAccounts.refresh')
   await vscode.commands.executeCommand('agentAccounts.openTerminal')
   assert.equal(process.env.AGENT_ACCOUNTS_TEST, 'present')
   const doc = await vscode.workspace.openTextDocument({ content: 'Agent Accounts' })

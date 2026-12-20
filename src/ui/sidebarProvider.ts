@@ -1,10 +1,45 @@
+import type { Action, AccountView, StateMessage } from './protocol'
 import { randomBytes } from 'node:crypto'
 import { Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
 
 export class SidebarProvider implements WebviewViewProvider {
-  constructor(private readonly root: Uri, private readonly warnings: string[], private readonly failure?: string) {}
+  private readonly strings = {
+    open: l10n.t('Mở terminal'), refresh: l10n.t('Làm mới'), login: l10n.t('Đăng nhập'),
+    remove: l10n.t('Xóa tài khoản'), used: l10n.t('đã dùng'), reset: l10n.t('Đặt lại lúc'),
+    credits: l10n.t('Tín dụng'), unlimited: l10n.t('Không giới hạn'), updated: l10n.t('Cập nhật'),
+    pending: l10n.t('Chưa cập nhật'),
+    statuses: {
+      ok: l10n.t('Đã cập nhật'), loading: l10n.t('Đang tải…'), not_signed_in: l10n.t('Chưa đăng nhập'),
+      token_expired: l10n.t('Phiên hết hạn'), not_eligible: l10n.t('Không đủ điều kiện'),
+      cli_missing: l10n.t('Không tìm thấy CLI'), unavailable: l10n.t('Không có dữ liệu'), error: l10n.t('Lỗi cập nhật')
+    }
+  }
+  private view?: WebviewView
 
-  resolveWebviewView({ webview }: WebviewView) {
+  constructor(private readonly root: Uri, private readonly warnings: string[], private readonly failure?: string,
+    private readonly accounts: () => AccountView[] = () => [],
+    private readonly action?: (action: Action, id: string) => void) {}
+
+  update() {
+    if (this.view?.visible) void this.view.webview.postMessage({
+      type: 'state', accounts: this.accounts(), strings: this.strings
+    } satisfies StateMessage)
+  }
+
+  resolveWebviewView(view: WebviewView) {
+    this.view = view
+    const { webview } = view
+    const visibility = view.onDidChangeVisibility(() => this.update())
+    const listener = webview.onDidReceiveMessage(message => {
+      if (message?.type === 'ready') return this.update()
+      if (['openTerminal', 'refresh', 'remove', 'login'].includes(message?.type) &&
+          this.accounts().some(a => a.id === message.accountId)) this.action?.(message.type, message.accountId)
+    })
+    view.onDidDispose(() => {
+      listener.dispose()
+      visibility.dispose()
+      if (this.view === view) this.view = undefined
+    })
     const dist = Uri.joinPath(this.root, 'dist', 'webview')
     webview.options = {
       enableScripts: true,

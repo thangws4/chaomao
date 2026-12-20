@@ -1,0 +1,71 @@
+import type { UsageSnapshot, UsageStatus, UsageWindow } from '../../core/types'
+import type { GetAccountRateLimitsResponse } from './protocol/v2/GetAccountRateLimitsResponse'
+import type { RateLimitSnapshot } from './protocol/v2/RateLimitSnapshot'
+
+export class CodexError extends Error {
+  constructor(readonly status: UsageStatus, message: string) { super(message) }
+}
+
+// Không chuyển message từ backend sang lỗi, vì có thể chứa URL hoặc định danh.
+export function rpcError(error: { code?: number, message?: unknown }) {
+  const message = typeof error?.message === 'string' ? error.message : ''
+  if (/expired|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
+    return new CodexError('token_expired', 'Phiên Codex hết hạn. Hãy mở terminal để kiểm tra.')
+  }
+  if (error?.code === -32600 && /authentication required|not signed in|not logged in/i.test(message)) {
+    return new CodexError('not_signed_in', 'Chưa đăng nhập Codex')
+  }
+  if (error?.code === -32601 || error?.code === -32602) {
+    return new CodexError('unavailable', 'Phiên bản Codex chưa hỗ trợ đọc hạn mức')
+  }
+  return new CodexError('error', /\b429\b/.test(message) ? 'Codex HTTP 429' : 'Không đọc được hạn mức Codex')
+}
+
+function parseWindows(id: string, bucket: RateLimitSnapshot): UsageWindow[] {
+  const windows: UsageWindow[] = []
+  for (const key of ['primary', 'secondary'] as const) {
+    const w = bucket?.[key]
+    if (!w || !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || w.usedPercent > 100) continue
+    const minutes = w.windowDurationMins
+    const duration = minutes && Number.isFinite(minutes) && minutes > 0 ? minutes : undefined
+    const label = duration === 10080 ? 'Tuần' : !duration ? (key === 'primary' ? 'Chính' : 'Phụ') :
+      duration % 60 === 0 ? duration / 60 + ' giờ' : duration + ' phút'
+    const reset = w.resetsAt
+    windows.push({
+      key: id + ':' + key, label: id === 'codex' ? label : id + ' · ' + label,
+      usedPercent: w.usedPercent, windowMinutes: duration,
+      resetsAt: reset && Number.isFinite(reset) && reset > 0 && reset <= 8.64e12 ? reset * 1000 : undefined
+    })
+  }
+  return windows
+}
+
+export function parseUsage(accountId: string, data: GetAccountRateLimitsResponse, fallbackPlan?: string): UsageSnapshot {
+  const buckets = data?.rateLimitsByLimitId
+  const single = data?.rateLimits
+  const windows = Object.entries(buckets ?? {}).flatMap(([id, bucket]) =>
+    bucket && /^[\w.-]{1,100}$/.test(id) ? parseWindows(id, bucket) : [])
+  if (!windows.length && single) {
+    const id = single.limitId && /^[\w.-]{1,100}$/.test(single.limitId) ? single.limitId : 'codex'
+    windows.push(...parseWindows(id, single))
+  }
+  const main = buckets?.codex ?? single ?? Object.values(buckets ?? {}).find(Boolean)
+  const credits = main?.credits ?? single?.credits
+  const plan = main?.planType ?? single?.planType ?? fallbackPlan
+  return {
+    accountId, fetchedAt: Date.now(), windows, status: windows.length ? 'ok' : 'unavailable',
+    plan: typeof plan === 'string' && /^[\w-]+$/.test(plan) ? plan : undefined,
+    credits: credits ? {
+      balance: typeof credits.balance === 'string' && /^-?\d+(?:\.\d+)?$/.test(credits.balance) ? credits.balance : undefined,
+      unlimited: credits.unlimited === true
+    } : undefined
+  }
+}
+
+export function failure(accountId: string, error: unknown): UsageSnapshot {
+  const reason = error instanceof CodexError ? error :
+    error instanceof Error && error.message === 'ENOENT' ? new CodexError('cli_missing', 'Không tìm thấy CLI Codex') :
+    new CodexError('error', error instanceof Error && error.message === 'Timeout' ?
+      'Codex không phản hồi sau 15 giây' : 'Không kết nối được Codex')
+  return { accountId, fetchedAt: Date.now(), status: reason.status, message: reason.message, windows: [] }
+}

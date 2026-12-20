@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { statSync, constants, accessSync } from 'node:fs'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { quoteArgv } from './terminalManager'
 import { childEnv, type Env } from './env'
 
@@ -26,6 +26,17 @@ interface Options {
   timeoutMs?: number
 }
 
+function nativeCodex(shim: string) {
+  if (!/[\\/]codex\.(cmd|bat)$/i.test(shim)) return
+  const npm = join(dirname(shim), 'node_modules', '@openai')
+  const pkg = 'codex-win32-' + process.arch
+  const triple = (process.arch === 'arm64' ? 'aarch64' : 'x86_64') + '-pc-windows-msvc'
+  for (const root of [join(npm, pkg), join(npm, 'codex/node_modules/@openai', pkg), join(npm, 'codex')]) {
+    const file = join(root, 'vendor', triple, 'bin', 'codex.exe')
+    if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file
+  }
+}
+
 export function resolveCli(file: string, env: NodeJS.ProcessEnv, windows = process.platform === 'win32') {
   const path = env.PATH ?? env.Path ?? ''
   const extensions = (env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')
@@ -36,7 +47,7 @@ export function resolveCli(file: string, env: NodeJS.ProcessEnv, windows = proce
       const candidate = join(dir, file + suffix)
       try {
         if (!windows) accessSync(candidate, constants.X_OK)
-        if (statSync(candidate).isFile()) return candidate
+        if (statSync(candidate).isFile()) return windows ? nativeCodex(candidate) ?? candidate : candidate
       } catch { /* thử thư mục tiếp theo */ }
     }
   }

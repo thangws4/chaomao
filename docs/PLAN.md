@@ -118,6 +118,7 @@ interface UsageSnapshot {
   accountId: string;
   status: UsageStatus;
   windows: UsageWindow[];
+  plan?: string;
   credits?: { balance?: string; unlimited?: boolean };
   fetchedAt: number;
   message?: string;        // đã lọc, không chứa token
@@ -283,3 +284,4 @@ Tự động chuyển account khi chạm giới hạn, chọn account theo proje
 
 - **2026-12-20** · [Review Phase 0](reviews/phase-0.md) §7. Cập nhật env, giao thức, quota, kiểu dữ liệu, nguồn fixture và cổng M1/M2. Chốt chính sách link home agy (M3), chuyển thử GUI sang Phase 1, sửa checklist, rủi ro và quy trình commit.
 - **2026-12-20** · [Review Phase 1–2](reviews/phase-1-2.md). §2, §4–5 ghi rõ Restricted Mode, env, event, signal và đường chạy shim Windows. §3.3 giới hạn cách gọi `env` ở POSIX. Giữ chính sách agy của §2 (n7) đến khi chủ dự án đổi quyết định. §6.1–3 giữ số liệu cũ cùng lỗi, chỉ xét mốc sau khi bắt đầu request gần nhất và gộp các mốc cách lần kiểm tra dưới một phút. Chờ shell integration tối đa 3 giây, chỉ dùng overload argv với lệnh cố định an toàn. `~` hoặc `$HOME` đứng riêng chọn thư mục con mặc định. Kho không tương thích khóa ghi, quarantine chỉ lưu metadata phục hồi để tránh nhân bản dữ liệu nhạy cảm.
+- **2026-12-20** · Phase 4 đi trước Phase 3 theo yêu cầu của chủ dự án, M1 và M2 vẫn giữ nguyên. §3.2 dừng sau `account/read` với kiểu đăng nhập ngoài ChatGPT (hiện `unavailable`). §4 thêm `UsageSnapshot.plan?`, dùng credits của bucket chính, giữ email trong bộ nhớ và chỉ lưu plan với UUID cục bộ. Không lưu định danh do Codex trả về. §5 tách lệnh vào `src/accountCommands.ts`. §6 dùng sidebar tối giản trước Phase 6, gửi usage theo từng dòng cùng chuỗi dịch. Khi thêm System default chỉ đọc phiên sẵn có. Không tái sử dụng tab login để chạy CLI. §6.6 chỉ xóa home riêng đúng UUID dưới homeRoot hiện tại và không qua symlink. Nếu đã đổi root, vẫn có thể xóa khỏi danh sách.

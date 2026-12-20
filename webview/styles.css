@@ -1,3 +1,12 @@
-body { background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground); }
-main { text-align: center; padding: 3rem 0; }
-main .codicon { font-size: 28px; color: var(--vscode-descriptionForeground); }
+body { background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground); overflow-wrap: anywhere; }
+.empty { text-align: center; padding: 3rem 0; }
+article { padding: 12px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+header, footer { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+header { justify-content: space-between; }
+footer { margin-top: 10px; }
+small, body > p { color: var(--vscode-descriptionForeground); }
+section { margin-bottom: 10px; }
+progress { width: 100%; height: 9px; accent-color: var(--vscode-progressBar-background); }
+button { cursor: pointer; display: inline-flex; align-items: center; min-height: 26px; font: inherit; border: 1px solid var(--vscode-contrastBorder,transparent); background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }

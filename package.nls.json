@@ -3,6 +3,7 @@
   "accounts": "Tài khoản",
   "open": "Mở terminal",
   "add": "Thêm tài khoản",
+  "remove": "Xóa tài khoản",
   "refresh": "Làm mới tất cả",
   "sort": "Sắp xếp tài khoản",
   "root": "Thư mục gốc chứa các home riêng của tài khoản.",

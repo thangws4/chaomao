@@ -11,7 +11,7 @@
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "activationEvents": [
     "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
-    "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.refresh",
+    "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.remove", "onCommand:agentAccounts.refresh",
     "onCommand:agentAccounts.sort", "onCommand:agentAccounts.openTestTerminal"
   ],
   "contributes": {
@@ -24,6 +24,7 @@
     "commands": [
       { "command": "agentAccounts.openTerminal", "title": "%open%", "category": "Agent Accounts", "icon": "$(terminal)" },
       { "command": "agentAccounts.addAccount", "title": "%add%", "category": "Agent Accounts", "icon": "$(add)" },
+      { "command": "agentAccounts.remove", "title": "%remove%", "category": "Agent Accounts" },
       { "command": "agentAccounts.refresh", "title": "%refresh%", "category": "Agent Accounts", "icon": "$(refresh)" },
       { "command": "agentAccounts.sort", "title": "%sort%", "category": "Agent Accounts", "icon": "$(list-ordered)" },
       { "command": "agentAccounts.openTestTerminal", "title": "Open test terminal", "category": "Agent Accounts" }

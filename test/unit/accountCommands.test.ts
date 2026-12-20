@@ -1,0 +1,103 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { mkdir, symlink } from 'node:fs/promises'
+import { expect, it, vi } from 'vitest'
+import type { Terminal } from 'vscode'
+import { accountCommands } from '../../src/accountCommands'
+import { AccountStore } from '../../src/core/accountStore'
+import { removeAccountHome } from '../../src/core/paths'
+import { TerminalManager } from '../../src/core/terminalManager'
+import { UsageService } from '../../src/core/usageService'
+import { CodexAdapter } from '../../src/providers/codex/adapter'
+import { Memory, home } from './helpers'
+
+const ui = vi.hoisted(() => ({
+  showQuickPick: vi.fn(), showInputBox: vi.fn(), showWarningMessage: vi.fn(), showErrorMessage: vi.fn()
+}))
+vi.mock('vscode', () => ({ window: ui, l10n: { t: (value: string) => value } }))
+
+async function setup() {
+  const state = new Memory()
+  const store = await AccountStore.open(state, home)
+  const adapter = new CodexAdapter(vi.fn())
+  vi.spyOn(adapter, 'detectCli').mockResolvedValue({ path: 'codex', version: '0.179.0' })
+  const usage = new UsageService({
+    state, accounts: () => store.list(), focused: false, enabled: () => true,
+    intervalMinutes: () => 10, fetch: async a => ({
+      accountId: a.id, status: 'not_signed_in', windows: [], fetchedAt: Date.now()
+    })
+  })
+  const commands: string[][] = []
+  let close!: (t: Terminal) => void
+  const manager = new TerminalManager<Terminal>({
+    shell: () => 'bash', reuse: () => true, column: () => 2,
+    onClose: cb => { close = cb; return { dispose() {} } },
+    onIntegration: () => ({ dispose() {} }), onEnd: () => ({ dispose() {} }),
+    create(name, env) {
+      const terminal = {
+        name, env, show: vi.fn(), dispose: vi.fn(),
+        shellIntegration: { executeCommand: (cmd: string, argv: string[]) => commands.push([cmd, ...argv]) }
+      }
+      return terminal as unknown as Terminal
+    }
+  }, vi.fn(), vi.fn())
+  const run = accountCommands(store, home, manager, usage, new Map([['codex', adapter]]),
+    new AbortController().signal, new Set(), vi.fn())
+  return { run, store, manager, commands, usage, close: (t: Terminal) => close(t) }
+}
+
+it('tạo home riêng và mở login, mở CLI riêng, đợi terminal đóng rồi mới xóa home', async () => {
+  const { run, store, manager, commands, usage, close } = await setup()
+  ui.showQuickPick.mockImplementationOnce(options => options[0])
+  ui.showInputBox.mockResolvedValueOnce('work')
+  await run('addAccount')
+  const [a] = store.list()
+  expect(existsSync(a.homeDir!)).toBe(true)
+  await run('openTerminal', a.id)
+  await run('openTerminal', a.id)
+  expect(commands).toEqual([['codex', 'login'], ['codex']])
+  await run('refresh', a.id)
+  expect(usage.get(a.id)?.status).toBe('not_signed_in')
+  ui.showWarningMessage.mockImplementationOnce((...args) => args.at(-1))
+  const removing = run('remove', a.id)
+  const tabs = manager.terminals(a.id)
+  await vi.waitFor(() => expect(tabs[1].dispose).toHaveBeenCalled())
+  close(tabs[0])
+  expect(existsSync(a.homeDir!)).toBe(true)
+  close(tabs[1])
+  await removing
+  expect(existsSync(a.homeDir!)).toBe(false)
+  expect(store.list()).toEqual([])
+  manager.dispose()
+  usage.dispose()
+})
+
+it('System default không mở login khi thêm, không có tùy chọn xóa home, hủy thì giữ metadata', async () => {
+  const { run, store, manager, commands, usage } = await setup()
+  ui.showQuickPick.mockImplementationOnce(options => options[1])
+  ui.showInputBox.mockResolvedValueOnce('system')
+  await run('addAccount')
+  const [a] = store.list()
+  expect(commands).toHaveLength(0)
+  expect(usage.get(a.id)?.status).toBe('not_signed_in')
+  await run('remove', a.id)
+  expect(ui.showWarningMessage.mock.lastCall).toHaveLength(3)
+  expect(store.list()).toHaveLength(1)
+  await expect(removeAccountHome(home, a)).rejects.toThrow()
+  ui.showWarningMessage.mockImplementationOnce((...args) => args[2])
+  await run('remove', a.id)
+  expect(store.list()).toEqual([])
+  manager.dispose()
+  usage.dispose()
+})
+
+it.skipIf(process.platform === 'win32')('từ chối xóa home qua symlink ở thư mục provider', async () => {
+  const root = join(home, 'guard')
+  const store = await AccountStore.open(new Memory(), root)
+  const a = await store.add('codex', 'work')
+  await mkdir(root)
+  await mkdir(join(home, a.id))
+  await symlink(home, join(root, 'codex'))
+  await expect(removeAccountHome(root, a)).rejects.toThrow()
+  expect(existsSync(join(home, a.id))).toBe(true)
+})

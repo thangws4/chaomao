@@ -5,7 +5,8 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
-import { providers } from './providers'
+import { accountCommands } from './accountCommands'
+import { createProviders } from './providers'
 import { SidebarProvider } from './ui/sidebarProvider'
 
 const { commands, window, workspace, l10n } = vscode
@@ -14,18 +15,26 @@ const settings = () => workspace.getConfiguration('agentAccounts')
 export async function activate(context: vscode.ExtensionContext) {
   const log = new Log(window.createOutputChannel('Agent Accounts'))
   context.subscriptions.push(log)
+  const emails = new Map<string, string>()
+  const setEmail = (id: string, email?: string) => {
+    if (email) emails.set(id, email)
+    else emails.delete(id)
+  }
+  const providers = createProviders(message => { void window.showWarningMessage(l10n.t(message)) }, setEmail)
+  const removing = new Set<string>()
+  let root: string
   let store: AccountStore
   let usage: UsageService
   let failure = l10n.t('homeRoot không hợp lệ. Chọn thư mục tuyệt đối rồi tải lại cửa sổ.')
   try {
-    const root = homeRoot(settings().get<string>('homeRoot'))
+    root = homeRoot(settings().get<string>('homeRoot'))
     failure = l10n.t('Kho tài khoản bị hỏng hoặc phiên bản chưa hỗ trợ. Kiểm tra phiên bản extension. Đã khóa ghi.')
     store = await AccountStore.open(context.globalState, root)
     if (store.quarantined) void window.showWarningMessage(l10n.t('Đã cách ly {0} tài khoản hỏng.', store.quarantined))
     failure = l10n.t('Không thể khởi tạo dịch vụ hạn mức. Hãy tải lại cửa sổ.')
     usage = new UsageService({
       state: context.globalState, focused: window.state.focused,
-      accounts: () => store.list(),
+      accounts: () => store.list().filter(a => !removing.has(a.id)),
       enabled: a => providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
       fetch: async (a, signal) => providers.get(a.provider)?.fetchUsage(a, signal) ?? {
@@ -43,22 +52,29 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     context.subscriptions.push(window.registerWebviewViewProvider('agentAccounts.sidebar',
       new SidebarProvider(context.extensionUri, [], failure)))
-    for (const name of ['openTerminal', 'refresh', 'addAccount', 'sort']) {
+    for (const name of ['openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
     return
   }
   const lifetime = new AbortController()
+  const identities = new Map<string, AbortController>()
   const loginEnded = async (id: string) => {
     const account = store.get(id)
     const adapter = account && providers.get(account.provider)
-    if (!account || !adapter) return
+    if (!account || !adapter || removing.has(id)) return
+    identities.get(id)?.abort()
+    const request = new AbortController()
+    identities.set(id, request)
     try {
-      const identity = await adapter.readIdentity(account, lifetime.signal)
-      if (!lifetime.signal.aborted && store.get(id)) await store.update(id, { identity: identity ?? undefined })
+      const identity = await adapter.readIdentity(account, request.signal)
+      if (request.signal.aborted || !store.get(id)) return
+      setEmail(id, identity?.email)
+      await store.update(id, { identity: identity ? { plan: identity.plan } : undefined })
     } catch { log.write('Không đọc được thông tin sau đăng nhập') }
-    if (!lifetime.signal.aborted) await usage.refresh(id)
+    finally { if (identities.get(id) === request) identities.delete(id) }
+    if (!request.signal.aborted) await usage.refresh(id)
   }
   const manager = new TerminalManager<vscode.Terminal>({
     shell: () => vscode.env.shell,
@@ -79,6 +95,20 @@ export async function activate(context: vscode.ExtensionContext) {
     onClose: listener => window.onDidCloseTerminal(listener)
   }, id => { if (store.get(id)) usage.terminalClosed(id) }, loginEnded)
 
+  const run = accountCommands(store, root, manager, usage, providers, lifetime.signal, removing, id => {
+    identities.get(id)?.abort()
+    emails.delete(id)
+  })
+  const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined,
+    () => store.list().map(a => {
+      const snapshot = usage.get(a.id)
+      return {
+        id: a.id, label: a.label, provider: a.provider === 'codex' ? 'Codex' : a.provider,
+        email: snapshot?.status === 'not_signed_in' ? undefined : emails.get(a.id),
+        plan: snapshot?.status === 'not_signed_in' ? undefined : a.identity?.plan,
+        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id), usage: snapshot
+      }
+    }), run)
   const syncContext = () => {
     void commands.executeCommand('setContext', 'agentAccounts.hasAccounts', !!store.list().length)
     void commands.executeCommand('setContext', 'agentAccounts.ownTerminalFocused',
@@ -87,7 +117,13 @@ export async function activate(context: vscode.ExtensionContext) {
   syncContext()
   const focus = () => commands.executeCommand('agentAccounts.sidebar.focus')
   context.subscriptions.push(
-    usage, manager, { dispose: () => lifetime.abort() },
+    usage, manager, { dispose: () => {
+      lifetime.abort()
+      for (const request of identities.values()) request.abort()
+    } },
+    usage.onDidChange(() => sidebar.update()),
+    store.onDidChange(() => sidebar.update()),
+    manager.onDidChange(() => sidebar.update()),
     store.onDidChange(() => { usage.schedule(); syncContext() }),
     window.onDidChangeActiveTerminal(syncContext),
     manager.onDidChange(syncContext),
@@ -95,17 +131,11 @@ export async function activate(context: vscode.ExtensionContext) {
     workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('agentAccounts')) usage.schedule()
     }),
-    window.registerWebviewViewProvider('agentAccounts.sidebar',
-      new SidebarProvider(context.extensionUri, inheritedOverrides(process.env))),
-    commands.registerCommand('agentAccounts.addAccount', focus),
+    window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
     commands.registerCommand('agentAccounts.sort', focus),
-    commands.registerCommand('agentAccounts.refresh', () => usage.refresh()),
-    commands.registerCommand('agentAccounts.openTerminal', async () => {
-      const choices = store.list().filter(a => providers.has(a.provider))
-      if (!choices.length) return focus()
-      const selected = await window.showQuickPick(choices)
-      if (selected) await manager.open(selected, providers.get(selected.provider)!)
-    })
+    ...(['addAccount', 'openTerminal', 'refresh', 'remove'] as const).map(action =>
+      commands.registerCommand('agentAccounts.' + action, (id?: unknown) =>
+        run(action, typeof id === 'string' ? id : undefined)))
   )
 
   if (context.extensionMode === vscode.ExtensionMode.Test) return {

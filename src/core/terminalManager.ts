@@ -62,6 +62,7 @@ export class TerminalManager<T extends Terminal> {
   private readonly changed = new ChangeEvent<string>()
   readonly onDidChange = this.changed.subscribe
   private readonly waiting = new Map<T, () => void>()
+  private readonly loginTabs = new WeakSet<T>()
   private readonly login = new Map<T, unknown>()
   private readonly endListener
   private readonly closeListener
@@ -97,7 +98,7 @@ export class TerminalManager<T extends Terminal> {
     const id = account.id
     const reuse = !options.newTab && !options.login && this.host.reuse()
     if (reuse) {
-      const existing = this.terminals(id).at(-1)
+      const existing = this.terminals(id).filter(t => !this.loginTabs.has(t)).at(-1)
       if (existing) {
         existing.show()
         return Promise.resolve(existing)
@@ -137,6 +138,7 @@ export class TerminalManager<T extends Terminal> {
     const command = shell === 'unknown' ? undefined : quoteArgv(argv, shell)
     const names = new Set([...this.owners.keys()].map(t => t.name))
     const terminal = this.host.create(name, env, this.host.column(names))
+    if (login) this.loginTabs.add(terminal)
     this.owners.set(terminal, id)
     this.changed.fire(id)
     terminal.show()
@@ -156,8 +158,26 @@ export class TerminalManager<T extends Terminal> {
     }
   }
 
-  close(id: string) {
-    for (const terminal of this.terminals(id)) terminal.dispose()
+  async close(id: string) {
+    const terminals = this.terminals(id)
+    if (!terminals.length) return
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer)
+        listener.dispose()
+      }
+      const timer = setTimeout(() => {
+        cleanup()
+        reject(new Error('Chưa đóng được terminal'))
+      }, 5000)
+      const listener = this.onDidChange(() => {
+        if (!this.terminals(id).length) {
+          cleanup()
+          resolve()
+        }
+      })
+      for (const terminal of terminals) terminal.dispose()
+    })
   }
 
   dispose() {

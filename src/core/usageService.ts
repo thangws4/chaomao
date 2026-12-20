@@ -32,7 +32,7 @@ interface Cached {
 function snapshotForCache(id: string, value: UsageSnapshot): UsageSnapshot {
   const { status, credits, fetchedAt, message } = value
   return {
-    accountId: id, status, fetchedAt,
+    accountId: id, status, fetchedAt, plan: typeof value.plan === 'string' ? value.plan : undefined,
     message: message && redact(message).slice(0, 200),
     credits: credits && { balance: credits.balance, unlimited: credits.unlimited },
     windows: value.windows.map(({ key, label, usedPercent, remainingAmount, disabled, resetsAt, windowMinutes }) =>
@@ -113,6 +113,16 @@ export class UsageService {
   terminalClosed(id: string) {
     this.afterClose.set(id, Date.now() + 3000)
     this.schedule()
+  }
+
+  async cancel(id: string) {
+    this.active.get(id)?.abort()
+    const index = this.queue.findIndex(job => job.id === id)
+    if (index >= 0) {
+      this.queue.splice(index, 1)[0].finish()
+      this.jobs.delete(id)
+    }
+    await this.jobs.get(id)?.done
   }
 
   refresh(id?: string) {

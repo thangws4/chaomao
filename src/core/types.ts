@@ -28,6 +28,7 @@ export interface UsageSnapshot {
   accountId: string;
   status: UsageStatus;
   windows: UsageWindow[];
+  plan?: string;
   credits?: { balance?: string; unlimited?: boolean };
   fetchedAt: number;
   message?: string;        // đã lọc, không chứa token

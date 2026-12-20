@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, realpath, stat, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
-import type { ProviderId } from './types'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import type { Account, ProviderId } from './types'
 
 export function homeRoot(setting = '~/.agent-accounts', userHome = homedir()) {
   const prefix = /^(?:~|\$HOME|\$\{env:HOME\})(?:[\\/]|$)/
@@ -56,8 +56,8 @@ async function copyFile(source: string, dest: string, replace: boolean) {
 async function configSource(path: string) {
   if (!await inspect(path)) return
   const target = await realpath(path)
-  if (target.split(/[\\/]/).some(part =>
-    /^(?:\.credentials\.json|\.claude\.json|auth\.json|projects|history.*|antigravity-oauth-token.*)$/i.test(part))) {
+  if (/^(?:\.credentials\.json|\.claude(?:\.json)?|\.codex|auth\.json|projects|history.*|antigravity-oauth-token.*)$/i.test(basename(target)) ||
+      /[\\/]\.claude[\\/](?:projects|history[^\\/]*)[\\/]/i.test(target)) {
     throw new Error('Nguồn cấu hình trỏ tới dữ liệu riêng')
   }
   return { target, info: await stat(target) }
@@ -100,4 +100,17 @@ export async function linkConfig(provider: keyof typeof allowed, sourceHome: str
     else await copyFile(target, dest, false)
   }
   return true
+}
+
+// Chỉ cho phép xóa đúng thư mục UUID trong root hiện tại, không đi qua symlink.
+export async function removeAccountHome(root: string, account: Account) {
+  if (account.isSystemDefault) throw new Error('Không thể xóa home mặc định')
+  const path = accountPath(root, account.provider, account.id)
+  if (path !== account.homeDir) throw new Error('Home nằm ngoài thư mục quản lý hiện tại')
+  for (const dir of [root, dirname(path), path]) {
+    const info = await inspect(dir)
+    if (!info) return
+    if (!info.isDirectory()) throw new Error('Không xóa qua liên kết')
+  }
+  await rm(path, { recursive: true, force: true })
 }

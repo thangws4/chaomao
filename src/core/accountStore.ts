@@ -87,7 +87,10 @@ export class AccountStore {
   get(id: string) { return structuredClone(this.accounts.find(a => a.id === id)) }
 
   private async save(accounts: Account[]) {
-    await this.state.update(key, { version: 1, accounts })
+    const metadata = accounts.map(a => ({
+      ...a, identity: a.identity?.plan ? { plan: a.identity.plan } : undefined
+    }))
+    await this.state.update(key, { version: 1, accounts: metadata })
     this.accounts = accounts
     this.changed.fire()
   }
