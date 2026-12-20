@@ -13,7 +13,8 @@ export class CodexAdapter implements ProviderAdapter {
   readonly env = accountEnv
 
   constructor(private readonly warn: (message: string) => void,
-    private readonly onEmail?: (id: string, email?: string) => void) {}
+    private readonly onEmail?: (id: string, email?: string) => void,
+    private readonly useDaemon = () => false) {}
 
   detectCli(signal: AbortSignal) { return detectCli('codex', signal) }
 
@@ -28,7 +29,9 @@ export class CodexAdapter implements ProviderAdapter {
   }
 
   loginArgs() { return ['codex', 'login'] }
-  launchArgs() { return ['codex'] }
+  launchArgs(account: Account) {
+    return account.isSystemDefault || this.useDaemon() ? ['codex'] : ['codex', '--no-daemon']
+  }
 
   async readIdentity(account: Account, signal: AbortSignal) {
     await ensureHome(account)

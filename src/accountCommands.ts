@@ -1,6 +1,7 @@
 import { commands, Uri, l10n, window, type Terminal } from 'vscode'
 import type { AccountStore } from './core/accountStore'
 import { removeAccountHome } from './core/paths'
+import type { SessionManager } from './terminalPanel/sessionManager'
 import type { TerminalManager } from './core/terminalManager'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from './core/types'
 import type { UsageService } from './core/usageService'
@@ -11,6 +12,7 @@ interface CommandContext {
   store: AccountStore
   root: string
   manager: TerminalManager<Terminal>
+  panel: Pick<SessionManager, 'open' | 'close'>
   usage: UsageService
   providers: ReadonlyMap<ProviderId, ProviderAdapter>
   signal: AbortSignal
@@ -48,7 +50,8 @@ export function accountCommands(context: CommandContext) {
         void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
         return
       }
-      await manager.open(account, adapter, { login, newTab })
+      if (!login && await context.panel.open(account, adapter, newTab)) return
+      if (!signal.aborted) await manager.open(account, adapter, { login, newTab })
     } finally { opening.delete(account.id) }
   }
 
@@ -95,6 +98,7 @@ export function accountCommands(context: CommandContext) {
     }
     removing.add(id)
     try {
+      await context.panel.close(id)
       await manager.close(id)
       let timer: NodeJS.Timeout | undefined
       try {

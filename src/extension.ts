@@ -7,6 +7,8 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
+import { SessionManager } from './terminalPanel/sessionManager'
+import { serializer } from './terminalPanel/serializer'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
 import { statusBar } from './ui/statusBar'
@@ -16,6 +18,13 @@ import { SidebarProvider } from './ui/sidebarProvider'
 
 const { commands, window, workspace, l10n } = vscode
 const settings = () => workspace.getConfiguration('agentAccounts')
+
+let sessions: SessionManager | undefined
+
+export async function deactivate() {
+  await sessions?.dispose()
+  sessions = undefined
+}
 
 export async function activate(context: vscode.ExtensionContext) {
   const log = new Log(window.createOutputChannel('Agent Accounts'))
@@ -29,7 +38,7 @@ export async function activate(context: vscode.ExtensionContext) {
     () => settings().get('claude.shareConfig', true), {
       isolatedAccounts: () => settings().get('antigravity.isolatedAccounts', false),
       linkHomeEntries: () => settings().get('antigravity.linkHomeEntries', ['.gitconfig', '.config/git'])
-    })
+    }, () => settings().get('codex.useDaemon', false))
   const removing = new Set<string>()
   const installed = new Map<ProviderId, boolean>()
   const probing = new Set<ProviderId>()
@@ -133,7 +142,12 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!readme) throw new Error('Thiếu README')
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
+  const panel = sessions = new SessionManager(context.extensionUri,
+    id => { if (store.get(id) && !removing.has(id)) usage.terminalClosed(id) },
+    id => { void run('openTerminal', id, true) })
+  context.subscriptions.push(panel, serializer(() => store.list(), (view, id) => panel.restore(view, id)))
   const run = accountCommands({
+    panel,
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
     async cancelIdentity(id) {
       const current = identities.get(id)
@@ -164,7 +178,7 @@ export async function activate(context: vscode.ExtensionContext) {
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
         email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : a.identity?.plan,
-        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
+        terminals: manager.terminals(a.id).length + Number(panel.owns(a.id)), loading: usage.isLoading(a.id)
       }
     })
     return {
@@ -236,6 +250,7 @@ export async function activate(context: vscode.ExtensionContext) {
     usage.onDidChange(update),
     store.onDidChange(update),
     manager.onDidChange(update),
+    panel.onDidChange(update),
     store.onDidChange(() => { usage.schedule(); syncContext() }),
     window.onDidChangeActiveTerminal(t => { manager.activeChanged(t); syncContext(); bar.update() }),
     manager.onDidChange(syncContext),

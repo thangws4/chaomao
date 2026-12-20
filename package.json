@@ -13,7 +13,7 @@
   "type": "module",
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "activationEvents": [
-    "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
+    "onWebviewPanel:agentAccounts.terminal", "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
     "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.remove", "onCommand:agentAccounts.refresh",
     "onCommand:agentAccounts.sort", "onCommand:agentAccounts.openTestTerminal"
   ],
@@ -44,6 +44,10 @@
       "title": "Agent Accounts",
       "properties": {
         "agentAccounts.homeRoot": { "type": "string", "default": "~/.agent-accounts", "scope": "machine", "description": "%root%" },
+        "agentAccounts.terminal.location": { "type": "string", "enum": ["panel", "native"], "default": "panel", "description": "%location%" },
+        "agentAccounts.terminal.renderer": { "type": "string", "enum": ["auto", "webgl", "dom"], "default": "auto", "description": "%renderer%" },
+        "agentAccounts.terminal.scrollback": { "type": ["integer", "null"], "default": null, "minimum": 0, "maximum": 50000, "description": "%scrollback%" },
+        "agentAccounts.codex.useDaemon": { "type": "boolean", "default": false, "scope": "machine", "description": "%daemon%" },
         "agentAccounts.terminal.reuseExisting": { "type": "boolean", "default": true, "description": "%reuse%" },
         "agentAccounts.usage.refreshIntervalMinutes": { "type": "number", "default": 10, "minimum": 3, "description": "%interval%" },
         "agentAccounts.claude.shareConfig": { "type": "boolean", "default": true, "scope": "machine", "description": "%share%" },
@@ -66,12 +70,19 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:integration": "pnpm build && node test/integration/run.mjs",
+    "test:terminal-perf": "node test/integration/bench.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
     "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/addon-serialize": "0.13.0",
+    "@xterm/addon-unicode11": "0.8.0",
+    "@xterm/addon-webgl": "0.18.0",
+    "@xterm/headless": "5.5.0",
+    "@xterm/xterm": "5.5.0",
     "preact": "^10.26.0"
   },
   "devDependencies": {

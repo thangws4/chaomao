@@ -45,7 +45,9 @@ async function setup(cancelIdentity = async () => {}) {
   }, vi.fn(), vi.fn())
   const agy = new AntigravityAdapter({ isolatedAccounts: () => false, linkHomeEntries: () => [] })
   const guide = vi.fn()
+  const panel = { open: vi.fn(async () => false), close: vi.fn(async () => {}) }
   const run = accountCommands({
+    panel,
     store, root: home, manager, usage, signal: new AbortController().signal, removing: new Set(),
     providers: new Map<'codex' | 'antigravity', CodexAdapter | AntigravityAdapter>([
       ['codex', adapter], ['antigravity', agy]
@@ -53,7 +55,7 @@ async function setup(cancelIdentity = async () => {}) {
     cancelIdentity, onRemoved: vi.fn(), log: new Log({ appendLine: vi.fn(), dispose: vi.fn() }),
     refreshIdentity: vi.fn(), showGuide: guide, onCliDetected: vi.fn()
   })
-  return { run, store, manager, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
+  return { run, store, manager, panel, commands, usage, guide, agy, close: (t: Terminal) => close(t) }
 }
 
 it('tạo home riêng và mở login, mở CLI riêng, đợi terminal đóng rồi mới xóa home', async () => {
@@ -65,7 +67,7 @@ it('tạo home riêng và mở login, mở CLI riêng, đợi terminal đóng r�
   expect(existsSync(a.homeDir!)).toBe(true)
   await run('openTerminal', a.id)
   await run('openTerminal', a.id)
-  expect(commands).toEqual([['codex', 'login'], ['codex']])
+  expect(commands).toEqual([['codex', 'login'], ['codex', '--no-daemon']])
   await run('refresh', a.id)
   expect(usage.get(a.id)?.status).toBe('not_signed_in')
   ui.showWarningMessage.mockImplementationOnce((...args) => args.at(-1))
@@ -192,6 +194,19 @@ it('đổi tên loại ký tự điều khiển và không thay đổi home, Shi
   await run('openTerminal', a.id)
   await run('openTerminal', a.id, true)
   expect(manager.terminals(a.id)).toHaveLength(2)
+  manager.dispose()
+  usage.dispose()
+})
+
+it('panel nhận phiên thì không mở native, fallback tạo đúng một terminal cô lập', async () => {
+  const { run, store, panel, commands, manager, usage } = await setup()
+  const a = await store.add('codex', 'work')
+  panel.open.mockResolvedValueOnce(true)
+  await run('openTerminal', a.id)
+  expect(commands).toHaveLength(0)
+  await run('openTerminal', a.id)
+  expect(commands).toEqual([['codex', '--no-daemon']])
+  expect(manager.terminals(a.id)[0]).toMatchObject({ env: { CODEX_HOME: a.homeDir, CLAUDE_CONFIG_DIR: null } })
   manager.dispose()
   usage.dispose()
 })

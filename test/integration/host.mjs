@@ -1,3 +1,4 @@
+import { checkProcesses } from './processes.mjs'
 import { runTests, downloadAndUnzipVSCode } from '@vscode/test-electron'
 import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -42,6 +43,27 @@ if [ "$1" = "app-server" ]; then
   echo '{"id":2,"result":{"account":null}}'
   exit 0
 fi
+if [ -n "$AGENT_ACCOUNTS_PTY" ]; then
+  test "$PWD" = "$HOME" && test "$TERM" = xterm-256color && test "$COLORTERM" = truecolor || exit 2
+  test -z "$ELECTRON_RUN_AS_NODE$VSCODE_PID$CLAUDE_CONFIG_DIR" || exit 3
+  if [ "$1" = "--no-daemon" ] && [ -f "$CODEX_HOME/demo-ready" ]; then
+    echo isolated > "$HOME/panel-ready"
+  elif [ "$#" = 0 ] && [ -z "$CODEX_HOME" ]; then
+    echo default > "$HOME/panel-ready"
+  else exit 4; fi
+  echo "$PPID" > "$HOME/shell-pid"
+  stty -echo
+  echo PANEL_READY
+  for i in 0 1 2; do
+    read -r input
+    if [ "$input" = a ]; then echo "INPUT_ONCE_$i"; else echo BAD_INPUT; fi
+  done
+  stty echo
+  sleep 90 &
+  echo $! > "$HOME/job-pid"
+  setsid -f /bin/sh -c 'echo $$ > "$HOME/detached-pid"; exec sleep 90' </dev/null >/dev/null 2>&1
+  exit 0
+fi
 if [ "$#" -ne 0 ]; then exit 1; fi
 if [ "\${CODEX_HOME+x}\${CLAUDE_CONFIG_DIR+x}" = "" ]; then echo PASS >> "$HOME/launch"; fi
 printf '\\033[36;1m  >_  ${cli}  \\033[0m  ·  Demo\\n\\n'
@@ -64,6 +86,8 @@ read -r input
     const data = dir('data')
     await mkdir(dir('data/User'), { recursive: true })
     await writeFile(dir('data/User/settings.json'), JSON.stringify({
+      'agentAccounts.terminal.renderer': 'dom',
+      ...(suite === 'visual.cjs' ? { 'agentAccounts.terminal.location': 'native' } : {}),
       'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Default Dark+',
       'window.dialogStyle': 'custom', 'window.titleBarStyle': 'custom',
       'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'editor.minimap.enabled': false,
@@ -73,8 +97,10 @@ read -r input
       'agentAccounts.antigravity.usagePolling': false
     }))
     const executable = await downloadAndUnzipVSCode({ version })
-    const launchArgs = ['--ozone-platform=x11', '--user-data-dir', data, '--extensions-dir', dir('extensions'), '--disable-gpu',
+    const launchArgs = ['--ozone-platform=x11', '--user-data-dir', data, '--extensions-dir', dir('extensions'),
       '--password-store=basic', '--remote-debugging-port=0', '--disable-telemetry']
+    if (suite === 'bench.cjs') launchArgs.push('--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows')
+    else launchArgs.push('--disable-gpu')
     const development = await prepare(dir, executable)
     if (suite === 'suite.cjs') {
       await mkdir(dir('driver'))
@@ -94,16 +120,17 @@ read -r input
         const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
         if (!result.startsWith('PASS ')) throw new Error(result)
         console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
-          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · env · remove · simulated login · quota')
+          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · panel · Ctrl+P/Esc · echo · stty · cleanup · env · remove · simulated login · quota')
       } finally { clearTimeout(timer) }
       return
     }
     await runTests({
       vscodeExecutablePath: executable, extensionDevelopmentPath: development,
-      extensionTestsPath: resolve('test/integration', suite), launchArgs
+      extensionTestsPath: suite === 'bench.cjs' ? dir(suite) : resolve('test/integration', suite), launchArgs
     })
   } finally {
     process.env = original
-    await rm(home, { recursive: true, force: true, maxRetries: 4 })
+    try { await checkProcesses(home) }
+    finally { await rm(home, { recursive: true, force: true, maxRetries: 4 }) }
   }
 }
