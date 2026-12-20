@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
 
 export class SidebarProvider implements WebviewViewProvider {
-  constructor(private readonly root: Uri) {}
+  constructor(private readonly root: Uri, private readonly warnings: string[]) {}
 
   resolveWebviewView({ webview }: WebviewView) {
     const dist = Uri.joinPath(this.root, 'dist', 'webview')
@@ -19,7 +19,7 @@ export class SidebarProvider implements WebviewViewProvider {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${source}; font-src ${source}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${resource('main.css')}">
-</head><body><div id="root">${empty}</div>
+</head><body>${this.warnings.length ? `<p role="status">${l10n.t("Phát hiện biến môi trường kế thừa")} — ${this.warnings.join(", ")}</p>` : ""}<div id="root">${empty}</div>
 <script nonce="${nonce}" src="${resource('main.js')}"></script></body></html>`
   }
 }

@@ -1,0 +1,58 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { expect, it } from 'vitest'
+import { exec } from '../../src/core/exec'
+import { Log, redact } from '../../src/core/log'
+import { home } from './helpers'
+
+const options = { cwd: home, env: { HOME: home, USERPROFILE: home, NODE_OPTIONS: null } }
+const sleep = ['-e', 'setInterval(()=>{},1000)']
+
+it('spawn giữ nguyên argv, mã thoát và stderr', async () => {
+  const arg = '$(exit 8) "test" & | *'
+  const result = await exec(process.execPath, ['-e',
+    'process.stdout.write(process.argv[1]);process.stderr.write("warning");process.exitCode=7', arg], options)
+  expect(result).toEqual({ code: 7, stdout: arg, stderr: 'warning' })
+})
+
+it('timeout và abort cả trước và sau spawn', async () => {
+  await expect(exec(process.execPath, sleep, { ...options, timeoutMs: 40 })).rejects.toThrow('Timeout')
+  const ctrl = new AbortController()
+  const run = () => exec(process.execPath, sleep, { ...options, signal: ctrl.signal })
+  const running = run()
+  ctrl.abort()
+  await expect(running).rejects.toThrow('Aborted')
+  await expect(run()).rejects.toThrow('Aborted')
+})
+
+it('abort dừng cả tiến trình cháu đã khởi động', async () => {
+  const ctrl = new AbortController()
+  const script = 'require("node:fs").writeFileSync("ready","");setTimeout(()=>require("node:fs").writeFileSync("late",""),400)'
+  const child = exec(process.execPath, ['-e', 'require("node:child_process").spawn(process.execPath,["-e",process.argv[1]])', script],
+    { ...options, signal: ctrl.signal })
+  try {
+    await expect.poll(() => existsSync(join(home, 'ready')), { interval: 10, timeout: 2000 }).toBe(true)
+  } finally {
+    ctrl.abort()
+    await expect(child).rejects.toThrow('Aborted')
+  }
+  await wait(500)
+  expect(existsSync(join(home, 'late'))).toBe(false)
+})
+
+it('lọc header, JSON, biến môi trường, URL và chuỗi bí mật độc lập', () => {
+  const lines: string[] = []
+  const log = new Log({ appendLine: s => lines.push(s), dispose() {} })
+  log.write('401 Authorization: Bearer hidden.value')
+  log.write('{"accessToken":"hidden", "refresh_token": "hidden value"} OPENAI_API_KEY=hidden')
+  log.write('https://invalid.test/?q=hidden sk-' + 'hidden ya29.hidden eyJhidden.payload.sig')
+  expect(lines.join(' ')).not.toContain('hidden')
+  expect(lines[0]).toContain('401')
+  expect(redact('token_expired')).toBe('token_expired')
+})
+
+it('thiếu executable trả ENOENT và không đưa argv vào lỗi', async () => {
+  const missing = join(home, 'missing-cli')
+  await expect(exec(missing, ['hidden'], options)).rejects.toThrow(/^ENOENT$/)
+})
