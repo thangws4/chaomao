@@ -3,6 +3,7 @@
   "trust": "Agent Accounts tắt chat và terminal trong workspace chưa tin cậy vì CLI có thể chạy lệnh và sửa tệp.",
   "defaultOpenMode": "Chọn chat hoặc terminal khi bấm tên tài khoản, nút trên thanh tiêu đề trình soạn thảo hoặc Ctrl+Esc (Cmd+Esc trên macOS).",
   "accounts": "Tài khoản",
+  "chatView": "Trò chuyện",
   "openChat": "Mở trò chuyện",
   "selection": "Thêm vùng chọn vào ô nhập chat",
   "resume": "Mở phiên chat trong terminal",

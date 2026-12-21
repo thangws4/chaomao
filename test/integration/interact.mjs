@@ -47,17 +47,21 @@ if (action.startsWith('shortcut-')) {
   await enter()
   await until('document.activeElement?.value === "System default"', 'Chưa mở InputBox')
   await enter()
-} else if (action === 'open' || action === 'remove') {
+} else if (action === 'open' || action === 'remove' || action === 'remove-chat') {
+  if (action === 'remove-chat') {
+    await until(picker + '?.innerText.includes("Antigravity")', 'Thiếu tài khoản chat')
+    await send('Input.insertText', { text: 'System default' })
+  }
   await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("System default")',
     'Không có tài khoản đã thêm')
   await enter()
-  if (action === 'remove') {
+  if (action.startsWith('remove')) {
     await until(`[...document.querySelectorAll('[role="button"],button')]
       .some(b => b.textContent.includes('Chỉ xóa khỏi danh sách'))`, 'Thiếu xác nhận xóa')
     await evaluate(`[...document.querySelectorAll('[role="button"],button')]
       .find(b => b.textContent.includes('Chỉ xóa khỏi danh sách')).click()`)
   }
-} else if (['chat', 'tabs', 'serialized', 'agy', 'pick-chat'].includes(action) || /^chat-(claude|codex|agy|ui)[\w.-]*\.mjs$/.test(action)) {
+} else if (['chat', 'tabs', 'restored', 'removed', 'hidden', 'visible', 'restricted', 'agy', 'pick-chat'].includes(action) || /^chat-(claude|codex|agy|ui)[\w.-]*\.mjs$/.test(action)) {
   const entry = action.endsWith('.mjs') ? action : 'chatInteract.mjs'
   await (await import('./' + entry)).run({ action, until, enter, picker, contexts, evaluate, send })
   assert.equal(errors + violations, 0)

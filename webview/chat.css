@@ -149,6 +149,9 @@ aside { display: flex; gap: 6px; margin: 7px 2px 0; font-size: .87em }
 }
 @media (max-width: 430px) {
   header .mode { display: none }
+  .usage { flex-wrap: wrap; gap: 4px 12px }
+  .usage span { max-width: 100%; white-space: normal; flex-wrap: wrap }
+  footer .actions { flex-wrap: wrap; justify-content: end }
   .account { max-width: 38% }
   .toolbar { font-size: .95em }
 }

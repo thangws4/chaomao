@@ -2,6 +2,7 @@
 !package.json
 !package.nls.json
 !media/accounts.svg
+!media/chat.svg
 !dist/extension.cjs
 !dist/agents/claude.mjs
 !dist/agents/codex.mjs

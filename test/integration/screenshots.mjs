@@ -1,17 +1,20 @@
 import { cp, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { host } from './host.mjs'
+import { host, versions } from './host.mjs'
 
-if (process.argv.includes('--chat')) {
-  const output = resolve('docs/reviews/chat-c5')
+for (const version of versions) {
+  const chat = process.argv.includes('--chat')
+  const output = resolve('out/screenshots', chat ? 'chat' : 'accounts', version)
   await mkdir(output, { recursive: true })
-  await host('1.95.0', 'suite.cjs', () => {
-    process.env.CHAT_UI_CAPTURE = output
-    return process.cwd()
-  })
-} else {
-  await mkdir('docs/reviews/phase-6', { recursive: true })
-  await host('1.95.0', 'visual.cjs', async dir => {
+  if (chat) {
+    await host(version, 'suite.cjs', () => {
+      process.env.CHAT_UI_CAPTURE = output
+      return process.cwd()
+    })
+    continue
+  }
+  await host(version, 'visual.cjs', async dir => {
+    process.env.ACCOUNTS_UI_CAPTURE = output
     // Bản sao chỉ dành cho test, không sửa dist hoặc manifest trong repo.
     for (const name of ['package.json', 'package.nls.json', 'dist', 'media', 'README.md']) {
       await cp(resolve(name), dir('demo', name), { recursive: true })

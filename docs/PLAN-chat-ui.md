@@ -53,4 +53,4 @@ Opus 5.5 review sau D1, D2 (kèm D0) và D3.
 - Chụp ảnh so sánh với `docs/reviews/tern-ref/` ở Dark Modern, Light Modern, High Contrast; bề ngang 320 và 480 px.
 
 ## 5. Nhật ký thay đổi
-- (trống)
+- 2026-12-21 · D1. Đổi hỗ trợ Restricted Mode từ tắt toàn bộ extension sang `limited` để hai view hiện thông báo tin cậy. Chỉ khởi tạo kho tài khoản, dịch vụ và CLI sau khi có trust. `workspaceState` lưu thêm tab đang chọn. Khi nâng cấp từ 0.3.0, tab đang chọn trước đây chỉ có trong trạng thái editor nên dùng tab hợp lệ đầu tiên. Lệnh `chat.resume` focus view rồi chuyển phiên hiện tại sang terminal theo hợp đồng 0.3.0. Ảnh kiểm thử của 1.106.0 và stable lưu riêng theo bản trong `out/screenshots/` để giữ nguyên ảnh review cũ.

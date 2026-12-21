@@ -22,7 +22,7 @@ exports.run = async () => {
     await vscode.workspace.getConfiguration('workbench').update('colorTheme', theme, vscode.ConfigurationTarget.Global)
     await wait(800)
     await command('notifications.clearAll')
-    const output = path.resolve(__dirname, '../../docs/reviews/phase-6', file + '.png')
+    const output = path.join(process.env.ACCOUNTS_UI_CAPTURE, file + '.png')
     const { stdout } = await promisify(execFile)(process.env.NODE_EXECUTABLE,
       [path.join(__dirname, 'devtools.mjs'), file, output], { timeout: 20000 })
     console.log(stdout.trim())

@@ -124,6 +124,7 @@ export class Session {
   }
 
   start(launch: Promise<LaunchSpec | undefined>, load?: string) {
+    this.sessionId = load
     this.task = this.run(launch, load)
   }
 
@@ -136,7 +137,6 @@ export class Session {
       if (!spec) return this.fail(l10n.t('Không tìm thấy CLI trong PATH.'))
       if (spec.notice) this.sink.put({ kind: 'notice', text: spec.notice })
       this.spec = spec
-      this.sessionId = load
       await connect(spec, this.cwd, {
         trace: this.trace,
         update: ({ sessionId, update }) => {

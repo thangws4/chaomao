@@ -12,6 +12,20 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
     }
     return
   }
+  const bar = 'document.querySelector(".part.auxiliarybar")'
+  if (action === 'hidden') {
+    await until('!' + bar + '?.offsetWidth', 'Thanh bên phụ vẫn hiện')
+    return
+  }
+  const view = `document.querySelector('.part.auxiliarybar [id="workbench.view.extension.agentChat"] .view-agentAccounts-chatView')`
+  await until(bar + '?.offsetWidth && !!' + view, 'Agent Chat không ở thanh bên phụ')
+  if (action === 'restricted' || action === 'removed') {
+    const expected = action === 'restricted' ? 'Hãy tin cậy workspace để sử dụng Agent Chat' : 'Phiên mới'
+    for (const ctx of contexts) {
+      if (await evaluate('document.body?.innerText.includes("' + expected + '") && !document.querySelector("textarea")', ctx)) return
+    }
+    assert.fail('Thiếu thông báo ' + expected)
+  }
   let frame
   for (const ctx of contexts) if (await evaluate('!!document.querySelector("footer textarea")', ctx)) frame = ctx
   assert.ok(frame, 'Không thấy chat')
@@ -24,7 +38,9 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
   }
   const ready = 'document.querySelector("footer [role=status]").textContent === "Sẵn sàng"'
   await check(ready, 'Chưa mở được phiên')
-  if (action === 'chat') {
+  if (action === 'visible') {
+    await check('!!document.querySelector(".assistant .link") && !!document.querySelector(".permission")', 'Mất nội dung khi ẩn chat')
+  } else if (action === 'chat') {
     await check('document.querySelector("aside")?.textContent.includes("không thể hoàn tác")', 'Thiếu cảnh báo quyền CLI')
     const sidebar = (await Promise.all(contexts.map(async ctx =>
       await evaluate('!!document.querySelector("main header .sort")', ctx) && ctx))).find(Boolean)
@@ -54,6 +70,10 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
     await check('document.querySelectorAll("nav span").length === 2', 'Không đủ tab')
     if (action === 'tabs') {
       assert.ok(await evaluate('!document.querySelector("article")', frame))
+      await check(`innerWidth > 0 && innerWidth <= 300 && document.querySelector("nav").scrollWidth > innerWidth &&
+        getComputedStyle(document.querySelector("nav")).overflowX === "auto" &&
+        [document.documentElement, ...document.querySelectorAll("header, main, footer, .toolbar")]
+          .every(el => el.scrollWidth <= el.clientWidth)`, 'Chat tràn ngang hoặc tab không cuộn được ở 300 px')
       // Queue selection and submit from the old tab in the same JS task.
       await evaluate(`(() => {const input=document.querySelector('textarea'); input.value='/help';
         input.dispatchEvent(new Event('input',{bubbles:true}))})()`, frame)
@@ -65,6 +85,7 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
       await click('nav span button')
       await check('!!document.querySelector(".permission")', 'Mất phiên trước reload')
     } else {
+      await check('!!document.querySelector("nav span:last-of-type.active")', 'Khôi phục sai tab đang chọn')
       await check('document.querySelector(".assistant")?.textContent.includes("blue boat") && document.querySelector(".user")?.textContent.includes("Reply with")', 'Thiếu lịch sử load')
       await click('nav .active button:last-child')
       await check('document.querySelectorAll("nav span").length === 1 && !!document.querySelector(".assistant")', 'Tab thứ hai chưa load')

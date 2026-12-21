@@ -4,7 +4,7 @@
 
 ## Mở phiên
 
-`agentAccounts.openChat` nhận mã tài khoản cục bộ tùy chọn. Nếu thiếu, host mở QuickPick. Cần workspace tin cậy. Một panel Agent Chat chứa nhiều tab độc lập, mỗi tab sở hữu một `Session`, một cwd và một tiến trình ACP. Nút ▶ và `agentAccounts.openTerminal` dùng TerminalManager.
+`agentAccounts.openChat` nhận mã tài khoản cục bộ tùy chọn. Nếu thiếu, host mở QuickPick. Cần workspace tin cậy. View `agentAccounts.chatView` trong Secondary Side Bar chứa nhiều tab độc lập, mỗi tab sở hữu một `Session`, một cwd và một tiến trình ACP. Nút ▶ và `agentAccounts.openTerminal` dùng TerminalManager.
 
 [agents.ts](../src/chat/agents.ts) là nơi duy nhất đăng ký `Record<ProviderId, Agent>`. `launchSpec(root, account, adapter, signal)` kiểm tra provider và cổng cô lập v1, tìm CLI tuyệt đối, chuẩn bị home và gọi factory với env cho process. Nếu thiếu CLI, hàm trả undefined và phiên báo lỗi. Giá trị null trong env xóa biến kế thừa. Không ghép lệnh shell, không chuyển nhãn tài khoản vào argv.
 
@@ -51,7 +51,7 @@ Factory `(cli, bundle, env, version?) => LaunchSpec` tạo state riêng cho từ
 - [patch.ts](../src/chat/patch.ts) lọc nội dung tích lũy trước khi gửi. Văn bản tự do (tin nhắn, thinking, tiêu đề và output tool, plan, lỗi, vùng chọn editor) qua `displayText`: giữ nguyên câu, code, URL và mọi đường dẫn, chỉ che chuỗi có tiền tố secret. Nhãn và tên (tài khoản, đính kèm, cửa sổ usage, lựa chọn header) qua `display`: che thêm đường dẫn tuyệt đối ngoài các root. Usage trực tiếp từ provider gộp theo `key` của cửa sổ (`mergeWindows`): provider có thể chỉ gửi cửa sổ thay đổi. Giữ phép thay toàn item để lọc được mẫu bị chia giữa nhiều chunk. Không chuyển env, rawInput, rawOutput dạng object, metadata ACP, khóa tài khoản hoặc sessionId sang giao diện. Chỉ chuyển vị trí tương đối trong cwd. Bất kỳ thao tác mở tệp nào cũng phải kiểm tra lại trên host. Log tùy chọn chỉ gồm chiều và tên RPC đã kiểm tra. Xóa cả APP_SERVER_LOGS và CLAUDE_AGENT_LOGS trước khi chạy adapter.
 - [protocol.ts](../src/chat/protocol.ts) là nguồn kiểu chung. Sau ready, snapshot thay toàn bộ state và cung cấp strings. Mỗi patch mang danh sách tabs, active và patches theo tab. Mỗi phần tử trong items thay toàn bộ item tại chỉ số id bằng applyPatch. PatchQueue gộp thay đổi trong 33 ms. Mảng items rỗng không xóa lịch sử. Xóa cache khi tab biến mất. Tab có readOnly, queued và canResume. Trạng thái gồm starting, idle, running, permission, stopping, failed.
 - `Tab.header` mang provider và nhãn account, gói và windows, mode/modes, model/modelOption/models (kể cả nhóm trong configOptions), commands, image và context `{ used, size }`. C5 chỉ tính % khi size dương. Dữ liệu có thể vắng khi CLI chưa gửi.
-- [panel.ts](../src/chat/panel.ts) kiểm trust, validate, tab, cwd và trạng thái. Chỉ prompt/enqueue có thể đến sau khi đã đổi tab và vẫn gửi đúng phiên đích. Chọn quyền chỉ trên tab hiện tại, card chưa xử lý đầu tiên. optionId và resolved trên webview là chuỗi chỉ số cục bộ, -1 chỉ hủy. Host giữ optionId thật.
+- [view.ts](../src/chat/view.ts) kiểm trust, validate, tab, cwd và trạng thái. Chỉ prompt/enqueue có thể đến sau khi đã đổi tab và vẫn gửi đúng phiên đích. Chọn quyền chỉ trên tab hiện tại, card chưa xử lý đầu tiên. optionId và resolved trên webview là chuỗi chỉ số cục bộ, -1 chỉ hủy. Host giữ optionId thật.
 - [ui/](../src/chat/ui/) nhận UiMessage qua receive, chuẩn bị prompt qua submit và gửi HostMessage qua post. Kiểu chuẩn và validate ở [protocol.ts](../src/chat/protocol.ts) ghép luôn [kiểu và validator riêng UI](../src/chat/ui/protocol.ts). Host xử lý copy và phản hồi submitted qua giao thức UI. Tất cả yêu cầu trừ ready/new có tab, không gửi mã tài khoản, cwd hoặc sessionId. Validator từ chối khóa thừa kể cả trong đính kèm.
 
 | Webview → host | Kết quả |
@@ -63,11 +63,11 @@ Factory `(cli, bundle, env, version?) => LaunchSpec` tạo state riêng cho từ
 | link(value), insert(text), openDiff(id, index) | Kiểm link file:line[:column], hỏi trước khi mở HTTP(S), chèn code vào editor trong cwd. id là item tool, index tính từ 0 trong diffs đã lọc. Host giữ oldText/newText, gửi path, added, removed, diffId và mở vscode.diff bằng tài liệu ảo. |
 | history, load(id) | history(tab, entries) lấy trang đầu session/list trong cwd hoặc các phiên đã lưu còn mở của cùng tài khoản. id là khóa ngẫu nhiên chỉ dùng trong danh sách gần nhất của tab. Chọn tab đã mở hoặc gọi session/load ở tab mới. |
 
-- [serializer.ts](../src/chat/serializer.ts) chỉ nhận danh sách khóa tab ngẫu nhiên và active từ setState. workspaceState giữ liên kết với fingerprint tài khoản, cwd và sessionId ACP. Chỉ khôi phục khi tài khoản và thư mục còn khớp. session/load phát lại lịch sử. Reload riêng webview chỉ cần snapshot từ host. Đóng panel xóa bản ghi workspaceState, deactivate giữ để reload.
+- [tabs.ts](../src/chat/tabs.ts) lưu danh sách khóa tab ngẫu nhiên, tab đang chọn, fingerprint tài khoản, cwd và sessionId ACP trong workspaceState. Host chỉ khôi phục một lần ở workspace tin cậy khi tài khoản và thư mục còn khớp. session/load phát lại lịch sử sau Reload Window. Khi ẩn hoặc hủy view, host giữ các phiên và gửi snapshot khi view hiện lại. Đóng tab xóa bản ghi tương ứng, deactivate giữ bản ghi để reload.
 
 ## Chạy kiểm thử và thêm fixture
 
-Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, sau đó `xvfb-run -a pnpm test:integration` cho 1.95.0 và stable. Đặt VSCODE_VERSION khi cần chạy riêng. Bộ integration tạo HOME, workspace và CLI giả, dùng X11, kiểm initialize của hai bundle với home trống, mở chat bằng agy giả, thao tác qua CDP và reload cửa sổ. Không cần tài khoản thật.
+Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, sau đó `xvfb-run -a pnpm test:integration` cho 1.106.0 và stable. Đặt VSCODE_VERSION khi cần chạy riêng. Bộ integration tạo HOME, workspace và CLI giả, dùng X11, kiểm initialize của hai bundle với home trống, mở chat bằng agy giả, thao tác qua CDP và reload cửa sổ. Không cần tài khoản thật.
 
 [acpAgent.mjs](../test/fakes/acpAgent.mjs) là chương trình stdio chỉ trong test. Trong unit test tạo Session với đối số đầu là đường dẫn cwd tạm, gọi start với Promise của LaunchSpec gồm process.execPath, args là đường dẫn tuyệt đối tới file giả, env rỗng trong HOME tạm và mode default. Xem [chat.test.ts](../test/unit/chat.test.ts). Đợi idle, gọi prompt và luôn await dispose trong finally.
 

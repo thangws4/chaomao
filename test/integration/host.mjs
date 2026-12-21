@@ -7,6 +7,8 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 
+export const versions = process.env.VSCODE_VERSION ? [process.env.VSCODE_VERSION] : ['1.106.0', 'stable']
+
 export async function host(version, suite, prepare) {
   const manifest = JSON.parse(await readFile('package.json', 'utf8'))
   const home = await mkdtemp(resolve(tmpdir(), 'agent-host-'))
@@ -19,6 +21,7 @@ export async function host(version, suite, prepare) {
     if (suite === 'suite.cjs') await writeFile(dir('version-failure'), '')
     for (const cli of ['claude', 'codex', 'agy']) {
       await writeFile(dir('bin', cli), `#!/bin/sh
+if [ -n "$RESTRICTED" ]; then touch "$HOME/cli-called"; exit 2; fi
 if [ -n "$CHECK_BUNDLE" ] && [ "$1" != "--version" ]; then
   if [ "\${ELECTRON_RUN_AS_NODE+x}" = x ]; then echo leak > "$HOME/$CHECK_BUNDLE-env"
   else echo clean > "$HOME/$CHECK_BUNDLE-env"; fi
@@ -62,6 +65,7 @@ if [ "$1" = "app-server" ]; then
 fi
 if [ "${cli}" = agy ] && [ "$1" = acp ]; then
   test -z "$CODEX_HOME$CLAUDE_CONFIG_DIR" && test "$PWD" = "$HOME/work" || exit 2
+  echo $$ >> "$HOME/agents"
   exec "$NODE_EXECUTABLE" "$FAKE_AGENT"
 fi
 if [ "$#" -ne 0 ]; then exit 1; fi
@@ -86,6 +90,7 @@ read -r input
     const data = dir('data')
     await mkdir(dir('data/User'), { recursive: true })
     await writeFile(dir('data/User/settings.json'), JSON.stringify({
+      'security.workspace.trust.startupPrompt': 'never',
       'search.exclude': { '**/hidden-search/**': true, '**/*.{tmp,bak}': true }, 'files.exclude': { '**/hidden-files/**': true },
       'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Default Dark+',
       'window.dialogStyle': 'custom', 'window.titleBarStyle': 'custom',
@@ -113,23 +118,31 @@ read -r input
       process.env.FAKE_AGENT = resolve('test/fakes/acpAgent.mjs')
       await mkdir(dir('driver'))
       await writeFile(dir('driver/package.json'), JSON.stringify({
-        name: 'account-test-driver', publisher: 'local', version: '1.0.0', engines: { vscode: '^1.95.0' },
+        name: 'account-test-driver', publisher: 'local', version: '1.0.0', engines: { vscode: '^1.106.0' },
+        capabilities: { untrustedWorkspaces: { supported: true } },
         activationEvents: ['onStartupFinished'], main: './driver.cjs'
       }))
       await copyFile('test/integration/driver.cjs', dir('driver/driver.cjs'))
       process.env.TEST_SUITE = resolve('test/integration', suite)
       const paths = [dir('driver'), ...[development].flat()]
-      const child = spawn(executable, [...launchArgs, '--no-sandbox', '--disable-updates', '--skip-welcome',
-        '--skip-release-notes', '--disable-workspace-trust', ...paths.map(p => '--extensionDevelopmentPath=' + p)],
-      { stdio: 'ignore', detached: true, env: { ...process.env } })
-      const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 150000)
-      try {
-        await once(child, 'close')
-        const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
-        if (!result.startsWith('PASS ')) throw new Error(result)
-        console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
-          ' · activate · add · CLI recovery · openTerminal · reuse · Shift · chat tabs · permission · cancel · reload · cleanup · env · remove · simulated login · quota')
-      } finally { clearTimeout(timer) }
+      for (const restricted of [false, true]) {
+        await rm(dir('result'), { force: true })
+        const child = spawn(executable, [...launchArgs, '--no-sandbox', '--disable-updates', '--skip-welcome',
+          '--skip-release-notes', ...(restricted ? [] : ['--disable-workspace-trust']), ...paths.map(p => '--extensionDevelopmentPath=' + p)],
+        { stdio: 'ignore', detached: true, env: { ...process.env, RESTRICTED: restricted ? '1' : '' } })
+        const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 150000)
+        try {
+          await once(child, 'close')
+          const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
+          if (!result.startsWith('PASS ')) throw new Error(result)
+          if (restricted) {
+            console.log(result + ' · Restricted Mode')
+            continue
+          }
+          console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +
+            ' · activate · add · CLI recovery · openTerminal · reuse · Shift · secondary sidebar · hide/show · chat tabs · permission · cancel · reload · cleanup · env · remove · simulated login · quota')
+        } finally { clearTimeout(timer) }
+      }
       return
     }
     await runTests({
