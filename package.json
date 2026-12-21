@@ -11,7 +11,7 @@
     "Other"
   ],
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.106.0"
   },
   "extensionKind": [
     "workspace"
@@ -20,12 +20,12 @@
   "type": "module",
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": false,
+      "supported": "limited",
       "description": "%trust%"
     }
   },
   "activationEvents": [
-    "onWebviewPanel:agentAccounts.chat",
+    "onView:agentAccounts.chatView",
     "onView:agentAccounts.sidebar",
     "onCommand:agentAccounts.openTerminal",
     "onCommand:agentAccounts.addAccount",
@@ -42,6 +42,13 @@
           "title": "Agent Accounts",
           "icon": "media/accounts.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "agentChat",
+          "title": "Agent Chat",
+          "icon": "media/chat.svg"
+        }
       ]
     },
     "views": {
@@ -50,6 +57,13 @@
           "type": "webview",
           "id": "agentAccounts.sidebar",
           "name": "%accounts%"
+        }
+      ],
+      "agentChat": [
+        {
+          "type": "webview",
+          "id": "agentAccounts.chatView",
+          "name": "%chatView%"
         }
       ]
     },
@@ -71,41 +85,47 @@
         "command": "agentAccounts.chat.resume",
         "title": "%resume%",
         "category": "Agent Accounts",
-        "enablement": "isWorkspaceTrusted && activeWebviewPanelId == agentAccounts.chat"
+        "enablement": "isWorkspaceTrusted && focusedView == agentAccounts.chatView"
       },
       {
         "command": "agentAccounts.openTerminal",
         "title": "%open%",
         "category": "Agent Accounts",
-        "icon": "$(terminal)"
+        "icon": "$(terminal)",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.addAccount",
         "title": "%add%",
         "category": "Agent Accounts",
-        "icon": "$(add)"
+        "icon": "$(add)",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.remove",
         "title": "%remove%",
-        "category": "Agent Accounts"
+        "category": "Agent Accounts",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.refresh",
         "title": "%refresh%",
         "category": "Agent Accounts",
-        "icon": "$(refresh)"
+        "icon": "$(refresh)",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.sort",
         "title": "%sort%",
         "category": "Agent Accounts",
-        "icon": "$(list-ordered)"
+        "icon": "$(list-ordered)",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.openTestTerminal",
         "title": "%testTerminal%",
-        "category": "Agent Accounts"
+        "category": "Agent Accounts",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "menus": {
@@ -138,13 +158,13 @@
         "command": "agentAccounts.openChat",
         "key": "ctrl+escape",
         "mac": "cmd+escape",
-        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat)"
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || focusedView == agentAccounts.chatView)"
       },
       {
         "command": "agentAccounts.openTerminal",
         "key": "ctrl+escape",
         "mac": "cmd+escape",
-        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat)"
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || focusedView == agentAccounts.chatView)"
       }
     ],
     "configuration": {
@@ -266,7 +286,7 @@
     "@agentclientprotocol/sdk": "2.15.0",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^20.17.0",
-    "@types/vscode": "~1.95.0",
+    "@types/vscode": "~1.106.0",
     "@vscode/test-electron": "^2.5.0",
     "@vscode/vsce": "^3.3.0",
     "diff": "9.0.0",

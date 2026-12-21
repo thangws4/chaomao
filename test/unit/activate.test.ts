@@ -13,7 +13,7 @@ const host = vi.hoisted(() => {
       showErrorMessage: vi.fn(async () => undefined)
     },
     l10n: { t: (value: string) => value },
-    workspace: { getConfiguration: vi.fn() }
+    workspace: { isTrusted: true, getConfiguration: vi.fn() }
   }
 })
 vi.mock('vscode', () => host)
@@ -27,7 +27,9 @@ it.each(['relative', 'future'])('activation hạn chế vẫn báo lỗi và đ�
   await activate({ globalState, subscriptions: [] } as unknown as ExtensionContext)
   expect(host.window.showErrorMessage).toHaveBeenCalledWith(
     expect.stringContaining(problem === 'future' ? 'phiên bản' : 'homeRoot'), 'Mở cài đặt')
-  expect(host.window.registerWebviewViewProvider).toHaveBeenCalledOnce()
+  expect(host.window.registerWebviewViewProvider).toHaveBeenCalledTimes(2)
+  expect(host.window.registerWebviewViewProvider).toHaveBeenCalledWith('agentAccounts.chatView', expect.anything(),
+    { webviewOptions: { retainContextWhenHidden: true } })
   for (const name of ['remove', 'refresh', 'addAccount', 'openTerminal']) {
     expect(host.commands.registerCommand).toHaveBeenCalledWith('agentAccounts.' + name, expect.any(Function))
   }

@@ -1,11 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { l10n, Uri, ViewColumn, window, workspace, type ExtensionContext, type WebviewPanel } from 'vscode'
+import { commands, l10n, Uri, window, workspace, type ExtensionContext, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from '../core/types'
 import { ChangeEvent } from '../core/event'
 import { launchSpec } from './agents'
 import { display, displayText, PatchQueue, project, projectHeader } from './patch'
 import { validate, type HostMessage, type TabUsage } from './protocol'
-import { owner, Serializer, viewType } from './serializer'
+import { ChatTabs, owner } from './tabs'
 import { Session } from './session'
 import { chatStrings } from './strings'
 import { canResume, type Resume } from '../core/terminalManager'
@@ -14,14 +14,16 @@ import { folders } from './workspace'
 
 interface Entry { account: Account; session: Session }
 
-export class ChatPanel {
+export const chatViewId = 'agentAccounts.chatView'
+
+export class ChatView implements WebviewViewProvider {
   private readonly activity = new ChangeEvent()
   private readonly turns = new ChangeEvent<string>()
   readonly onActivity = this.activity.subscribe
   readonly onTurnEnded = this.turns.subscribe
 
-  private panel?: WebviewPanel
-  private readonly ui = new ChatUi(message => { void this.panel?.webview.postMessage(message) })
+  private view?: WebviewView
+  private readonly ui = new ChatUi(message => { void this.view?.webview.postMessage(message) })
   private editorTab?: string
   private ready = false
   private selection?: { tab: string; text: string }
@@ -29,7 +31,8 @@ export class ChatPanel {
   private readonly entries = new Map<string, Entry>()
   private readonly closing = new Map<Promise<void>, string>()
   private readonly queue = new PatchQueue(batch => this.send(batch))
-  private readonly serializer: Serializer
+  private readonly tabs: ChatTabs
+  private restored = false
   private disposed = false
 
   constructor(private readonly context: ExtensionContext, private readonly accounts: () => Account[],
@@ -37,13 +40,27 @@ export class ChatPanel {
     private readonly terminal: (id: string, resume?: Resume) => void,
     private readonly usage: (id: string) => TabUsage,
     private readonly report: (id: string, usage: TabUsage) => void) {
-    this.serializer = new Serializer(context.workspaceState)
-    context.subscriptions.push(this.serializer.register(accounts, (panel, records, active) => {
-      if (this.disposed || this.panel) return panel.dispose()
-      this.attach(panel)
-      for (const r of records) this.add(r.account, r.cwd, r.id, r.sessionId)
-      this.active = active
-    }))
+    this.tabs = new ChatTabs(context.workspaceState)
+  }
+
+  private restore() {
+    if (this.restored || this.disposed || !workspace.isTrusted) return
+    this.restored = true
+    const { tabs, active } = this.tabs.restore(this.accounts(), folders())
+    for (const r of tabs) this.add(r.account, r.cwd, r.id, r.sessionId)
+    if (this.entries.has(active)) this.active = active
+  }
+
+  private async focus() {
+    await commands.executeCommand(chatViewId + '.focus')
+    // VS Code may finish the focus command before resolving the webview.
+    this.restore()
+  }
+
+  async resume() {
+    if (!workspace.isTrusted) return
+    await this.focus()
+    await this.terminalAction('resume')
   }
 
   isRunning(accountId: string) {
@@ -54,7 +71,7 @@ export class ChatPanel {
   }
 
   refresh() {
-    if (this.panel) this.queue.schedule()
+    if (this.view) this.queue.schedule()
   }
 
   async sendSelection() {
@@ -62,18 +79,22 @@ export class ChatPanel {
     if (!workspace.isTrusted || !editor || editor.selection.isEmpty) return
     const text = editor.document.getText(editor.selection)
     if (text.length > 100000) return void window.showWarningMessage(l10n.t('Vùng chọn quá dài.'))
-    if (!this.panel && !await this.open()) return
-    if (!this.panel || !this.active) return
+    await this.focus()
+    if (!this.active) {
+      if (!await this.open()) return
+      // Publish the new tab before its selection, even if the patch timer has not fired.
+      this.send(new Map())
+    }
+    if (!this.active || this.disposed || !workspace.isTrusted) return
     this.selection = { tab: this.active, text: displayText(text) }
-    this.panel.reveal(this.panel.viewColumn)
     this.flushSelection()
   }
 
   private flushSelection() {
-    if (!this.ready || !this.panel || !this.selection) return
+    if (!this.ready || !this.view?.visible || !this.selection) return
     const message: HostMessage = { type: 'selection', ...this.selection }
     this.selection = undefined
-    void this.panel.webview.postMessage(message)
+    void this.view.webview.postMessage(message)
   }
 
   async open(id?: string, preferredCwd?: string) {
@@ -89,10 +110,10 @@ export class ChatPanel {
       return
     }
     const selected = id ?? (await window.showQuickPick(choices, { title: l10n.t('Mở trò chuyện') }))?.id
+    if (!selected || this.disposed || !workspace.isTrusted) return
+    await this.focus()
     const account = this.accounts().find(a => a.id === selected)
     if (!account || this.disposed || !workspace.isTrusted || !folders().includes(cwd)) return
-    if (this.panel) this.panel.reveal(this.panel.viewColumn)
-    else this.attach(window.createWebviewPanel(viewType, 'Agent Chat', ViewColumn.Beside))
     this.add(account, cwd, randomUUID())
     return true
   }
@@ -117,7 +138,7 @@ export class ChatPanel {
     this.queue.schedule()
   }
 
-  async terminalAction(action: 'login' | 'resume') {
+  private async terminalAction(action: 'login' | 'resume') {
     const tab = this.active
     const entry = this.entries.get(tab)
     if (!workspace.isTrusted || !entry) return
@@ -134,9 +155,12 @@ export class ChatPanel {
     }
   }
 
-  private attach(panel: WebviewPanel) {
-    this.panel = panel
-    const web = panel.webview
+  resolveWebviewView(view: WebviewView) {
+    if (this.disposed || !workspace.isTrusted) return
+    this.restore()
+    this.ready = false
+    this.view = view
+    const web = view.webview
     const dist = Uri.joinPath(this.context.extensionUri, 'dist', 'webview')
     web.options = { enableScripts: true, localResourceRoots: [dist] }
     const editor = () => {
@@ -151,7 +175,7 @@ export class ChatPanel {
       })
     ]
     const listener = web.onDidReceiveMessage((m: unknown) => {
-      if (this.panel !== panel) return
+      if (this.view !== view) return
       if (!workspace.isTrusted || !validate(m)) {
         // Even a rejected message must release the draft lock for a known tab.
         if (m && typeof m === 'object' && 'type' in m && (m.type === 'prompt' || m.type === 'enqueue') &&
@@ -177,7 +201,7 @@ export class ChatPanel {
         return void this.ui.submit(entry.session, m)
       }
       if (!entry) return
-      if (m.type === 'select') { this.active = m.tab; this.queue.schedule(); return }
+      if (m.type === 'select') { this.active = m.tab; this.save(); this.queue.schedule(); return }
       if (m.type === 'close') return void this.remove(m.tab)
       const { session, account } = entry
       if (!folders().includes(session.cwd)) return
@@ -204,17 +228,20 @@ export class ChatPanel {
         }
       }
     })
-    const visibility = panel.onDidChangeViewState(() => { if (!panel.visible) this.ready = false })
-    panel.onDidDispose(() => {
+    const visibility = view.onDidChangeVisibility(() => {
+      if (this.view === view && view.visible && this.ready) {
+        this.send()
+        this.ui.settings()
+        this.flushSelection()
+      }
+    })
+    view.onDidDispose(() => {
       visibility.dispose()
       for (const subscription of subscriptions) subscription.dispose()
       listener.dispose()
-      if (this.panel === panel) {
-        if (!this.disposed) this.serializer.save([])
+      if (this.view === view) {
         this.ready = false
-        this.selection = undefined
-        this.panel = undefined
-        this.clear()
+        this.view = undefined
       }
     })
     const resource = (name: string) => web.asWebviewUri(Uri.joinPath(dist, name))
@@ -225,8 +252,15 @@ export class ChatPanel {
 <body><script nonce="${nonce}" src="${resource('chat.js')}"></script></body></html>`
   }
 
+  private save() {
+    if (!this.restored || this.disposed) return
+    this.tabs.save([...this.entries].flatMap(([id, { account, session }]) => session.sessionId ?
+      [{ id, owner: owner(account), cwd: session.cwd, sessionId: session.sessionId }] : []), this.active)
+  }
+
   private send(batch?: Map<string, Set<number>>) {
-    if (!this.panel) return
+    this.save()
+    if (!this.ready || !this.view?.visible) return
     const entries = [...this.entries]
     const roots = folders()
     const tabs = entries.map(([id, { account, session }]) => ({
@@ -242,11 +276,9 @@ export class ChatPanel {
       const items = changes ? [...changes].map(i => all[i]) : all
       return [{ tab, items: items.map(item => project(item, session.cwd, roots)) }]
     })
-    this.serializer.save(entries.flatMap(([id, { account, session }]) => session.sessionId ?
-      [{ id, owner: owner(account), cwd: session.cwd, sessionId: session.sessionId }] : []))
     const payload = { tabs, patches, active: this.active }
     const message: HostMessage = batch ? { type: 'patch', ...payload } : { type: 'snapshot', ...payload, strings: chatStrings() }
-    void this.panel.webview.postMessage(message)
+    void this.view.webview.postMessage(message)
     if (!batch || this.editorTab !== this.active) {
       this.editorTab = this.active
       const current = this.entries.get(this.active)
@@ -263,9 +295,10 @@ export class ChatPanel {
     this.closing.set(task, entry.account.id)
     void task.finally(() => this.closing.delete(task))
     if (this.active === id) this.active = [...this.entries.keys()].at(-1) ?? ''
-    if (this.panel) {
-      if (!this.entries.size) this.panel.dispose()
-      else this.queue.schedule()
+    if (this.selection?.tab === id) this.selection = undefined
+    if (!this.disposed) {
+      this.save()
+      this.queue.schedule()
     }
     await task
   }
@@ -281,11 +314,11 @@ export class ChatPanel {
   }
 
   async dispose() {
-    if (!this.disposed) this.ui.dispose()
+    if (!this.disposed) { this.save(); this.ui.dispose() }
     this.activity.dispose()
     this.turns.dispose()
     this.disposed = true
-    this.panel = undefined
+    this.view = undefined
     this.clear()
     await Promise.all(this.closing.keys())
   }

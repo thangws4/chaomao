@@ -20,11 +20,12 @@ export async function run({ contexts, evaluate, until, send }) {
   assert.ok(await evaluate(`document.body.classList.contains('vscode-${theme}')`, frame), 'Sai theme')
   assert.ok(await evaluate('!!document.querySelector(".request") && !!document.querySelector(".diff")', frame), 'Thiếu quyền hoặc diff')
   const clip = await evaluate(`(() => {
-    const frames = [...document.querySelectorAll('iframe')].map(frame => frame.getBoundingClientRect())
-    const rect = frames.filter(r => r.width && r.height).sort((a,b) => b.x - a.x)[0]
+    const rect = document.querySelector('.part.auxiliarybar .view-agentAccounts-chatView')
+      ?.closest('.pane')?.querySelector('.pane-body')?.getBoundingClientRect()
+    if (!rect) return
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 }
   })()`)
-  assert.ok(clip?.width > 500, 'Không xác định được khung chat')
+  assert.ok(clip?.width === await evaluate('innerWidth', frame) && clip.height > 0, 'Không xác định được khung chat')
   const result = await send('Page.captureScreenshot', { format: 'png', clip })
   await writeFile(join(process.env.CHAT_UI_CAPTURE, mode + '.png'), Buffer.from(result.data, 'base64'))
   await send('Emulation.clearDeviceMetricsOverride')

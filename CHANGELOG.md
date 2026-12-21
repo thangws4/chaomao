@@ -1,5 +1,10 @@
 # Nhật ký phiên bản
 
+## Unreleased
+
+- Chuyển Agent Chat vào Secondary Side Bar bên phải. Dùng Ctrl+Alt+B để ẩn hoặc hiện thanh bên mà vẫn giữ phiên. Khi tải lại cửa sổ, Agent Chat khôi phục các tab và tab đang chọn.
+- Yêu cầu VS Code từ 1.106.0. Trong Restricted Mode, hai thanh bên chỉ hiện thông báo về độ tin cậy.
+
 ## 0.3.0 · 2026-12-21
 
 - Thêm Agent Chat qua ACP cho Claude Code, Codex và Antigravity. Mỗi phiên có tab, gói, hạn mức, mô hình, chế độ quyền và chỉ báo ngữ cảnh. Chat cần thư mục tin cậy.

@@ -1,12 +1,12 @@
 # Agent Accounts
 
-Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh bên của VS Code. Bấm tên tài khoản để mở **Agent Chat** bên phải. Mỗi tab kết nối với CLI của tài khoản qua Agent Client Protocol (ACP) và dùng hạn mức của gói đang đăng nhập. Nút ▶ mở giao diện gốc của CLI trong terminal VS Code.
+Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh bên của VS Code. Bấm tên tài khoản để mở **Agent Chat** trong **Secondary Side Bar** bên phải. Mỗi tab kết nối với CLI của tài khoản qua Agent Client Protocol (ACP) và dùng hạn mức của gói đang đăng nhập. Nút ▶ mở giao diện gốc của CLI trong terminal VS Code.
 
 > **Chỉ dùng cá nhân. Không phát hành lên Marketplace hoặc phân phối lại công khai.** VSIX chứa cả hai adapter ACP. Tệp `dist/agents/claude.mjs` chứa mã Claude Agent SDK của Anthropic, “All rights reserved”. Xem `ThirdPartyNotices.txt` trong gói để biết điều khoản từng thành phần.
 
 ## Cài đặt
 
-1. Dùng VS Code từ **1.95.0**. Mở một thư mục bạn tin cậy. Trong **Restricted Mode**, VS Code tắt extension vì CLI có thể sửa tệp và chạy lệnh. Chat cũng cần một thư mục làm việc khi bạn mở cửa sổ trống.
+1. Dùng VS Code từ **1.106.0**. Mở một thư mục bạn tin cậy. Trong **Restricted Mode**, hai thanh bên chỉ hiện thông báo về độ tin cậy. Extension không chạy CLI hoặc nạp phiên. Chat cũng cần một thư mục làm việc khi bạn mở cửa sổ trống.
 2. Cài những CLI cần dùng theo hướng dẫn [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli/) hoặc [Antigravity](https://antigravity.google/docs/cli/). Kiểm tra lệnh tương ứng có trong PATH của VS Code. Sau khi đổi PATH, có thể cần khởi động lại VS Code.
 3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `agent-accounts-0.3.0.vsix`. Nếu nâng cấp từ 0.2.0, hãy đóng các tab Agent Terminal cũ. Nút ▶ nay dùng terminal tích hợp.
 4. Chọn biểu tượng **Agent Accounts** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
@@ -17,11 +17,12 @@ Bản 0.3.0 được kiểm thử trên Linux x64. **Chưa kiểm chứng Window
 
 | Thao tác | Kết quả |
 |---|---|
+| Ctrl+Alt+B | Bật/tắt Secondary Side Bar. Ẩn thanh bên vẫn giữ các phiên đang chạy. |
 | Bấm tên tài khoản | Mở phiên mới trong Agent Chat theo mặc định. |
 | Ctrl+Esc (macOS dùng Cmd+Esc) hoặc nút trên thanh tiêu đề trình soạn thảo | Chọn tài khoản rồi mở theo `agentAccounts.defaultOpenMode`. Giá trị `terminal` đổi cả ba cách mở, gồm bấm tên tài khoản. |
 | 💬 hoặc **Agent Accounts → Mở trò chuyện** | Luôn mở chat. |
 | ▶ hoặc **Agent Accounts → Mở terminal** | Luôn mở terminal. Giữ Shift khi bấm ▶ hoặc tên tài khoản để tạo terminal mới. |
-| Alt+K khi đang chọn mã | Thêm văn bản vào nháp của tab chat hiện tại. Nếu chưa có panel, chọn tài khoản trước. Bạn kiểm tra rồi gửi. |
+| Alt+K khi đang chọn mã | Thêm văn bản vào nháp của tab chat hiện tại. Nếu chưa có tab, chọn tài khoản trước. Bạn kiểm tra rồi gửi. |
 
 ## Agent Chat
 
@@ -51,7 +52,7 @@ Khi có thẻ yêu cầu quyền, đọc kỹ thao tác rồi chọn nút hoặc
 
 ### Tiếp tục phiên
 
-Bấm **Lịch sử phiên** khi tab rảnh để chọn cuộc trò chuyện cùng tài khoản và thư mục. Nếu CLI không trả danh sách, chỉ các phiên có mã mà panel đang giữ mới hiện ra. Khi tải lại cửa sổ, extension yêu cầu CLI nạp lại lịch sử các tab đã lưu. Hãy lưu riêng phần nháp quan trọng trước khi tải lại.
+Bấm **Lịch sử phiên** khi tab rảnh để chọn cuộc trò chuyện cùng tài khoản và thư mục. Nếu CLI không trả danh sách, danh sách chỉ hiện các phiên đang mở có mã phiên. Lần đầu mở Agent Chat sau khi tải lại cửa sổ, extension yêu cầu CLI nạp lại lịch sử các tab đã lưu còn khớp tài khoản và thư mục. Hãy lưu riêng phần nháp quan trọng trước khi tải lại.
 
 **Mở trong terminal** đóng tab chat, đợi adapter thoát rồi mở lại phiên Claude hoặc Codex trong terminal mới cùng tài khoản và thư mục. Codex cô lập luôn dùng `--no-daemon` khi tiếp tục phiên. Nút này bị khóa với agy do chưa xác minh được việc mở đúng lịch sử trong terminal. Chat agy chỉ hỗ trợ **System default**, kể cả khi bật thử nghiệm cô lập cho terminal (M2).
 
@@ -75,7 +76,7 @@ Sau khi đăng nhập, extension kiểm tra hạn mức một lần khi cửa s�
 
 ## Dữ liệu và quyền truy cập
 
-Agent Chat lưu khóa tab ngẫu nhiên, mã phiên ACP, thư mục làm việc và dấu vân tay của tài khoản (hàm băm của nhà cung cấp, mã cục bộ và home) trong `workspaceState` để khôi phục khi tải lại cửa sổ. Webview chỉ lưu khóa tab và tab đang chọn. Khi bạn đóng panel, extension xóa các bản ghi khôi phục. Nội dung trò chuyện không nằm trong các bản ghi này. CLI có thể lưu lịch sử riêng trong home tài khoản và chạy công cụ với quyền của bạn. Đóng panel không xóa lịch sử của CLI.
+Agent Chat lưu khóa tab ngẫu nhiên, tab đang chọn, mã phiên ACP, thư mục làm việc và dấu vân tay của tài khoản (hàm băm của nhà cung cấp, mã cục bộ và home) trong `workspaceState` để khôi phục khi tải lại cửa sổ. Khi bạn đóng một tab bằng **×** hoặc xóa tài khoản, extension dừng phiên và xóa bản ghi tương ứng. Nội dung trò chuyện không nằm trong các bản ghi này. CLI có thể lưu lịch sử riêng trong home tài khoản và chạy công cụ với quyền của bạn. Đóng tab không xóa lịch sử của CLI.
 
 Extension lưu tên, nhà cung cấp, mã cục bộ, đường dẫn home riêng, thứ tự và gói dịch vụ cùng bộ nhớ đệm hạn mức trong `globalState`. Email chỉ ở bộ nhớ phiên, được gửi tới thanh bên để hiển thị. **Extension không lưu token** vào metadata, bộ nhớ đệm, log hoặc webview. CLI quản lý credential trong home hay kho bảo mật của chính nó. Trên POSIX, thư mục riêng dùng quyền `0700`. Gỡ extension không xóa home tài khoản.
 
@@ -154,7 +155,7 @@ xvfb-run -a pnpm test:visual
 xvfb-run -a pnpm test:vsix
 ```
 
-Integration và kiểm thử VSIX chạy trên 1.95.0 và stable. Dùng `VSCODE_VERSION` để chọn một bản. Mỗi lượt có thư mục dữ liệu và extension riêng, chạy trên X11. Lệnh chụp ảnh dùng Noto Sans Mono và dữ liệu mô phỏng. Lệnh cuối cài VSIX vừa đóng gói, kiểm tra phiên bản, mở terminal, kiểm tra chat với agent giả và dọn tiến trình.
+Các lệnh trên chạy trên 1.106.0 và stable. Dùng `VSCODE_VERSION` để chọn một bản. Mỗi lượt có thư mục dữ liệu và extension riêng, chạy trên X11. Lệnh chụp ảnh dùng Noto Sans Mono và dữ liệu mô phỏng, lưu riêng từng bản trong `out/screenshots/`. Thêm `--chat` để chụp Agent Chat. Lệnh cuối cài VSIX vừa đóng gói, kiểm tra phiên bản, mở terminal, kiểm tra chat với agent giả và dọn tiến trình.
 
 ### Kiểm tra thủ công trước khi dùng bản nội bộ
 

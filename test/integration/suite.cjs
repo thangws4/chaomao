@@ -42,10 +42,17 @@ exports.run = async () => {
   }
   await extension.activate()
   assert.ok(extension.isActive)
+  if (process.env.RESTRICTED) {
+    assert.equal(vscode.workspace.isTrusted, false)
+    await command('agentAccounts.chatView.focus')
+    await interact('restricted')
+    assert.equal(fs.existsSync(path.join(process.env.HOME, 'cli-called')), false)
+    return
+  }
   const chat = require('./chat.cjs')
   const reload = path.join(process.env.HOME, 'reload-window')
   if (fs.existsSync(reload)) {
-    await chat.afterReload({ interact, until, command })
+    await chat.afterReload({ interact, until, choose })
     return
   }
   const doc = await vscode.workspace.openTextDocument({ content: '' })

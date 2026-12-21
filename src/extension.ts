@@ -8,7 +8,7 @@ import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
 import { LiveUsage } from './chat/liveUsage'
-import { ChatPanel } from './chat/panel'
+import { ChatView, chatViewId } from './chat/view'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
 import { statusBar } from './ui/statusBar'
@@ -19,7 +19,7 @@ import { SidebarProvider } from './ui/sidebarProvider'
 const { commands, window, workspace, l10n } = vscode
 const settings = () => workspace.getConfiguration('agentAccounts')
 
-let sessions: ChatPanel | undefined
+let sessions: ChatView | undefined
 
 export async function deactivate() {
   await sessions?.dispose()
@@ -27,6 +27,38 @@ export async function deactivate() {
 }
 
 export async function activate(context: vscode.ExtensionContext) {
+  type Views = Awaited<ReturnType<typeof activateTrusted>>
+  let views: Views | undefined
+  const waiting = new Map<vscode.WebviewView, keyof Views>()
+  if (workspace.isTrusted) views = await activateTrusted(context)
+  else {
+    context.subscriptions.push(workspace.onDidGrantWorkspaceTrust(async () => {
+      views = await activateTrusted(context)
+      for (const [view, name] of waiting) views[name].resolveWebviewView(view)
+      waiting.clear()
+    }))
+  }
+
+  function provider(name: keyof Views): vscode.WebviewViewProvider {
+    if (views) return views[name]
+    return {
+      resolveWebviewView(view) {
+        if (views) return views[name].resolveWebviewView(view)
+        waiting.set(view, name)
+        view.onDidDispose(() => waiting.delete(view))
+        const notice = l10n.t('Hãy tin cậy workspace để sử dụng {0}. CLI có thể chạy lệnh và sửa tệp.',
+          name === 'chat' ? 'Agent Chat' : 'Agent Accounts')
+        new SidebarProvider(context.extensionUri, [], notice).resolveWebviewView(view)
+      }
+    }
+  }
+  context.subscriptions.push(
+    window.registerWebviewViewProvider('agentAccounts.sidebar', provider('sidebar')),
+    window.registerWebviewViewProvider(chatViewId, provider('chat'), { webviewOptions: { retainContextWhenHidden: true } })
+  )
+}
+
+async function activateTrusted(context: vscode.ExtensionContext) {
   const log = new Log(window.createOutputChannel('Agent Accounts'))
   context.subscriptions.push(log)
   const emails = new Map<string, string>()
@@ -86,13 +118,12 @@ export async function activate(context: vscode.ExtensionContext) {
         await commands.executeCommand('workbench.action.openSettings', 'agentAccounts.homeRoot')
       }
     }
-    context.subscriptions.push(window.registerWebviewViewProvider('agentAccounts.sidebar',
-      new SidebarProvider(context.extensionUri, [], failure)))
+    const errorView = new SidebarProvider(context.extensionUri, [], failure)
     for (const name of ['openChat', 'chat.sendSelection', 'chat.resume', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
-    return
+    return { sidebar: errorView, chat: errorView }
   }
   const lifetime = new AbortController()
   const identities = new Map<string, { controller: AbortController, done: Promise<void> }>()
@@ -144,7 +175,7 @@ export async function activate(context: vscode.ExtensionContext) {
   }
   const live = new LiveUsage()
   const snapshotFor = (id: string) => live.snapshot(id, usage.get(id))
-  const panel = sessions = new ChatPanel(context, () => store.list().filter(a => !removing.has(a.id)), providers,
+  const chat = sessions = new ChatView(context, () => store.list().filter(a => !removing.has(a.id)), providers,
     line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
     (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) },
     id => {
@@ -155,9 +186,9 @@ export async function activate(context: vscode.ExtensionContext) {
       live.report(id, value)
       update()
     })
-  context.subscriptions.push(panel)
+  context.subscriptions.push(chat)
   const run = accountCommands({
-    closeChat: id => panel.closeAccount(id),
+    closeChat: id => chat.closeAccount(id),
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
     async cancelIdentity(id) {
       const current = identities.get(id)
@@ -188,7 +219,7 @@ export async function activate(context: vscode.ExtensionContext) {
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
         email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : snapshot?.plan ?? live.plan(a.id) ?? a.identity?.plan,
-        running: panel.isRunning(a.id), terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
+        running: chat.isRunning(a.id), terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
       }
     })
     return {
@@ -205,7 +236,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const bar = statusBar(state, () => window.activeTerminal && manager.owner(window.activeTerminal))
   const sidebar = new SidebarProvider(context.extensionUri, inheritedOverrides(process.env), undefined, state,
     message => { void dispatch(message) })
-  const update = () => { sidebar.update(); bar.update(); panel.refresh() }
+  const update = () => { sidebar.update(); bar.update(); chat.refresh() }
   let detection: Promise<void> | undefined
   function detect() {
     detection ??= Promise.all([...providers].map(async ([id, provider]) => {
@@ -239,7 +270,7 @@ export async function activate(context: vscode.ExtensionContext) {
         case 'refresh':
           if (!message.accountId) void detect()
           return await run('refresh', message.accountId)
-        case 'openChat': return await panel.open(message.accountId)
+        case 'openChat': return await chat.open(message.accountId)
         case 'openTerminal': return await run('openTerminal', message.accountId, message.newTab)
         default: return await run(message.type, message.accountId)
       }
@@ -257,8 +288,8 @@ export async function activate(context: vscode.ExtensionContext) {
       lifetime.abort()
       for (const request of identities.values()) request.controller.abort()
     } },
-    panel.onActivity(() => sidebar.update()),
-    panel.onTurnEnded(id => usage.turnEnded(id)),
+    chat.onActivity(() => sidebar.update()),
+    chat.onTurnEnded(id => usage.turnEnded(id)),
     usage.onDidChange(update),
     store.onDidChange(update),
     manager.onDidChange(update),
@@ -268,10 +299,9 @@ export async function activate(context: vscode.ExtensionContext) {
     workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
-    window.registerWebviewViewProvider('agentAccounts.sidebar', sidebar),
-    commands.registerCommand('agentAccounts.chat.sendSelection', () => panel.sendSelection()),
-    commands.registerCommand('agentAccounts.chat.resume', () => panel.terminalAction('resume')),
-    commands.registerCommand('agentAccounts.openChat', (id?: unknown) => panel.open(typeof id === 'string' ? id : undefined)),
+    commands.registerCommand('agentAccounts.chat.sendSelection', () => chat.sendSelection()),
+    commands.registerCommand('agentAccounts.chat.resume', () => chat.resume()),
+    commands.registerCommand('agentAccounts.openChat', (id?: unknown) => chat.open(typeof id === 'string' ? id : undefined)),
     commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),
     commands.registerCommand('agentAccounts.refresh', (id?: unknown) =>
       dispatch({ type: 'refresh', accountId: typeof id === 'string' ? id : undefined })),
@@ -280,7 +310,7 @@ export async function activate(context: vscode.ExtensionContext) {
         run(action, typeof id === 'string' ? id : undefined)))
   )
 
-  if (context.extensionMode !== vscode.ExtensionMode.Development) return
+  if (context.extensionMode !== vscode.ExtensionMode.Development) return { sidebar, chat }
   await commands.executeCommand('setContext', 'agentAccounts.development', true)
   context.subscriptions.push(commands.registerCommand('agentAccounts.openTestTerminal', async () => {
     const terminals = manager.terminals('dev')
@@ -293,4 +323,5 @@ export async function activate(context: vscode.ExtensionContext) {
     await manager.create('dev', 'Agent Test ' + Date.now(), { AGENT_ACCOUNTS_TEST: null },
       ['node', '-e', "console.log('AGENT_ACCOUNTS_TEST' in process.env ? 'FAIL' : 'PASS')"])
   }))
+  return { sidebar, chat }
 }

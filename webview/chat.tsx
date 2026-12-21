@@ -1,6 +1,6 @@
 import { render } from 'preact'
 import type { HostMessage } from '../src/chat/protocol'
-import { api, localize, send, t } from './chat/common'
+import { localize, send, t } from './chat/common'
 import { ChatState } from './chat/state'
 import { Header, Tabs } from './chat/header'
 import { Timeline } from './chat/timeline'
@@ -14,7 +14,7 @@ function App() {
   const { tabs, active, settings } = state
   const current = tabs.find(tab => tab.id === active)
   const session = state.sessions.get(active)
-  if (!current || !session) return null
+  if (!current || !session) return <button class="empty" onClick={() => send({ type: 'new' })}>{t.newTab}</button>
   return <>
     <Tabs tabs={tabs} active={active}/>
     <Header key={'header-' + active} current={current} session={session}/>
@@ -30,9 +30,6 @@ function draw() {
 window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
   if (data.type === 'snapshot') localize(data.strings)
   state.receive(data)
-  if (data.type === 'snapshot' || data.type === 'patch') {
-    api.setState({ tabs: data.tabs.map(tab => tab.id), active: data.active })
-  }
   draw()
 })
 send({ type: 'ready' })

@@ -1,32 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import type { Memento, WebviewPanel, WebviewPanelSerializer } from 'vscode'
-import { expect, it, vi } from 'vitest'
-import { Serializer, owner } from '../../src/chat/serializer'
+import type { Memento } from 'vscode'
+import { expect, it } from 'vitest'
+import { ChatTabs, owner } from '../../src/chat/tabs'
 import { account, home, Memory } from './helpers'
 
-const host = vi.hoisted(() => ({
-  window: { registerWebviewPanelSerializer: vi.fn() },
-  workspace: { isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[] }
-}))
-vi.mock('vscode', () => host)
-
-it('khôi phục chỉ dùng bản ghi phía host còn đúng tài khoản và workspace, loại trùng', async () => {
-  host.workspace.workspaceFolders = [{ uri: { fsPath: home, scheme: 'file' } }]
+it('chỉ khôi phục đúng tài khoản, home và workspace, loại trùng cả tab lẫn phiên', () => {
   const a = account()
   const saved = { id: randomUUID(), owner: owner(a), cwd: home, sessionId: 'fake-1' }
   const elsewhere = { ...saved, id: randomUUID(), cwd: home + '-outside' }
   const wrong = { ...saved, id: randomUUID(), owner: owner({ ...a, provider: 'codex' }) }
-  const serializer = new Serializer(new Memory() as unknown as Memento)
-  serializer.save([elsewhere, wrong, saved, saved])
-  const restore = vi.fn()
-  serializer.register(() => [a], restore)
-  const handler: WebviewPanelSerializer = host.window.registerWebviewPanelSerializer.mock.calls[0][1]
-  const view = { dispose: vi.fn() } as unknown as WebviewPanel
-  const state = { tabs: [wrong.id, saved.id, elsewhere.id], active: wrong.id, sessionId: 'forged' }
-  await handler.deserializeWebviewPanel(view, state)
-  expect(restore).toHaveBeenCalledWith(view, [{ ...saved, account: a }], saved.id)
-  host.workspace.isTrusted = false
-  await handler.deserializeWebviewPanel(view, state)
-  expect(restore).toHaveBeenCalledOnce()
-  expect(view.dispose).toHaveBeenCalledOnce()
+  const tabs = new ChatTabs(new Memory() as unknown as Memento)
+  tabs.save([elsewhere, wrong, saved, { ...saved, sessionId: 'fake-2' }, { ...saved, id: randomUUID() }], wrong.id)
+  expect(tabs.restore([a], [home])).toEqual({ tabs: [{ ...saved, account: a }], active: saved.id })
+  expect(tabs.restore([{ ...a, homeDir: home }], [home]).tabs).toEqual([])
+})
+
+it('đọc được bản ghi 0.3.0, bỏ dữ liệu lỗi và chọn tab hợp lệ đầu tiên', async () => {
+  const a = account()
+  const saved = { id: randomUUID(), owner: owner(a), cwd: home, sessionId: 'fake-1' }
+  const state = new Memory()
+  await state.update('agentAccounts.chat.v1', [null, { ...saved, sessionId: '' }, saved])
+  const tabs = new ChatTabs(state as unknown as Memento)
+  expect(tabs.restore([a], [home])).toEqual({ tabs: [{ ...saved, account: a }], active: saved.id })
 })
