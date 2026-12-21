@@ -10,7 +10,7 @@ const host = vi.hoisted(() => {
   const subscription = () => ({ dispose() {} })
   const view = {
     webview: { asWebviewUri: String, onDidReceiveMessage: vi.fn<(listener: (message: unknown) => void) => ReturnType<typeof subscription>>(subscription), postMessage: vi.fn() },
-    visible: true, onDidDispose: vi.fn(), onDidChangeVisibility: subscription
+    visible: true, onDidDispose: vi.fn(), onDidChangeVisibility: vi.fn<(listener: () => void) => ReturnType<typeof subscription>>(subscription)
   }
   return {
     view, Uri: { joinPath: () => 'resource' }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
@@ -139,4 +139,32 @@ it('reload giữ nguyên hai mã phiên và tab đang chọn cả khi resolve l�
       type: 'snapshot', active: saved[0].id
     }))
   } finally { start.mockRestore(); await next.chat.dispose() }
+})
+
+it('giới hạn focus theo view, giữ patch khi ẩn và không gửi lại lịch sử khi hiện', async () => {
+  const { chat, attach } = setup()
+  const { view, commands } = host
+  const focus = { type: 'focus', focused: true }
+  const last = () => commands.executeCommand.mock.calls.at(-1)
+  try {
+    const receive = attach()
+    const visibility = view.onDidChangeVisibility.mock.calls.at(-1)![0]
+    receive(focus)
+    expect(last()).toEqual(['setContext', 'agentAccounts.chatFocused', true])
+    view.visible = false
+    visibility()
+    expect(last()).toEqual(['setContext', 'agentAccounts.chatFocused', false])
+    receive(focus)
+    expect(last()).toEqual(['setContext', 'agentAccounts.chatFocused', false])
+    view.webview.postMessage.mockClear()
+    chat.refresh()
+    await vi.waitFor(() => expect(view.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'patch' })))
+    view.visible = true
+    visibility()
+    expect(last()).toEqual(['setContext', 'agentAccounts.chatVisible', true])
+    expect(view.webview.postMessage).toHaveBeenCalledOnce()
+    view.onDidDispose.mock.calls.at(-1)![0]()
+    receive(focus)
+    expect(last()).toEqual(['setContext', 'agentAccounts.chatFocused', false])
+  } finally { view.visible = true; await chat.dispose() }
 })

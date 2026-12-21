@@ -12,7 +12,7 @@ for (const version of versions) {
       return process.cwd()
     })
     if (process.argv.includes('--review')) {
-      await cp(output, resolve('docs/reviews/chat-d2'), { recursive: true })
+      await cp(output, resolve('docs/reviews/chat-d3'), { recursive: true })
     }
     continue
   }

@@ -15,7 +15,45 @@ async function enter() {
     { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
 }
 const picker = 'document.querySelector(".quick-input-widget")'
-if (action.startsWith('shortcut-')) {
+if (action === 'grant-trust') {
+  const trust = `[...document.querySelectorAll('.workspace-trust-editor .monaco-button')].find(b => b.innerText.trim() === 'Trust')`
+  await until('!!' + trust, 'Thiếu nút Trust')
+  await evaluate(trust + '.click()')
+} else if (action === 'resume-palette') {
+  let frame
+  for (const ctx of contexts) if (await evaluate('!!document.querySelector("footer textarea")', ctx)) frame = ctx
+  assert.ok(frame, 'Thiếu ô nhập chat')
+  const origin = await evaluate(`(() => {
+    const r = document.querySelector('.part.auxiliarybar .view-agentAccounts-chatView')
+      .closest('.pane').querySelector('.pane-body').getBoundingClientRect()
+    return [r.x, r.y]
+  })()`)
+  async function focusInput() {
+    const [x, y] = await evaluate(`(() => {
+      const r = document.querySelector('footer textarea').getBoundingClientRect()
+      return [r.x + r.width / 2, r.y + r.height / 2]
+    })()`, frame)
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent',
+      { type, x: origin[0] + x, y: origin[1] + y, button: 'left', clickCount: 1 })
+    await until('document.hasFocus() && document.activeElement.matches("textarea")', 'Chưa focus ô nhập chat', frame)
+  }
+  async function key(key, windowsVirtualKeyCode, modifiers = 0) {
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent',
+      { type, key, code: key, modifiers, windowsVirtualKeyCode })
+  }
+  await focusInput()
+  await key('Escape', 27, 2)
+  await until(picker + '?.offsetHeight && ' + picker + '.innerText.includes("Mở trò chuyện")', 'Ctrl+Esc từ ô nhập không mở picker')
+  await key('Escape', 27)
+  await until('!' + picker + '?.offsetHeight', 'Picker chưa đóng')
+  await focusInput()
+  await key('F1', 112)
+  await until(picker + '?.offsetHeight && document.activeElement.value === ">"', 'Thiếu Command Palette')
+  const title = 'Mở phiên chat trong terminal'
+  await send('Input.insertText', { text: title })
+  await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("' + title + '")', 'Thiếu lệnh resume')
+  await enter()
+} else if (action.startsWith('shortcut-')) {
   const chat = action === 'shortcut-chat'
   const icon = chat ? 'comment-discussion' : 'terminal'
   await until(`!!document.querySelector('.editor-actions .codicon-${icon}')`, 'Sai nút editor/title')

@@ -1,16 +1,19 @@
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Tab } from '../../src/chat/protocol'
-import { duration, format, Icon, send, t } from './common'
+import { duration, format, Icon, send, t, useClock } from './common'
 import { lastItem, pageSize, type Item } from './reader'
 import type { Conversation } from './state'
 
-export function Agent({ item }: { item: Item<'subagent'> }) {
-  const label = {
+export function agentStatus(item: Item<'subagent'>) {
+  return {
     pending: t.tool.pending, completed: t.tool.completed, failed: t.tool.failed, running: t.tool.in_progress,
     cancelled: t.cancelled, disconnected: t.disconnected, idle: t.idle, requires_action: t.requiresAction, unknown: t.unknown
   }[item.state]
-  return <div class="agent"><div class="toolbar"><Icon name="organization"/>{t.subagent} · {item.name}
-    <small class={item.state}>{label}</small></div><div>{item.task}</div></div>
+}
+
+function Agent({ item, count }: { item: Item<'subagent'>; count?: number }) {
+  return <span class="agent"><span class="toolbar"><Icon name="organization"/>{t.subagent}{count && ' (' + count + ')'} · {item.name}
+    <small class={item.state}>{agentStatus(item)}</small></span><span>{item.task}</span></span>
 }
 
 export function Tray({ session, current, redraw, compact }: {
@@ -24,6 +27,7 @@ export function Tray({ session, current, redraw, compact }: {
   const user = lastItem(items, i => i.kind === 'user')
   const plan = lastItem(items, i => i.kind === 'plan' || i.kind === 'user')
   const task = plan?.kind === 'plan' && plan.entries.find(e => e.status === 'in_progress')?.content
+  useClock(current.status === 'running' && !!user)
   const time = user && duration(session.clocks.elapsed([user]))
   useLayoutEffect(() => { if (compact) dialog.current?.close() }, [compact])
   return <>
@@ -32,9 +36,10 @@ export function Tray({ session, current, redraw, compact }: {
     </div>
     {current.queued && <small>{t.queued}</small>}
     {!!agents.length && <div class="tray">
-      {!compact && active && <Agent item={active}/>}
-      <button onClick={() => dialog.current?.showModal()}><i class={'dot ' + (active?.state ?? 'idle')}/>
-        {t.subagent} ({agents.length})</button>
+      <button class={!compact && active ? 'expanded' : ''} onClick={() => dialog.current?.showModal()}>
+        {!compact && active ? <Agent item={active} count={agents.length}/> :
+          <><i class={'dot ' + (active?.state ?? 'idle')}/>{t.subagent} ({agents.length})</>}
+      </button>
       <dialog aria-label={t.subagent} ref={dialog}>
         <div class="toolbar"><strong>{t.subagent}</strong>
           <button aria-label={t.dismiss} title={t.dismiss} onClick={() => dialog.current?.close()}><Icon name="close"/></button></div>

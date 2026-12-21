@@ -35,6 +35,7 @@ export type HostMessage =
   | UiReply
 
 export type ClientMessage =
+  | { type: 'focus'; focused: boolean }
   | { type: 'ready' | 'new' }
   | { type: 'select'; tab: string }
   | { type: 'close'; tab: string }
@@ -82,6 +83,7 @@ function attachments(values: unknown) {
 export function validate(m: unknown): m is ClientMessage {
   if (!object(m)) return false
   const count = Object.keys(m).length
+  if (m.type === 'focus') return count === 2 && typeof m.focused === 'boolean'
   if (m.type === 'ready' || m.type === 'new') return count === 1
   if (!key(m.tab)) return false
   switch (m.type) {

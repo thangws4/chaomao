@@ -13,7 +13,7 @@ export function disclosure({ session, redraw }: Pick<Props, 'session' | 'redraw'
   const open = session.folds.get(key) ?? initial
   return {
     'aria-expanded': open, 'aria-controls': key,
-    onClick() { session.folds.set(key, !open); redraw() }
+    onClick() { session.folds.set(key, !open); session.foldRevision++; redraw() }
   }
 }
 
@@ -29,7 +29,8 @@ function Changes({ diff, tab, id, index }: { diff: Diff; tab: string; id: string
       <Counts diffs={[diff]}/>
       <button onClick={() => send({ type: 'openDiff', tab, id, index })}><Icon name="diff"/>{t.diff}</button>
     </div>
-    {preview?.lines.map(({ kind, line, text }) => <div class={'line ' + kind}>
+    {preview?.lines.map(({ kind, line, text }, i) => <div class={'line ' + kind +
+      (kind === 'context' && i && preview.lines[i - 1].kind === 'context' && line > preview.lines[i - 1].line + 1 ? ' gap' : '')}>
       <span>{line}</span><span>{kind === 'add' ? '+' : kind === 'remove' ? '−' : ''}</span>
       <span class="plain">{text}</span>
     </div>)}
@@ -109,6 +110,7 @@ function Files({ steps, group, session, redraw }: Props & { steps: Step[]; group
             const end = session.anchor ?? session.items.length
             if (position < end - pageSize || position >= end)
               session.anchor = Math.min(session.items.length, position + pageSize)
+            session.foldRevision++
             session.target = 'diff-' + diff.diffId
             redraw()
           }}><Icon name="file"/>{edits.length > 1 ? '#' + step : name}<Counts diffs={[diff]}/></button>)}

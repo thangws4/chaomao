@@ -1,12 +1,13 @@
+import { memo } from 'preact/compat'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import { providerNames } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
-import { Chevron, duration, Icon, send, t } from './common'
+import { Chevron, duration, Icon, send, t, useClock } from './common'
 import { Markdown, Text } from './markdown'
-import { busy, pageSize, rows, type Item, type Row } from './reader'
+import { activeStep, busy, pageSize, rows, type Item, type Row } from './reader'
 import type { Conversation } from './state'
 import { disclosure, StepRow, Work } from './work'
-import { Agent } from './tray'
+import { agentStatus } from './tray'
 
 type Props = { current: Tab; session: Conversation; redraw: () => void }
 const hour = (time: number) => new Date(time).toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' })
@@ -33,7 +34,7 @@ function User({ item, current, session, redraw }: Props & { item: Item<'user'> }
         onClick={() => send({ type: 'copy', tab: current.id, text: item.text })}><Icon name="copy"/></button>
       <button title={t.edit} aria-label={t.edit} disabled={!!session.pending || item.text.length > 100000}
         onClick={() => session.text ? dialog.current?.showModal() : edit()}><Icon name="edit"/></button>
-      {sent && <small>· {hour(sent)}</small>}
+      {sent && <small>{hour(sent)}</small>}
       <dialog ref={dialog} aria-label={t.confirm}>
         <strong>{t.confirm}</strong>
         <div class="toolbar"><button onClick={() => dialog.current?.close()}>{t.keep}</button>
@@ -74,20 +75,44 @@ function Message({ row, start, end, ...props }: Props & { row: Row; start: numbe
       <div class="plain">{item.message}</div>
       <button class="link" onClick={() => send({ type: 'new' })}>{t.change}</button></div>
     case 'notice': return <div class="plain"><Icon name="info"/> {item.text}</div>
-    case 'subagent': return <Agent item={item}/>
+    case 'subagent': return <div class="step" title={item.task}><Icon name="organization"/>{t.subagent}
+      <bdi class="target">{item.name}</bdi><small class={item.state}>{agentStatus(item)}</small></div>
   }
 }
 
-function Reply({ reply: { user, text }, session, current }: Props & { reply: NonNullable<Row['reply']> }) {
+function Reply({ reply: { user, parts }, session, current }: Props & { reply: NonNullable<Row['reply']> }) {
   const finished = user && session.clocks.times.get(user.id)?.finished
   const time = user && duration(session.clocks.elapsed([user]))
-  const disabled = text.length > 100000
+  const disabled = parts.reduce((n, part) => n + part.length + 2, -2) > 100000
   return <div class="reply">
     <button title={disabled ? t.copyLimit : t.reply} aria-label={t.reply} disabled={disabled}
-      onClick={() => send({ type: 'copy', tab: current.id, text })}><Icon name="copy"/>{t.reply}</button>
-    {time && ' · ' + time}{finished && ' · ' + hour(finished)}
+      onClick={() => send({ type: 'copy', tab: current.id, text: parts.join('\n\n') })}><Icon name="copy"/></button>
+    {[time, finished && hour(finished)].filter(Boolean).join(' · ')}
   </div>
 }
+
+function sameList<T>(a?: T[], b?: T[]) {
+  return a === b || (!!a && !!b && a.length === b.length && a.every((item, i) => item === b[i]))
+}
+
+// Host patches replace changed items. Rows and tabs themselves are new on every
+// patch, so compare the item references and the mutable UI state they depend on.
+type EntryProps = Props & { row: Row; start: number; end: number; revision: number; pending: boolean }
+const Entry = memo((props: EntryProps) => {
+  const { row } = props
+  const { item, steps, running } = row
+  useClock(running && (steps ? steps.some(activeStep) : item.kind === 'thinking' && item.streaming))
+  return <article id={'item-' + item.id} class={steps ? 'group' : item.kind}
+    tabIndex={item.kind === 'subagent' ? -1 : undefined}
+    aria-label={item.kind === 'assistant' ? t.agent : item.kind === 'user' ? t.user : undefined}>
+    <Message {...props}/>
+    {row.reply && <Reply {...props} reply={row.reply}/>}
+  </article>
+}, (a, b) => a.session === b.session && a.current.id === b.current.id &&
+  a.revision === b.revision && a.pending === b.pending && a.start === b.start && a.end === b.end &&
+  a.row.item === b.row.item && a.row.running === b.row.running && a.row.active === b.row.active &&
+  sameList(a.row.steps, b.row.steps) && a.row.reply?.user === b.row.reply?.user &&
+  sameList(a.row.reply?.parts, b.row.reply?.parts))
 
 export function Timeline(props: Props) {
   const { current, session, redraw } = props
@@ -142,12 +167,10 @@ export function Timeline(props: Props) {
         </div>}
       </div>}
       {start > 0 && <button class="page" onClick={() => jump(start)}>{t.earlier} · {start}</button>}
-      {rows(items, start, end, busy(current.status)).map(row => <article key={row.item.id} id={'item-' + row.item.id}
-        class={row.steps ? 'group' : row.item.kind} tabIndex={row.item.kind === 'subagent' ? -1 : undefined}
-        aria-label={row.item.kind === 'assistant' ? t.agent : row.item.kind === 'user' ? t.user : undefined}>
-        <Message {...props} {...{ row, start, end }}/>
-        {row.reply && <Reply {...props} reply={row.reply}/>}
-      </article>)}
+      {rows(items, start, end, busy(current.status)).map(row => <Entry key={row.item.id} {...props}
+        row={row} start={row.steps ? Math.max(start, Number(row.item.id)) : 0}
+        end={row.steps ? Math.min(end, Number(row.item.id) + row.steps.length) : 0}
+        revision={session.foldRevision} pending={row.item.kind === 'user' && !!session.pending}/>)}
       {end < items.length && <button class="page" onClick={() => jump(end + pageSize >= items.length ? undefined : end + pageSize)}>
         {t.later} · {items.length - end}</button>}
     </main>

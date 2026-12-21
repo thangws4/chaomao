@@ -247,7 +247,7 @@ it('chỉ gửi diff trong cwd, lọc trước khi cắt, giới hạn cả dòn
     [2, 'context', 'b'], [3, 'context', 'c'], [4, 'remove', 'old'], [4, 'add', 'new'],
     [5, 'context', 'd'], [6, 'context', 'e']
   ])
-  expect(large).toEqual({ lines: [], truncated: true })
+  expect(large).toEqual({ lines: [{ line: 1, kind: 'add', text: '界'.repeat(240) + '…' }], truncated: true })
   expect(long.lines).toHaveLength(10)
   expect(long.truncated).toBe(true)
   expect(safe.lines[0].text).toBe('[redacted]')
@@ -270,4 +270,27 @@ it('loại preview sai cấu trúc và vẫn giữ chỉ số diff an toàn', ()
     const [result] = applyPatch([], patch)
     expect(result).toMatchObject({ diffs: [{ path: 'a', preview: undefined }] })
   }
+})
+
+it('ẩn preview tệp nhạy cảm và che mẫu bí mật trong cả hai phía của diff', () => {
+  const model = new Transcript(vi.fn())
+  const hidden = ['dir/.env.local', '.env', 'cert.PEM', 'server.key', '.ssh/id_rsa.pub', '.npmrc', 'credentials.json']
+  const values = ['AWS_SECRET_ACCESS_KEY=', 'AWS_ACCESS_KEY_ID=', 'sk_live_', 'xoxb-', 'glpat-', 'github_pat_',
+    'PRIVATE_KEY_B64=', 'password = ', 'Authorization: Bearer '].map(prefix => prefix + 'synthetic')
+  values.push('postgres://test:synthetic@localhost/test')
+  model.update({ sessionUpdate: 'tool_call', toolCallId: 'a', title: 'edit', content: [
+    ...hidden.map(path => ({ type: 'diff' as const, path, newText: 'synthetic' })),
+    { type: 'diff', path: 'config', oldText: values.slice(0, 4).join('\n'), newText: values.slice(4).join('\n') },
+    { type: 'diff', path: 'long', newText: ('界'.repeat(239) + '🌍\n').repeat(10) }
+  ] })
+  const item = project(model.items[0], home)
+  if (item.kind !== 'tool') throw Error()
+  expect(JSON.stringify(item)).not.toContain('synthetic')
+  expect(item.diffs?.slice(0, hidden.length).map(d => [d.path, d.added, d.preview, model.diffs.has(d.diffId)]))
+    .toEqual(hidden.map(path => [path, 1, undefined, true]))
+  expect(item.diffs?.at(-2)?.preview?.lines.filter(l => l.text.includes('[redacted]'))).toHaveLength(10)
+  const long = item.diffs!.at(-1)!.preview!
+  expect(long.lines[0].text).toBe('界'.repeat(239) + '…')
+  expect(long.lines.length).toBeLessThan(10)
+  expect(Buffer.byteLength(JSON.stringify(long))).toBeLessThanOrEqual(4096)
 })

@@ -5,6 +5,7 @@ import { busy, Clocks, lastItem } from './reader'
 
 export class Conversation {
   clocks = new Clocks()
+  foldRevision = 0
   folds = new Map<string, boolean>()
   anchor?: number
   scroll = 0

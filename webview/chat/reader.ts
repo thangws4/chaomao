@@ -55,7 +55,7 @@ export class Clocks {
 export const pageSize = 300
 export type Row = {
   item: ChatItem; steps?: Step[]; running: boolean; active: boolean
-  reply?: { user?: ChatItem; text: string }
+  reply?: { user?: ChatItem; parts: string[] }
 }
 export function rows(items: ChatItem[], start: number, end: number, running: boolean) {
   const result: Row[] = []
@@ -83,8 +83,8 @@ export function rows(items: ChatItem[], start: number, end: number, running: boo
         const row: Row = { item, steps, running: live,
           active: live && !!steps && (steps.some(activeStep) || lastAssistant < j) }
         if (j === next && !live) {
-          const text = items.slice(turn, next).flatMap(m => m.kind === 'assistant' ? [m.markdown] : []).join('\n\n')
-          if (text) row.reply = { text, user: items[turn].kind === 'user' ? items[turn] : undefined }
+          const parts = items.slice(turn, next).flatMap(m => m.kind === 'assistant' ? [m.markdown] : [])
+          if (parts.some(Boolean)) row.reply = { parts, user: items[turn].kind === 'user' ? items[turn] : undefined }
         }
         result.push(row)
       }

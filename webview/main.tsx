@@ -1,3 +1,4 @@
+import { reportFocus } from './focus'
 import { render } from 'preact'
 import { useEffect, useReducer } from 'preact/hooks'
 import type { ProviderId } from '../src/core/types'
@@ -36,3 +37,4 @@ function Sidebar() {
 const root = document.getElementById('root')!
 root.replaceChildren()
 render(<Sidebar/>, root)
+reportFocus(send)

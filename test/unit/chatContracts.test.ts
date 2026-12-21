@@ -3,7 +3,8 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agents, type LaunchSpec } from '../../src/chat/agents'
-import { display, displayText, mergeWindows, project, projectHeader, projectUsage } from '../../src/chat/patch'
+import { displayText } from '../../src/chat/preview'
+import { display, mergeWindows, project, projectHeader, projectUsage } from '../../src/chat/patch'
 import { validate, type ClientMessage } from '../../src/chat/protocol'
 import { Session } from '../../src/chat/session'
 import { prepare } from '../../src/chat/ui/files'
@@ -46,7 +47,9 @@ const file = { type: 'file', path: 'src/a.ts', range: { start: 1, end: 2 } } as 
 const image = { type: 'image', mimeType: 'image/png', data: 'YQ==' } as const
 
 it('giới hạn từng message UI và từ chối khóa thừa kể cả trong tệp và ảnh', () => {
+  expect(validate({ type: 'focus', focused: 'false' })).toBe(false)
   const valid: ClientMessage[] = [
+    { type: 'focus', focused: false },
     { type: 'setMode', tab, mode: 'plan' }, { type: 'setOption', tab, id: 'model', value: 'small' },
     { type: 'openDiff', tab, id: '3', index: 1 }, { type: 'files', tab, query: '' },
     { type: 'insert', tab, text: 'line' }, { type: 'history', tab }, { type: 'load', tab, id: randomUUID() },

@@ -92,7 +92,7 @@ it('không gộp qua câu trả lời, sao chép cả lượt qua trang, không 
   expect(rows(items, 0, 3, false).some(r => r.reply)).toBe(false)
   const tail = rows(items, 3, 6, false)
   expect(tail.map(r => r.steps?.length)).toEqual([2, undefined, 1])
-  expect(tail[2].reply?.text).toBe('a\n\nb')
+  expect(tail[2].reply?.parts.join('\n\n')).toBe('a\n\nb')
   expect(rows(items, 0, 6, true).at(-1)?.reply).toBeUndefined()
 })
 

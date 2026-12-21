@@ -85,6 +85,7 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
 
   function change(value: string, cursor: number, suggest = true) {
     if (value.length > 100000) { session.error = 'tooLong'; refresh(); return }
+    if (!value) session.remind = false
     session.text = value
     session.error = ''
     const match = !request && suggest && trigger(value, cursor)
@@ -212,11 +213,10 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
           onClick={() => insertTrigger('@')}><Icon name="mention"/></button>
         {!!header.commands?.length && <button title={t.slash} aria-label={t.slash} disabled={pending || !!text || !!request}
           onClick={() => insertTrigger('/')}>/</button>}
-        <Model current={current}/>
-        <Mode current={current}/>
+        <div class="choices"><Model current={current}/><Mode current={current}/></div>
         <span class="folder" title={t.folder} aria-label={t.folder}><Icon name="folder"/>./</span>
         {context && <small class="context" title={context.size > 0 ? format(t.tokens, context.used, context.size) : t.context}>
-          <span class="sr">{t.context} </span>{context.size > 0 ? percent(context.used * 100 / context.size) : context.used + ' token'}
+          <span>{t.context} </span>{context.size > 0 ? percent(context.used * 100 / context.size) : context.used + ' token'}
         </small>}
         <div class="actions">
           {canQueue && ready && <button class="enqueue" onClick={submit}>{t.enqueue}</button>}
@@ -228,6 +228,6 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
         </div>
       </div>
     </div>
-    <aside><Icon name="info"/>{t.safety}</aside>
+    <aside title={t.safetyDetail} aria-label={t.safetyDetail}><Icon name="info"/><span>{t.safety}</span></aside>
   </footer>
 }

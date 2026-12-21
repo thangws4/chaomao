@@ -17,7 +17,7 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
   }, [active])
   return <div class="tabs"><nav aria-label={t.tabs} ref={bar}>
     {tabs.map(({ id, label, status, header }, index) => <span key={id} class={id === active ? 'active' : ''}>
-      <button aria-pressed={id === active} title={label + ' · ' + t.status[status]}
+      <button aria-pressed={id === active} aria-label={label + ' · ' + t.status[status]} title={label + ' · ' + t.status[status]}
         onClick={() => send({ type: 'select', tab: id })} onKeyDown={e => {
           if (e.key === 'Delete') return send({ type: 'close', tab: id })
           const next = e.key === 'ArrowLeft' ? index - 1 : e.key === 'ArrowRight' ? index + 1 :
@@ -28,7 +28,7 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
           bar.current?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[position]?.focus()
           send({ type: 'select', tab: tabs[position].id })
         }}>
-        <i class={'brand ' + header.provider} aria-hidden="true"/><b>{label}</b>
+        <i class={'brand ' + header.provider} aria-hidden="true"/><b>{header.account}</b>
         <i class={'dot ' + status} role="img" aria-label={t.status[status]}/>
       </button>
       <button aria-label={t.close + ' · ' + label} title={t.close} onClick={() => send({ type: 'close', tab: id })}>

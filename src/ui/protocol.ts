@@ -35,6 +35,7 @@ export interface StateMessage {
 export type HostMessage = StateMessage | { type: 'init', strings: SidebarStrings, language: string }
 export type Action = 'openTerminal' | 'refresh' | 'remove' | 'login' | 'rename' | 'revealHome' | 'activate'
 export type ClientMessage =
+  | { type: 'focus'; focused: boolean }
   | { type: 'ready' | 'addAccount' | 'sort' | 'guide' }
   | { type: 'install', provider: ProviderId }
   | { type: 'reorder', ids: string[] }
@@ -48,6 +49,7 @@ export function validate(message: unknown, state: Pick<StateMessage, 'providers'
   const only = (...keys: string[]) => Object.keys(data).every(k => k === 'type' || keys.includes(k))
   const { accounts, providers } = state
   switch (data.type) {
+    case 'focus': return only('focused') && typeof data.focused === 'boolean'
     case 'ready': case 'addAccount': case 'sort': case 'guide': return only()
     case 'install': return only('provider') && providers.some(p => p.id === data.provider)
     case 'reorder': {

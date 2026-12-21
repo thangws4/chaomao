@@ -5,9 +5,18 @@ import { Memory } from './helpers'
 
 const host = vi.hoisted(() => {
   const disposable = { dispose() {} }
+  class TabInputWebview {
+    constructor(readonly viewType: string) {}
+  }
   return {
+    TabInputWebview,
     commands: { registerCommand: vi.fn(() => disposable) },
     window: {
+      tabGroups: {
+        all: [{ tabs: [{ input: new TabInputWebview('mainThreadWebview-agentAccounts.chat') }] },
+          { tabs: [{ input: new TabInputWebview('agentAccounts.chatView') }, { input: { viewType: 'agentAccounts.chat' } }] }],
+        close: vi.fn()
+      },
       createOutputChannel: () => disposable,
       registerWebviewViewProvider: vi.fn(() => disposable),
       showErrorMessage: vi.fn(async () => undefined)
@@ -25,6 +34,7 @@ it.each(['relative', 'future'])('activation hạn chế vẫn báo lỗi và đ�
   host.workspace.getConfiguration.mockReturnValue({ get: () => problem === 'relative' ? 'relative' : '~' })
   vi.clearAllMocks()
   await activate({ globalState, subscriptions: [] } as unknown as ExtensionContext)
+  expect(host.window.tabGroups.close).toHaveBeenCalledExactlyOnceWith(host.window.tabGroups.all[0].tabs, true)
   expect(host.window.showErrorMessage).toHaveBeenCalledWith(
     expect.stringContaining(problem === 'future' ? 'phiên bản' : 'homeRoot'), 'Mở cài đặt')
   expect(host.window.registerWebviewViewProvider).toHaveBeenCalledTimes(2)

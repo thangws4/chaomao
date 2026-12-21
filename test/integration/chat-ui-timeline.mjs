@@ -88,6 +88,9 @@ export async function run({ contexts, evaluate, until }) {
   await run(`[...document.querySelectorAll('.userActions > button:last-of-type')].at(-1).click()`)
   await click('.user dialog[open] .primary')
   await check('document.activeElement.matches("textarea") && document.activeElement.value === "ui-files"', 'Không sửa được tin vào nháp')
+  await check('!!document.querySelector(".composer > small")', 'Thiếu lời nhắc đính kèm lại')
+  await type('')
+  await check('!document.querySelector(".composer > small")', 'Lời nhắc còn sau khi xóa nháp')
   await prompt('ui-queue')
   await check('document.activeElement.matches(".request") && document.querySelector("footer .waiting")?.textContent.includes("2") && !document.querySelector("main .request")', 'Quyền không xếp hàng hoặc mất focus')
   for (const flag of ['repeat', 'shiftKey', 'altKey', 'isComposing']) {

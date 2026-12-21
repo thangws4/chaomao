@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { env, Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { commands, env, Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { validate, type ClientMessage, type HostMessage, type StateMessage } from './protocol'
 import { sidebarStrings } from './strings'
 
@@ -15,15 +15,24 @@ export class SidebarProvider implements WebviewViewProvider {
   resolveWebviewView(view: WebviewView) {
     this.view = view
     const { webview } = view
-    const visibility = view.onDidChangeVisibility(() => this.update())
+    const focus = (value: boolean) => {
+      if (this.state && this.view === view) void commands.executeCommand('setContext', 'agentAccounts.sidebarFocused', value)
+    }
+    focus(false)
+    const visibility = view.onDidChangeVisibility(() => {
+      if (!view.visible) focus(false)
+      this.update()
+    })
     const listener = webview.onDidReceiveMessage((message: unknown) => {
       if (!this.state || !validate(message, this.state())) return
+      if (message.type === 'focus') return focus(view.visible && message.focused)
       if (message.type === 'ready') {
         void webview.postMessage({ type: 'init', strings: sidebarStrings(), language: env.language } satisfies HostMessage)
         this.update()
       } else this.action?.(message)
     })
     view.onDidDispose(() => {
+      focus(false)
       listener.dispose()
       visibility.dispose()
       if (this.view === view) this.view = undefined

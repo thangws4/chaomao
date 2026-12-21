@@ -27,6 +27,11 @@ export async function deactivate() {
 }
 
 export async function activate(context: vscode.ExtensionContext) {
+  // VS Code can restore a 0.3 editor for which there is no longer a serializer.
+  const stale = window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+    tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('agentAccounts.chat'))
+  if (stale.length) await window.tabGroups.close(stale, true)
+
   type Views = Awaited<ReturnType<typeof activateTrusted>>
   let views: Views | undefined
   const waiting = new Map<vscode.WebviewView, keyof Views>()
@@ -249,7 +254,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
   async function dispatch(message: ClientMessage) {
     try {
       switch (message.type) {
-        case 'ready': return
+        case 'focus': case 'ready': return
         case 'guide': return await showGuide()
         case 'install': return await vscode.env.openExternal(vscode.Uri.parse(install[message.provider]))
         case 'reorder':

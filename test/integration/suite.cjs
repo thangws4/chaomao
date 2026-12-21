@@ -47,6 +47,11 @@ exports.run = async () => {
     await command('agentAccounts.chatView.focus')
     await interact('restricted')
     assert.equal(fs.existsSync(path.join(process.env.HOME, 'cli-called')), false)
+    await command('workbench.trust.manage')
+    await interact('grant-trust')
+    await until(() => vscode.workspace.isTrusted, 'Workspace chưa được tin cậy')
+    await command('agentAccounts.chatView.focus')
+    await interact('removed')
     return
   }
   const chat = require('./chat.cjs')

@@ -13,8 +13,11 @@ export function Popup({ id, title, label, children }: {
   useLayoutEffect(() => {
     if (!visible) return
     const button = trigger.current!, node = panel.current!
+    const list = button.closest('main')
     const position = () => {
       const rect = button.getBoundingClientRect()
+      const bounds = list?.getBoundingClientRect()
+      if (rect.bottom <= (bounds?.top ?? 0) || rect.top >= (bounds?.bottom ?? innerHeight)) return set('closed')
       node.style.left = Math.max(8, Math.min(rect.left, innerWidth - node.offsetWidth - 8)) + 'px'
       node.style.top = (rect.bottom + node.offsetHeight > innerHeight ? rect.top - node.offsetHeight : rect.bottom) + 'px'
     }
@@ -28,12 +31,12 @@ export function Popup({ id, title, label, children }: {
     }
     position()
     document.addEventListener('pointerdown', outside)
-    document.addEventListener('scroll', outside, true)
+    document.addEventListener('scroll', position, true)
     document.addEventListener('keydown', escape)
     window.addEventListener('resize', position)
     return () => {
       document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('scroll', outside, true)
+      document.removeEventListener('scroll', position, true)
       document.removeEventListener('keydown', escape)
       window.removeEventListener('resize', position)
     }

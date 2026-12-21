@@ -85,7 +85,7 @@
         "command": "agentAccounts.chat.resume",
         "title": "%resume%",
         "category": "Agent Accounts",
-        "enablement": "isWorkspaceTrusted && focusedView == agentAccounts.chatView"
+        "enablement": "isWorkspaceTrusted && agentAccounts.chatVisible"
       },
       {
         "command": "agentAccounts.openTerminal",
@@ -158,13 +158,13 @@
         "command": "agentAccounts.openChat",
         "key": "ctrl+escape",
         "mac": "cmd+escape",
-        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || focusedView == agentAccounts.chatView)"
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && (editorTextFocus || agentAccounts.sidebarFocused || agentAccounts.chatFocused)"
       },
       {
         "command": "agentAccounts.openTerminal",
         "key": "ctrl+escape",
         "mac": "cmd+escape",
-        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || focusedView == agentAccounts.chatView)"
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && (editorTextFocus || agentAccounts.sidebarFocused || agentAccounts.chatFocused)"
       }
     ],
     "configuration": {

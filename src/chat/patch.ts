@@ -10,10 +10,6 @@ import { validPreview } from './validation'
 
 // Filter the accumulated item, never individual deltas. Keep metadata, ACP ids,
 // raw tool input and unverified file locations on the host.
-// Free text (model output, tool output, editor selection) stays verbatim apart from
-// token-shaped secrets: rewriting paths there corrupts code such as `fetch('/api/x')`.
-export { displayText }
-
 // Labels and names additionally hide absolute paths outside `roots`.
 export function display(text: string, roots: readonly string[] = []) {
   return displayText(text)

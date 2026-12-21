@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks'
 import type { ClientMessage, Strings } from '../../src/chat/protocol'
 
 declare function acquireVsCodeApi(): {
@@ -23,4 +24,13 @@ export function duration(seconds: number) {
 
 export function Chevron({ open }: { open: boolean }) {
   return <Icon name={open ? 'chevron-down' : 'chevron-right'}/>
+}
+
+export function useClock(active: boolean) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => tick(n => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [active])
 }

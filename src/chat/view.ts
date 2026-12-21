@@ -3,7 +3,8 @@ import { commands, l10n, Uri, window, workspace, type ExtensionContext, type Web
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from '../core/types'
 import { ChangeEvent } from '../core/event'
 import { launchSpec } from './agents'
-import { display, displayText, PatchQueue, project, projectHeader } from './patch'
+import { displayText } from './preview'
+import { display, PatchQueue, project, projectHeader } from './patch'
 import { validate, type HostMessage, type TabUsage } from './protocol'
 import { ChatTabs, owner } from './tabs'
 import { Session } from './session'
@@ -155,11 +156,22 @@ export class ChatView implements WebviewViewProvider {
     }
   }
 
+  private visibility(visible: boolean) {
+    void commands.executeCommand('setContext', 'agentAccounts.chatVisible', visible)
+    if (!visible) this.focused(false)
+  }
+
+  private focused(value: boolean) {
+    void commands.executeCommand('setContext', 'agentAccounts.chatFocused', value)
+  }
+
   resolveWebviewView(view: WebviewView) {
     if (this.disposed || !workspace.isTrusted) return
     this.restore()
     this.ready = false
     this.view = view
+    this.focused(false)
+    this.visibility(view.visible)
     const web = view.webview
     const dist = Uri.joinPath(this.context.extensionUri, 'dist', 'webview')
     web.options = { enableScripts: true, localResourceRoots: [dist] }
@@ -184,6 +196,7 @@ export class ChatView implements WebviewViewProvider {
         }
         return
       }
+      if (m.type === 'focus') return this.focused(view.visible && m.focused)
       if (m.type === 'ready') {
         this.ready = true
         this.send()
@@ -229,17 +242,16 @@ export class ChatView implements WebviewViewProvider {
       }
     })
     const visibility = view.onDidChangeVisibility(() => {
-      if (this.view === view && view.visible && this.ready) {
-        this.send()
-        this.ui.settings()
-        this.flushSelection()
-      }
+      if (this.view !== view) return
+      this.visibility(view.visible)
+      this.flushSelection()
     })
     view.onDidDispose(() => {
       visibility.dispose()
       for (const subscription of subscriptions) subscription.dispose()
       listener.dispose()
       if (this.view === view) {
+        this.visibility(false)
         this.ready = false
         this.view = undefined
       }
@@ -260,7 +272,7 @@ export class ChatView implements WebviewViewProvider {
 
   private send(batch?: Map<string, Set<number>>) {
     this.save()
-    if (!this.ready || !this.view?.visible) return
+    if (!this.ready || !this.view) return
     const entries = [...this.entries]
     const roots = folders()
     const tabs = entries.map(([id, { account, session }]) => ({
@@ -317,6 +329,7 @@ export class ChatView implements WebviewViewProvider {
     if (!this.disposed) { this.save(); this.ui.dispose() }
     this.activity.dispose()
     this.turns.dispose()
+    if (this.view) this.visibility(false)
     this.disposed = true
     this.view = undefined
     this.clear()

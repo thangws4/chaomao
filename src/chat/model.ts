@@ -111,7 +111,7 @@ export class Transcript {
             if (change.added) added += change.count
             if (change.removed) removed += change.count
           }
-          return [{ path: c.path, added, removed, diffId, preview: preview(changes, oldText, c.newText) }]
+          return [{ path: c.path, added, removed, diffId, preview: preview(c.path, changes, oldText, c.newText) }]
         })
         const replacesDiffs = u.content?.some(c => c.type === 'diff')
         if (replacesDiffs) for (const diff of prior?.diffs ?? []) this.diffs.delete(diff.diffId)
