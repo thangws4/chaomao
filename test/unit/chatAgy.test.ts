@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { home, account } from './helpers'
+import { agents, launchSpec, type AgentSink } from '../../src/chat/agents'
+import { Session } from '../../src/chat/session'
+import { project } from '../../src/chat/patch'
+import { AntigravityAdapter } from '../../src/providers/antigravity/adapter'
+import { canResume } from '../../src/core/terminalManager'
+
+vi.mock('vscode', () => ({ l10n: { t: (s: string, value: string) => s.replace('{0}', value) } }))
+
+const spec = () => agents.antigravity('', '', {})
+const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), usage: vi.fn(), put: vi.fn() })
+
+async function withAgent(run: (session: Session) => Promise<void>, load?: string) {
+  const session = new Session(home, vi.fn(), vi.fn())
+  session.start(Promise.resolve({ ...spec(), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')] }), load)
+  try {
+    await vi.waitFor(() => expect(session.status).toBe('idle'), { timeout: 5000 })
+    await run(session)
+  } finally { await session.dispose() }
+}
+
+it('M2 chặn ACP kể cả khi mở opt-in cô lập cho terminal v1', async () => {
+  const adapter = new AntigravityAdapter({ isolatedAccounts: () => true, linkHomeEntries: () => [] })
+  vi.spyOn(adapter, 'detectCli').mockResolvedValue({ path: join(home, 'agy'), version: '1.6.1' })
+  vi.spyOn(adapter, 'prepareHome').mockResolvedValue()
+  const a = account('isolated', 'antigravity')
+  const signal = new AbortController().signal
+  await expect(launchSpec(home, a, adapter, signal)).rejects.toThrow()
+  const system = await launchSpec(home, { ...a, homeDir: undefined, isSystemDefault: true }, adapter, signal)
+  expect(system?.args).toEqual(['acp'])
+  expect(system?.env).not.toHaveProperty('HOME')
+  expect(system?.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeNull()
+  expect(canResume('antigravity', 'valid-session')).toBe(false)
+})
+
+it('chỉ công bố tên gói hợp lệ từ new/load, không chuyển tier id hay URI', () => {
+  const agent = spec()
+  const out = sink()
+  for (const file of ['agy-main', 'agy-load']) {
+    const rows = readFileSync(resolve('test/fixtures/chat', file + '.jsonl'), 'utf8')
+      .trim().split('\n').map(line => JSON.parse(line))
+    const { result } = rows.find(r => r.direction === 'agent' && r.message.id === 2).message
+    agent.observe!({ type: 'open', result }, out)
+    expect(out.usage).toHaveBeenLastCalledWith({ plan: 'Antigravity Starter Quota' })
+    expect(out.put).toHaveBeenCalledWith(expect.objectContaining({ kind: 'notice', text: expect.stringContaining('terminal') }))
+  }
+  agent.observe!({ type: 'open', result: { _meta: { antigravity: { tier: { name: 'https://invalid.test' } } } } }, out)
+  expect(out.usage).toHaveBeenCalledTimes(2)
+})
+
+it('load phát lại, chọn model và mode an toàn, tách context C0 khỏi hạn mức', () =>
+  withAgent(async s => {
+    expect(s.model.items).toMatchObject([{ kind: 'user' }, { kind: 'assistant', markdown: 'blue boat', streaming: false }])
+    expect(s.header.modes?.map(m => m.id)).toEqual(['default', 'plan'])
+    await s.configure({ mode: 'plan' })
+    await s.configure({ mode: 'accept-edits' })
+    expect(s.header.mode).toBe('plan')
+    await s.configure({ id: 'model', value: 'large' })
+    expect(s.header.model).toBe('large')
+    await s.configure({ mode: 'default' })
+    await s.prompt('agy-replay')
+    expect(s.header).toMatchObject({ mode: 'default', image: true, model: 'gemini-4-hydrogen',
+      context: { used: 12670, size: 1048576 } })
+    expect(s.header.commands.map(c => c.name)).toContain('usage')
+    expect(s.header).not.toHaveProperty('windows')
+    expect(s.model.items.at(-1)).toMatchObject({ markdown: 'blue boat', streaming: false })
+  }, 'fake-1'))
+
+it('không steer khi chờ quyền, chỉ gửi sau end_turn dù tool failed, hủy thì bỏ lượt chờ', () =>
+  withAgent(async s => {
+    const turn = s.prompt('permission')
+    s.enqueue('agy-replay')
+    await vi.waitFor(() => expect(s.status).toBe('permission'))
+    const card = s.model.items.at(-1)!
+    if (card.kind !== 'permission') throw Error()
+    expect(s.hasQueuedPrompt).toBe(true)
+    expect(s.model.items.filter(i => i.kind === 'user')).toHaveLength(1)
+    await s.choose(card.id, card.options.findIndex(o => o.kind === 'reject_once'))
+    await turn
+    expect(s.model.items.find(i => i.kind === 'permission')).toMatchObject({ resolved: 'deny' })
+    expect(s.model.items.find(i => i.kind === 'tool')).toMatchObject({ status: 'failed' })
+    expect(s.model.items.slice(-2)).toMatchObject([{ kind: 'user', text: 'agy-replay' }, { markdown: 'blue boat' }])
+    const pending = s.prompt('wait')
+    s.enqueue('agy-access')
+    await vi.waitFor(() => expect(s.model.items.at(-1)?.kind).toBe('thinking'))
+    await s.cancel()
+    await pending
+    expect(s.status).toBe('idle')
+    expect(s.hasQueuedPrompt).toBe(false)
+    expect(s.model.items.filter(i => i.kind === 'user')).toHaveLength(3)
+  }))
+
+it('gộp update_steps từng phần và subagent patch, không nhầm hoàn tất launch với kết quả con', () =>
+  withAgent(async s => {
+    await s.prompt('agy-plan')
+    expect(s.model.items).toMatchObject([
+      { kind: 'user' },
+      { kind: 'plan', entries: [
+        { content: 'Check', status: 'completed' }, { content: 'Đã bỏ qua · Lint', status: 'pending' },
+        { content: 'Thất bại · Build', status: 'pending' }, { content: 'Test', status: 'in_progress' }
+      ] },
+      { kind: 'subagent', name: 'Reviewer', task: 'Review tests', state: 'Đang rảnh' }
+    ])
+    await s.prompt('agy-launch')
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'subagent', name: 'Reviewer', state: 'Chưa rõ trạng thái' })
+    expect(JSON.stringify(s.model.items.map(i => project(i, home)))).not.toMatch(/private-|private detail|Prompt/)
+  }))
+
+it.each(['agy-access', 'agy-sign-in', 'agy-legacy'])('ngắt phiên và chỉ hiện auth cho %s', scenario =>
+  withAgent(async s => {
+    await s.prompt(scenario)
+    expect(s.status).toBe('failed')
+    expect(s.model.items).toMatchObject([{ kind: 'user' }, { kind: 'auth', state: 'unauthenticated' }])
+  }))
+
+it.each(['agy-eligibility', 'agy-notice'])('phân biệt eligibility với login và che chi tiết %s', scenario =>
+  withAgent(async s => {
+    await s.prompt(scenario)
+    expect(s.model.items).toContainEqual(expect.objectContaining({ kind: 'error', retryable: false,
+      message: expect.stringContaining('chưa đủ điều kiện') }))
+    expect(JSON.stringify(s.model.items)).not.toMatch(/https|sign in|eligible|auth|Verify your account/)
+  }))
