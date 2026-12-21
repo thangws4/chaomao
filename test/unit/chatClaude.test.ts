@@ -202,6 +202,18 @@ it('chỉ cho vào plan và trở về default khi người dùng chọn đúng 
   }
 }))
 
+it('ẩn quyền ghi lâu dài có thể bật acceptEdits cho NotebookEdit không mang tên tool', () => withClaude(async s => {
+  const turn = s.prompt('claude-notebook')
+  await vi.waitFor(() => expect(s.status).toBe('permission'))
+  const item = s.model.items.at(-1)!
+  if (item.kind !== 'permission') throw Error()
+  expect(item.options.map(o => o.optionId)).toEqual(['allow-once', 'reject'])
+  await s.choose(item.id, 0)
+  await turn
+  expect(s.status).toBe('idle')
+  expect(s.header.mode).toBe('default')
+}))
+
 it.each([['claude-enter', 1], ['claude-mismatch', 0]] as const)('ngắt phiên nếu đổi mode trái quyết định %s', (prompt, option) =>
   withClaude(async s => {
     const turn = s.prompt(prompt)

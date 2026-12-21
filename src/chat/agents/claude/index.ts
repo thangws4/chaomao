@@ -41,9 +41,10 @@ export const claude: Agent = (cli, bundle, env) => {
       if (name === 'EnterPlanMode' || (tool.kind === 'switch_mode' && tool.title === 'EnterPlanMode')) {
         return kind === 'allow_once' ? 'plan' : null
       }
-      // A persistent write grant can include setMode(acceptEdits) in 0.118.1.
-      if (name === 'ExitPlanMode' || (optionId === 'allow-with-updates' &&
-          (tool.kind === 'edit' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit'))) return null
+      // A persistent write grant can include setMode(acceptEdits) in 0.118.1. The adapter
+      // sends NotebookEdit as kind `other` without a tool name, so its title identifies it.
+      if (name === 'ExitPlanMode' || (optionId === 'allow-with-updates' && (tool.kind === 'edit' ||
+          name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || tool.title === 'NotebookEdit'))) return null
     },
     file: process.execPath, args: [bundle], mode: 'default',
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: cli },

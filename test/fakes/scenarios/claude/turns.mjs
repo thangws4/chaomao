@@ -44,6 +44,18 @@ export default {
   'claude-exit': mode('ExitPlanMode', ['exit-plan-auto', 'exit-plan-bypass', 'exit-plan-accept-edits',
     'exit-plan-default', 'reject'], 'default'),
   'claude-mismatch': mode('EnterPlanMode', ['allow-once', 'reject'], 'auto'),
+  // 0.118.1 main-thread NotebookEdit: kind `other`, no tool name, write grant that can set acceptEdits.
+  'claude-notebook': ({ sessionId, send, update, done }) => {
+    const options = [['allow-with-updates', 'allow_always'], ['allow-once', 'allow_once'], ['reject', 'reject_once']]
+      .map(([optionId, kind]) => ({ optionId, name: optionId, kind }))
+    send({ id: 0, method: 'session/request_permission', params: { sessionId, options,
+      toolCall: { title: 'NotebookEdit', kind: 'other', toolCallId: 'notebook' } } })
+    return ({ result }) => {
+      if (result?.outcome?.optionId === 'allow-with-updates') process.exit(22)
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'notebook', status: 'completed' })
+      done('end_turn')
+    }
+  },
   'claude-reject': permission('reject'),
   'claude-once': permission('allow-once'),
   'claude-always': permission('remember'),
