@@ -1,3 +1,5 @@
+import type { ChatItem } from '../../src/chat/model'
+import { Clocks, rows } from '../../webview/chat/reader'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { validate, type Tab } from '../../src/chat/protocol'
@@ -78,4 +80,35 @@ it('đếm kích thước nhị phân cộng dồn trừ padding và giới hạ
   for (const invalid of [{ ...copy, text: '' }, { ...copy, text: 'x'.repeat(100001) }, { ...copy, path: 'x' }]) {
     expect(validate(invalid)).toBe(false)
   }
+})
+
+it('không gộp qua câu trả lời, sao chép cả lượt qua trang, không lặp chân lượt', () => {
+  const user = { kind: 'user', text: 'question', attachments: [], id: '0' } as const
+  const assistant = { kind: 'assistant', markdown: 'a', streaming: false } as const
+  const tool = { kind: 'tool', toolKind: 'read', status: 'completed', title: 'read' } as const
+  const items: ChatItem[] = [{ ...user, attachments: [] }, { ...assistant, id: '1' },
+    { ...tool, locations: [], id: '2' }, { kind: 'thinking', id: '3', text: 'private', streaming: false },
+    { ...assistant, id: '4', markdown: 'b' }, { ...tool, locations: [], id: '5' }]
+  expect(rows(items, 0, 3, false).some(r => r.reply)).toBe(false)
+  const tail = rows(items, 3, 6, false)
+  expect(tail.map(r => r.steps?.length)).toEqual([2, undefined, 1])
+  expect(tail[2].reply?.text).toBe('a\n\nb')
+  expect(rows(items, 0, 6, true).at(-1)?.reply).toBeUndefined()
+})
+
+it('đo thời gian trực tiếp của các bước song song, bỏ lịch sử và chốt khi dừng', () => {
+  const clock = new Clocks()
+  const user: ChatItem = { kind: 'user', id: '0', text: 'go', attachments: [] }
+  const step: ChatItem = { kind: 'tool', id: '1', title: 'task', toolKind: 'other', locations: [], status: 'pending' }
+  const second = { ...step, id: '2' }
+  const items = [user, step, second]
+  clock.observe(items, items, false, true, 0)
+  expect(clock.elapsed(items, 3000)).toBe(0)
+  clock.observe(items, [user, step], true, false, 1000)
+  clock.observe(items, [second], true, false, 2000)
+  clock.observe(items, [{ ...step, status: 'completed' }], true, false, 4100)
+  clock.observe(items, [], false, false, 5500)
+  expect(clock.elapsed([step, second], 9000)).toBe(4)
+  expect(clock.elapsed([step], 9000)).toBe(3)
+  expect(clock.elapsed([user], 9000)).toBe(4)
 })

@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Attachment, FileAttachment, Tab } from '../../src/chat/protocol'
 import { percent } from '../format'
-import { Icon, send, t } from './common'
-import { Mode } from './header'
+import { providerNames } from '../../src/core/types'
+import type { Item } from './reader'
+import { Permission, Tray } from './tray'
+import { format, Icon, send, t } from './common'
+import { Mode, Model } from './header'
 import { fileName, imageBytes, trigger, type Conversation } from './state'
 
 type Suggestion = { name: string; description?: string; file?: FileAttachment }
@@ -30,6 +33,9 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
   const [row, setRow] = useState(0)
   const [, update] = useState(0)
   const refresh = () => update(n => n + 1)
+  const requests = session.items.filter((i): i is Item<'permission'> => i.kind === 'permission' && i.resolved === undefined)
+  const request = requests.at(0)
+  useLayoutEffect(() => { if (request) setPicker(undefined) }, [request?.id])
   const query = picker?.query ?? ''
   const files = picker?.kind === '@'
   const commands = (header.commands ?? []).filter(c => c.name.toLowerCase().startsWith(query.toLowerCase()))
@@ -47,7 +53,16 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
     return () => clearTimeout(timer)
   }, [tab, files, query])
   useLayoutEffect(() => {
-    if (picker) document.getElementById('option-' + active)?.scrollIntoView({ block: 'nearest' })
+    const panel = document.getElementById('suggestions')
+    if (!panel) return
+    const position = () => {
+      panel.style.bottom = innerHeight - panel.parentElement!.getBoundingClientRect().top + 4 + 'px'
+    }
+    position()
+    document.getElementById('option-' + active)?.scrollIntoView({ block: 'nearest' })
+    const observer = new ResizeObserver(position)
+    observer.observe(panel.parentElement!)
+    return () => observer.disconnect()
   }, [picker, active])
   useLayoutEffect(() => {
     const node = input.current!
@@ -60,7 +75,7 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
     return () => window.removeEventListener('resize', resize)
   }, [text])
   useLayoutEffect(() => {
-    if (session.focus) {
+    if (session.focus && !request) {
       session.focus = false
       input.current?.focus()
       input.current?.setSelectionRange(session.text.length, session.text.length)
@@ -72,7 +87,7 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
     if (value.length > 100000) { session.error = 'tooLong'; refresh(); return }
     session.text = value
     session.error = ''
-    const match = suggest && trigger(value, cursor)
+    const match = !request && suggest && trigger(value, cursor)
     setPicker(match && (match.kind === '@' || header.commands?.length) ? match : undefined)
     setRow(0)
     refresh()
@@ -130,8 +145,10 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
   }
 
   return <footer>
+    <Tray {...{ session, current, redraw }} compact={!!request}/>
+    <Permission item={request} current={current} waiting={requests.length - 1}/>
     <div class="composer">
-      {picker && <div class="picker" role="listbox" id="suggestions" aria-label={files ? t.attach : t.slash}>
+      {picker && !request && <div class="picker" role="listbox" id="suggestions" aria-label={files ? t.attach : t.slash}>
         {!results.length && <small>{files && session.files?.query !== query ? t.loading : t.noResults}</small>}
         {results.map((item, i) => <button key={item.name} id={'option-' + i} tabIndex={-1}
           role="option" aria-selected={i === active} onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
@@ -150,12 +167,13 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
             onClick={() => { attach(editor); input.current?.focus() }}>
             <Icon name="add"/><span>{fileName(editor)}</span></button>}
       </div>
+      {session.remind && <small>{t.remind}</small>}
       {error && <small class="failed" role="alert">{t[error]}</small>}
       <textarea ref={input} rows={2} maxLength={100000} value={text} readOnly={pending} aria-label={t.input}
         title={[enterToSend ? t.enter : t.ctrlEnter, header.image && t.paste].filter(Boolean).join(' · ')}
         aria-autocomplete="list" aria-controls={picker ? 'suggestions' : undefined}
         aria-activedescendant={picker && active >= 0 ? 'option-' + active : undefined}
-        placeholder={t.input} onInput={e => change(e.currentTarget.value, e.currentTarget.selectionStart)}
+        placeholder={format(header.commands?.length ? t.ask : t.askFiles, providerNames[header.provider])} onInput={e => change(e.currentTarget.value, e.currentTarget.selectionStart)}
         onClick={() => setPicker(undefined)} onBlur={() => setPicker(undefined)}
         onPaste={e => {
           const images = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'))
@@ -190,21 +208,23 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
           }
         }}/>
       <div class="toolbar">
-        <button class="attach" title={t.attach} aria-label={t.attach} disabled={pending || reading}
+        <button class="attach" title={t.attach} aria-label={t.attach} disabled={pending || reading || !!request}
           onClick={() => insertTrigger('@')}><Icon name="mention"/></button>
-        {!!header.commands?.length && <button title={t.slash} aria-label={t.slash} disabled={pending || !!text}
+        {!!header.commands?.length && <button title={t.slash} aria-label={t.slash} disabled={pending || !!text || !!request}
           onClick={() => insertTrigger('/')}>/</button>}
+        <Model current={current}/>
         <Mode current={current}/>
-        <small role="status">{t.status[status]}</small>
-        {context && <small class="context" title={t.context + ' · ' + context.used + (context.size > 0 ? ' / ' + context.size : '') + ' token'}>
-          {t.context} {context.size > 0 ? percent(context.used * 100 / context.size) : context.used + ' token'}
+        <span class="folder" title={t.folder} aria-label={t.folder}><Icon name="folder"/>./</span>
+        {context && <small class="context" title={context.size > 0 ? format(t.tokens, context.used, context.size) : t.context}>
+          <span class="sr">{t.context} </span>{context.size > 0 ? percent(context.used * 100 / context.size) : context.used + ' token'}
         </small>}
         <div class="actions">
-          {queued && <small>{t.queued}</small>}
           {canQueue && ready && <button class="enqueue" onClick={submit}>{t.enqueue}</button>}
-          {running ? <button class="primary stop" disabled={status === 'stopping'} onClick={() => send({ type: 'cancel', tab })}>
-            <Icon name="debug-stop"/>{t.stop}</button> :
-            <button class="primary send" disabled={!ready || status !== 'idle'} onClick={submit}><Icon name="send"/>{t.send}</button>}
+          {running ? <button class="primary stop" title={t.stop} aria-label={t.stop}
+            disabled={status === 'stopping'} onClick={() => send({ type: 'cancel', tab })}>
+            <Icon name="debug-stop"/></button> :
+            <button class="primary send" title={t.send} aria-label={t.send} disabled={!ready || status !== 'idle'}
+              onClick={submit}><Icon name="send"/></button>}
         </div>
       </div>
     </div>

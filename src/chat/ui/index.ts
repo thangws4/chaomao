@@ -113,7 +113,7 @@ export class ChatUi {
         }
         case 'copy':
           await env.clipboard.writeText(m.text)
-          void window.setStatusBarMessage(l10n.t('Đã sao chép mã.'), 2000)
+          void window.setStatusBarMessage(l10n.t('Đã sao chép.'), 2000)
           break
         case 'insert': {
           const editor = this.currentEditor(cwd)

@@ -28,21 +28,28 @@ export async function run({ contexts, evaluate, until }) {
   await click('.record')
   await check('!document.querySelector("dialog[open]")', 'Chưa đóng lịch sử')
   await run(`(() => {
-    const el = document.querySelector('header .mode')
+    const el = document.querySelector('footer .mode')
     el.value = 'plan'
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
-  await check('document.querySelector("footer .mode").value === "plan"', 'Sai chế độ')
-  assert.equal(await run('document.querySelectorAll("header .mode option").length'), 2, 'Lộ chế độ auto')
+  await check('document.querySelector("footer .mode").title.includes("Kế hoạch") && document.querySelector("footer .mode").value === "plan"', 'Sai chế độ')
+  assert.equal(await run('document.querySelectorAll("footer .mode option").length'), 2, 'Lộ chế độ auto')
   await run(`(() => {
     const el = document.querySelector('.model')
     el.value = 'large'
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
   await run(`window.addEventListener('message', e => {
-    if (e.data.type === 'patch') window.lastPatch = e.data
+    if (e.data.type === 'patch') {
+      window.lastPatch = e.data
+      for (const patch of e.data.patches) if (patch.tab === e.data.active) {
+        window.readerItems ??= []
+        for (const item of patch.items) window.readerItems[Number(item.id)] = item
+      }
+    }
     if (e.data.type === 'submitted') window.lastSubmitted = e.data
   })`)
+  await check('document.querySelector(".model").title === "Large"', "Host chưa đổi mô hình")
   await prompt('ui-header')
   await check('document.querySelector(".context")?.textContent.includes("25%") && document.querySelector(".model").value === "large"', 'Sai mô hình hoặc ngữ cảnh')
   // Simulate a malformed file chip reaching the host. Rejection must release the draft.
@@ -73,12 +80,24 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelectorAll(".chips .chip:not(.editor)").length === 2', 'Thiếu ảnh')
   await prompt('ui-files')
   await check('document.body.textContent.includes("Tệp và ảnh đã đến.")', 'Sai resource_link hoặc ảnh')
+  await type('giữ nháp')
+  await run(`[...document.querySelectorAll('.userActions > button:last-of-type')].at(-1).click()`)
+  await check('!!document.querySelector(".user dialog[open]")', 'Sửa tin đã ghi đè nháp')
+  await click('.user dialog[open] button')
+  assert.equal(await run('document.querySelector("textarea").value'), 'giữ nháp')
+  await run(`[...document.querySelectorAll('.userActions > button:last-of-type')].at(-1).click()`)
+  await click('.user dialog[open] .primary')
+  await check('document.activeElement.matches("textarea") && document.activeElement.value === "ui-files"', 'Không sửa được tin vào nháp')
   await prompt('ui-queue')
-  await check('document.activeElement.matches(".request") && document.querySelectorAll(".waiting").length === 2', 'Quyền không xếp hàng hoặc mất focus')
+  await check('document.activeElement.matches(".request") && document.querySelector("footer .waiting")?.textContent.includes("2") && !document.querySelector("main .request")', 'Quyền không xếp hàng hoặc mất focus')
+  for (const flag of ['repeat', 'shiftKey', 'altKey', 'isComposing']) {
+    await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ${flag}: true, bubbles: true }))`)
+  }
   await key('4')
   await check('document.activeElement.matches(".request") && document.activeElement.textContent.includes("Kiểm tra C") && document.body.textContent.includes("Đã rút B.")', 'Đóng nhầm quyền khi agent rút yêu cầu')
   await key('3')
   await check('!document.querySelector(".request") && ' + idle, 'Phím từ chối không hoạt động')
+  await check('document.activeElement.matches("textarea")', 'Không trả focus sau khi hết quyền')
   const settings = enabled => run(`window.dispatchEvent(new MessageEvent('message', { data: {
     type: 'settings', enterToSend: ${enabled}, editorContext: ${enabled}
   } }))`)
@@ -91,7 +110,7 @@ export async function run({ contexts, evaluate, until }) {
   await settings(true)
   await type('đợi')
   await click('.enqueue')
-  await check('document.querySelector(".actions").textContent.includes("chờ gửi") && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
+  await check('document.querySelector("footer").textContent.includes("chờ gửi") && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
   await click('.stop')
   await check('document.body.textContent.includes("Đã hủy yêu cầu đang chờ gửi") && ' + idle, 'Không hủy lượt chờ')
   await prompt('ui-markdown')
@@ -113,10 +132,16 @@ export async function run({ contexts, evaluate, until }) {
   await click('.code button:first-of-type')
   await click('.code button:last-of-type')
   await prompt('ui-long')
-  await check('document.activeElement.matches(".request") && document.querySelector(".diff b")?.textContent === "+2"', 'Thiếu quyền hoặc diff')
-  await check('document.querySelectorAll("main article").length === 300 && !!document.querySelector(".page")', 'Danh sách không phân trang')
+  await check('document.activeElement.matches(".request") && !!document.querySelector(".work .counts")', 'Không gộp công việc')
+  await click('.work .counts')
+  await check('!!document.querySelector(".flyout:not([hidden]) button")', 'Không mở cây tệp')
+  await click('.flyout:not([hidden]) button')
+  await check('document.querySelector(".line.add")?.textContent.includes("Math.ceil") && document.querySelector(".diff b")?.textContent === "+2"', 'Thiếu quyền hoặc diff')
+  await check('document.querySelectorAll("main article").length === 299 && !!document.querySelector(".page")', 'Danh sách không phân trang')
   await click('.page')
   await check('!!document.querySelector(".jump button") && !document.querySelector(".diff")', 'Không xem được trang cũ')
+  assert.ok(await run('!!document.querySelector("footer .request") && document.activeElement.matches("main")'),
+    'Thẻ quyền phụ thuộc trang tin hoặc giành lại focus')
   await click('.jump button')
   await check('!!document.querySelector(".diff") && !document.querySelector(".jump")', 'Không trở về cuối được')
   await run(`(() => {

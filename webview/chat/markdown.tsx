@@ -53,8 +53,8 @@ function Code({ tab, text, language }: { tab: string; text: string; language: st
   const content = useMemo(() => highlight(text, language), [text, language])
   return <section class="code">
     <div class="toolbar"><small>{language || t.code}</small>
-      <button disabled={!text || text.length > 100000} onClick={() => send({ type: 'copy', tab, text })}>
-        <Icon name="copy"/>{t.copy}</button>
+      <button title={t.copy} aria-label={t.copy} disabled={!text || text.length > 100000} onClick={() => send({ type: 'copy', tab, text })}>
+        <Icon name="copy"/><span>{t.copy}</span></button>
       <button disabled={!text || text.length > 100000} title={t.insert} aria-label={t.insert}
         onClick={() => send({ type: 'insert', tab, text })}><Icon name="insert"/><span>{t.insert}</span></button>
     </div>

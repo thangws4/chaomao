@@ -1,7 +1,15 @@
 import type { ChatItem } from '../../src/chat/model'
 import { applyPatch, type Attachment, type FileAttachment, type HistoryEntry, type HostMessage, type Tab } from '../../src/chat/protocol'
 
+import { busy, Clocks, lastItem } from './reader'
+
 export class Conversation {
+  clocks = new Clocks()
+  folds = new Map<string, boolean>()
+  anchor?: number
+  scroll = 0
+  target?: string
+  remind = false
   items: ChatItem[] = []
   text = ''
   attachments: Attachment[] = []
@@ -25,23 +33,37 @@ export class ChatState {
     if (message.type === 'settings') {
       this.settings = message
     } else if (message.type === 'patch' || message.type === 'snapshot') {
+      const previous = this.tabs
       this.tabs = message.tabs
       this.active = message.active
       const ids = new Set(this.tabs.map(t => t.id))
       for (const tab of this.sessions.keys()) if (!ids.has(tab)) this.sessions.delete(tab)
       for (const id of ids) {
         if (!this.sessions.has(id)) this.sessions.set(id, new Conversation())
-        if (message.type === 'snapshot') this.sessions.get(id)!.items = []
+        const session = this.sessions.get(id)!
+        if (message.type === 'snapshot') session.items = []
+        if (message.type === 'snapshot' || id !== this.active || previous.find(t => t.id === id)?.status === 'starting')
+          session.announcement = undefined
       }
       for (const patch of message.patches) {
         const session = this.sessions.get(patch.tab)
         if (!session) continue
-        if (message.type === 'patch' && patch.tab === message.active) {
-          for (const item of patch.items) {
-            if (item.kind === 'assistant' && !item.streaming) session.announcement = item
+        session.items = applyPatch(session.items, patch)
+      }
+      for (const tab of this.tabs) {
+        const session = this.sessions.get(tab.id)!
+        const changes = message.patches.filter(p => p.tab === tab.id).flatMap(p => p.items)
+        const running = busy(tab.status)
+        session.clocks.observe(session.items, changes, running, message.type === 'snapshot')
+        const before = previous.find(t => t.id === tab.id)?.status
+        if (message.type === 'patch' && tab.id === this.active && before && before !== 'starting' && !running) {
+          const done = lastItem(changes, item => item.kind === 'assistant' && !item.streaming)
+          if (done) session.announcement = done
+          else if (busy(before)) {
+            const last = lastItem(session.items, i => i.kind === 'user' || i.kind === 'assistant')
+            if (last?.kind === 'assistant') session.announcement = last
           }
         }
-        session.items = applyPatch(session.items, patch)
       }
     } else {
       const session = this.sessions.get(message.tab)
@@ -63,6 +85,7 @@ export class ChatState {
             // Keep Alt+K selections received while the host was resolving files.
             session.text = session.text.slice(session.pending.length).replace(/^\n/, '')
             session.attachments = []
+            session.remind = false
             session.error = ''
           }
           session.pending = undefined

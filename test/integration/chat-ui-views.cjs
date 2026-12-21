@@ -10,7 +10,7 @@ exports.run = async ({ vscode, until, interact, command }) => {
   const settings = vscode.workspace.getConfiguration('workbench')
   const original = settings.get('colorTheme')
   try {
-    for (const [theme, file] of [['Default Dark+', 'dark'], ['Default Light+', 'light'], ['Default High Contrast', 'contrast']]) {
+    for (const [theme, file] of [['Default Dark Modern', 'dark'], ['Default Light Modern', 'light'], ['Default High Contrast', 'contrast']]) {
       process.env.CHAT_UI_THEME = file
       await settings.update('colorTheme', theme, vscode.ConfigurationTarget.Global)
       await wait(600)

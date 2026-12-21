@@ -1,17 +1,18 @@
 import { l10n } from 'vscode'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { inside } from '../core/safePath'
 import type { UsageWindow } from '../core/types'
 import type { Header, Choice, TabUsage } from './protocol'
 import type { ChatItem } from './model'
 
+import { displayText } from './preview'
+import { validPreview } from './validation'
+
 // Filter the accumulated item, never individual deltas. Keep metadata, ACP ids,
 // raw tool input and unverified file locations on the host.
 // Free text (model output, tool output, editor selection) stays verbatim apart from
 // token-shaped secrets: rewriting paths there corrupts code such as `fetch('/api/x')`.
-export function displayText(text: string) {
-  return text.replace(/\b(?:ghp_|sk-|ya29\.|AIza|GOCSPX-|eyJ)[\w./+=-]+/g, '[redacted]')
-}
+export { displayText }
 
 // Labels and names additionally hide absolute paths outside `roots`.
 export function display(text: string, roots: readonly string[] = []) {
@@ -60,7 +61,7 @@ export function projectHeader(h: Header): Header {
 export function project(item: ChatItem, cwd: string, folders: string[] = []): ChatItem {
   const local = (path: string) => {
     const file = resolve(cwd, path)
-    if (inside(cwd, file)) return display(relative(cwd, file))
+    if (inside(cwd, file)) return display(relative(cwd, file).split(sep).join('/'))
   }
   const { id } = item
   switch (item.kind) {
@@ -81,9 +82,10 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
         const name = local(path)
         return name ? [{ path: name, line }] : []
       }),
-      diffs: item.diffs?.flatMap(({ path, added, removed, diffId }) => {
+      diffs: item.diffs?.flatMap(({ path, added, removed, diffId, preview }) => {
         const name = local(path)
-        return name ? [{ path: name, added, removed, diffId }] : []
+        if (!name || /[\\\p{Cc}]/u.test(name)) return []
+        return [{ path: name, added, removed, diffId, preview: validPreview(preview) ? preview : undefined }]
       })
     }
     case 'plan': return { id, kind: item.kind, entries: item.entries.map(({ content, priority, status }) =>

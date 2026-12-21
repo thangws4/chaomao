@@ -226,3 +226,48 @@ it('chặn Claude Code cũ trước khi chuẩn bị home', async () => {
   await expect(launchSpec(home, account(), adapter, new AbortController().signal)).rejects.toBeInstanceOf(OutdatedClaude)
   expect(prepare).not.toHaveBeenCalled()
 })
+
+it('chỉ gửi diff trong cwd, lọc trước khi cắt, giới hạn cả dòng và byte', () => {
+  const model = new Transcript(vi.fn())
+  const diff = (path: string, oldText: string, newText: string) => ({ type: 'diff' as const, path, oldText, newText })
+  const before = 'a\nb\nc\n'
+  const after = 'd\ne\nf\n'
+  model.update({ sessionUpdate: 'tool_call', toolCallId: 'a', title: 'edit', content: [
+    diff('../outside', '', 'outside'),
+    diff('ok', before + 'old\n' + after, before + 'new\n' + after),
+    diff('size', '', '界'.repeat(1400)),
+    diff('length', '', 'row\n'.repeat(11)),
+    diff('safe', '', 'password = ' + 'x'.repeat(5000))
+  ] })
+  const visible = project(model.items[0], home)
+  if (visible.kind !== 'tool') throw Error()
+  expect(visible.diffs?.map(d => d.path)).toEqual(['ok', 'size', 'length', 'safe'])
+  const [change, large, long, safe] = visible.diffs!.map(d => d.preview!)
+  expect(change.lines.map(l => [l.line, l.kind, l.text])).toEqual([
+    [2, 'context', 'b'], [3, 'context', 'c'], [4, 'remove', 'old'], [4, 'add', 'new'],
+    [5, 'context', 'd'], [6, 'context', 'e']
+  ])
+  expect(large).toEqual({ lines: [], truncated: true })
+  expect(long.lines).toHaveLength(10)
+  expect(long.truncated).toBe(true)
+  expect(safe.lines[0].text).toBe('[redacted]')
+  const old = visible.diffs![0].diffId
+  model.update({ sessionUpdate: 'tool_call_update', toolCallId: 'a', content: [diff('ok', '', 'replacement')] })
+  expect(model.diffs.has(old)).toBe(false)
+  expect(JSON.stringify(project(model.items[0], home))).toContain('replacement')
+})
+
+it('loại preview sai cấu trúc và vẫn giữ chỉ số diff an toàn', () => {
+  for (const row of [
+    { line: 1, kind: 'invalid', text: '' },
+    { line: 0, kind: 'add', text: '' },
+    { line: 1, kind: 'add', text: 'a\nb' },
+    { line: 1, kind: 'remove', text: '', raw: 'unexpected' }
+  ]) {
+    const item = { kind: 'tool', id: '0', toolKind: 'edit', status: 'completed', title: 'edit', locations: [],
+      diffs: [{ diffId: '0-0', path: 'a', added: 1, removed: 0, preview: { lines: [row], truncated: false } }] }
+    const patch = { tab: 'a', items: [item] } as Parameters<typeof applyPatch>[1]
+    const [result] = applyPatch([], patch)
+    expect(result).toMatchObject({ diffs: [{ path: 'a', preview: undefined }] })
+  }
+})

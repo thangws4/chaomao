@@ -18,6 +18,8 @@ export async function run({ contexts, evaluate, until }) {
   })()`, chat)
   await submit('codex-check')
   const always = 'document.querySelector("[data-kind=allow_always]")'
+  await until('!!' + always, 'Thiếu kế hoạch hoặc quyền', chat)
+  await evaluate('document.querySelector(".plan .step[aria-expanded=false]")?.click()', chat)
   await until(body + '.includes("Codex C3") && !!' + always, 'Không nhận plan và quyền từ adapter', chat)
   await evaluate(always + '.click()', chat)
   const confirm = `[...document.querySelectorAll('[role="button"],button')].find(b => b.textContent.includes('Luôn cho phép'))`

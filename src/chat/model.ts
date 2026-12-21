@@ -1,4 +1,6 @@
 import type { AvailableCommand, PermissionOption, PlanEntry, SessionConfigOption, SessionUpdate, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable'
+import { preview } from './preview'
+import type { DiffPreview } from './validation'
 import { diffLines } from 'diff'
 
 export const outputLimit = 20 * 1024
@@ -13,7 +15,7 @@ export type ChatItem =
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
   | { kind: 'tool'; id: string; toolKind: ToolKind; title: string; status: ToolCallStatus;
       locations: { path: string; line?: number }[]; output?: string;
-      diffs?: { path: string; added: number; removed: number; diffId: string }[] }
+      diffs?: { path: string; added: number; removed: number; diffId: string; preview?: DiffPreview }[] }
   | { kind: 'plan'; id: string; entries: Pick<PlanEntry, 'content' | 'priority' | 'status'>[] }
   | { kind: 'permission'; id: string; toolCallId: string; title: string;
       options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
@@ -109,10 +111,11 @@ export class Transcript {
             if (change.added) added += change.count
             if (change.removed) removed += change.count
           }
-          return [{ path: c.path, added, removed, diffId }]
+          return [{ path: c.path, added, removed, diffId, preview: preview(changes, oldText, c.newText) }]
         })
-        if (diffs?.length) for (const diff of prior?.diffs ?? []) this.diffs.delete(diff.diffId)
-        this.put({ id: String(index), diffs: diffs?.length ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
+        const replacesDiffs = u.content?.some(c => c.type === 'diff')
+        if (replacesDiffs) for (const diff of prior?.diffs ?? []) this.diffs.delete(diff.diffId)
+        this.put({ id: String(index), diffs: replacesDiffs ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
           toolKind: u.kind ?? prior?.toolKind ?? 'other', status: u.status ?? prior?.status ?? 'pending',
           locations: u.locations?.map(({ path, line }) => ({ path, line: line ?? undefined })) ?? prior?.locations ?? [],
           output: output != null ? clip(output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })

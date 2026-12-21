@@ -64,7 +64,7 @@ if (action.startsWith('shortcut-')) {
 } else if (['chat', 'tabs', 'restored', 'removed', 'hidden', 'visible', 'restricted', 'agy', 'pick-chat'].includes(action) || /^chat-(claude|codex|agy|ui)[\w.-]*\.mjs$/.test(action)) {
   const entry = action.endsWith('.mjs') ? action : 'chatInteract.mjs'
   await (await import('./' + entry)).run({ action, until, enter, picker, contexts, evaluate, send })
-  assert.equal(errors + violations, 0)
+  assert.equal(errors + violations, 0, 'Webview errors ' + errors + ' CSP ' + violations)
 } else {
   let frame
   for (const context of contexts) if (await evaluate('!!document.querySelector("main header .sort")', context)) frame = context

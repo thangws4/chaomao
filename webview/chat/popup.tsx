@@ -1,0 +1,50 @@
+import type { ComponentChildren } from 'preact'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+
+export function Popup({ id, title, label, children }: {
+  id: string; title: string; label: ComponentChildren; children: ComponentChildren
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const [mode, set] = useState<'closed' | 'peek' | 'pinned'>('closed')
+  const visible = mode !== 'closed'
+  const peek = () => { if (!visible) set('peek') }
+  useLayoutEffect(() => {
+    if (!visible) return
+    const button = trigger.current!, node = panel.current!
+    const position = () => {
+      const rect = button.getBoundingClientRect()
+      node.style.left = Math.max(8, Math.min(rect.left, innerWidth - node.offsetWidth - 8)) + 'px'
+      node.style.top = (rect.bottom + node.offsetHeight > innerHeight ? rect.top - node.offsetHeight : rect.bottom) + 'px'
+    }
+    const outside = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) set('closed')
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      button.focus({ preventScroll: true })
+      set('closed')
+    }
+    position()
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('scroll', outside, true)
+    document.addEventListener('keydown', escape)
+    window.addEventListener('resize', position)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('scroll', outside, true)
+      document.removeEventListener('keydown', escape)
+      window.removeEventListener('resize', position)
+    }
+  }, [visible])
+  return <div class="popup" ref={root} onMouseEnter={peek} onMouseLeave={() => {
+    if (mode === 'peek' && !root.current?.contains(document.activeElement)) set('closed')
+  }} onFocusIn={peek} onFocusOut={e => {
+    if (!root.current?.contains(e.relatedTarget as Node)) set('closed')
+  }}>
+    <button ref={trigger} title={title} aria-expanded={visible} aria-controls={id}
+      onClick={() => set(mode === 'pinned' ? 'closed' : 'pinned')}>{label}</button>
+    <div class="flyout" ref={panel} id={id} hidden={!visible} onClick={() => set('closed')}>{children}</div>
+  </div>
+}

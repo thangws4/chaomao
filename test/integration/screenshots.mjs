@@ -11,6 +11,9 @@ for (const version of versions) {
       process.env.CHAT_UI_CAPTURE = output
       return process.cwd()
     })
+    if (process.argv.includes('--review')) {
+      await cp(output, resolve('docs/reviews/chat-d2'), { recursive: true })
+    }
     continue
   }
   await host(version, 'visual.cjs', async dir => {

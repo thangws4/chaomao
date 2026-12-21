@@ -1,4 +1,4 @@
-import { index, item, key } from './validation'
+import { index, item, key, validPreview } from './validation'
 import { validateUi, type UiMessage, type UiReply } from './ui/protocol'
 export type { UiMessage } from './ui/protocol'
 import type { ProviderId, UsageWindow } from '../core/types'
@@ -97,6 +97,11 @@ export function validate(m: unknown): m is ClientMessage {
 
 export function applyPatch(previous: ChatItem[], patch: Patch) {
   const items = previous.slice()
-  for (const item of patch.items) items[Number(item.id)] = item
+  for (const item of patch.items) {
+    if (item.kind === 'tool' && item.diffs?.some(d => d.preview !== undefined && !validPreview(d.preview))) {
+      items[Number(item.id)] = { ...item, diffs: item.diffs.map(d =>
+        validPreview(d.preview) ? d : { ...d, preview: undefined }) }
+    } else items[Number(item.id)] = item
+  }
   return items
 }
