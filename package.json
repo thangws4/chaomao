@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Agent Accounts",
   "description": "%description%",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "agent-accounts",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -20,7 +20,8 @@
   "type": "module",
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": false
+      "supported": false,
+      "description": "%trust%"
     }
   },
   "activationEvents": [
@@ -57,19 +58,20 @@
         "command": "agentAccounts.openChat",
         "title": "%openChat%",
         "category": "Agent Accounts",
-        "icon": "$(comment-discussion)"
+        "icon": "$(comment-discussion)",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.chat.sendSelection",
         "title": "%selection%",
         "category": "Agent Accounts",
-        "enablement": "editorHasSelection"
+        "enablement": "isWorkspaceTrusted && editorHasSelection"
       },
       {
         "command": "agentAccounts.chat.resume",
         "title": "%resume%",
         "category": "Agent Accounts",
-        "enablement": "activeWebviewPanelId == agentAccounts.chat"
+        "enablement": "isWorkspaceTrusted && activeWebviewPanelId == agentAccounts.chat"
       },
       {
         "command": "agentAccounts.openTerminal",
@@ -111,7 +113,12 @@
         {
           "command": "agentAccounts.openChat",
           "group": "navigation",
-          "when": "agentAccounts.hasAccounts"
+          "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && agentAccounts.hasAccounts"
+        },
+        {
+          "command": "agentAccounts.openTerminal",
+          "group": "navigation",
+          "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && agentAccounts.hasAccounts"
         }
       ],
       "commandPalette": [
@@ -125,18 +132,33 @@
       {
         "command": "agentAccounts.chat.sendSelection",
         "key": "alt+k",
-        "when": "editorTextFocus && editorHasSelection"
+        "when": "isWorkspaceTrusted && editorTextFocus && editorHasSelection"
       },
       {
         "command": "agentAccounts.openChat",
         "key": "ctrl+escape",
         "mac": "cmd+escape",
-        "when": "editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat"
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode != terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat)"
+      },
+      {
+        "command": "agentAccounts.openTerminal",
+        "key": "ctrl+escape",
+        "mac": "cmd+escape",
+        "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && (editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat)"
       }
     ],
     "configuration": {
       "title": "Agent Accounts",
       "properties": {
+        "agentAccounts.defaultOpenMode": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "terminal"
+          ],
+          "default": "chat",
+          "description": "%defaultOpenMode%"
+        },
         "agentAccounts.homeRoot": {
           "type": "string",
           "default": "~/.agent-accounts",
@@ -232,7 +254,7 @@
     "test:integration": "pnpm build && node test/integration/run.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
-    "package": "pnpm build && vsce package --no-dependencies --allow-missing-repository"
+    "package": "pnpm build && vsce package --readme-path dist/README.md --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",

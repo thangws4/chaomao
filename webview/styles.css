@@ -77,6 +77,7 @@ article + article { border-top: 1px solid var(--stroke); }
 .meta { gap: 7px; margin-block: 2px; color: var(--muted); font-size: 12px; }
 .plan { background: var(--vscode-textBlockQuote-background); color: inherit; border: 1px solid var(--stroke); }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warn); }
+.dot.running { background: var(--vscode-progressBar-background); outline: 1px solid var(--vscode-contrastBorder, transparent); }
 .dot.ok { background: var(--vscode-testing-iconPassed); }
 .dot.error, .dot.token_expired { background: var(--vscode-errorForeground); }
 .dot.undefined, .dot.loading { background: var(--muted); }

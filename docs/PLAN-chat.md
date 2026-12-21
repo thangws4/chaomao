@@ -345,3 +345,17 @@ Metadata UTC ngày 21/12/2026. Trong mọi lần đo, mtime credential giữ ngu
 
 - `pnpm typecheck && pnpm lint && pnpm test && pnpm build` đạt. Vitest có 24 tệp, 196 ca đạt và 1 ca dành cho Windows được bỏ qua trên Linux.
 - `xvfb-run -a pnpm test:integration` đạt trên VS Code 1.95.0 và stable 1.151.1 với `--ozone-platform=x11`, chạy cả checkBundles. Không còn tiến trình thử nghiệm sau khi kết thúc.
+
+### 2026-12-21 · C6 · Tích hợp và đóng gói 0.3.0
+
+- Tên tài khoản, Ctrl+Esc (Cmd+Esc trên macOS) và nút trên thanh tiêu đề trình soạn thảo theo `agentAccounts.defaultOpenMode`, mặc định `chat`. Giữ Shift khi bấm tên để tạo terminal mới như v1. Nút 💬 và ▶ luôn mở theo biểu tượng. Chấm cạnh 💬 sáng khi bất kỳ tab nào của tài khoản đang trả lời hoặc chờ quyền.
+- Session báo kết thúc mỗi lần gửi, gồm lượt hủy và lỗi. UsageService gộp theo tài khoản trong 30 giây bằng timer v1, sau thời gian chờ do lỗi và khi có focus. Lần đọc bắt đầu sau lượt thay lịch hẹn. Tắt polling xóa hẹn. Bỏ WeakMap, timer và lệnh refresh thủ công riêng của agy ở C4. Khi mất focus, yêu cầu đến hạn đợi lần có focus tiếp theo theo v1.
+- Giữ tắt extension trong Restricted Mode, bổ sung mô tả lý do, điều kiện cho lệnh, nút và phím tắt. Kiểm tra lại trust sau khi chọn tài khoản. Unit test chặn mở panel trong workspace chưa tin cậy. Harness VS Code chạy workspace thử tin cậy.
+- C5 n3. Đối chiếu đầu vào esbuild và các module đã gộp sẵn trong codex-acp với ThirdPartyNotices.txt. Bổ sung giấy phép markdown-it, highlight.js, entities, linkify-it, mdurl, punycode.js và uc.micro. Giữ giấy phép adapter và SDK. Theo yêu cầu C6, VSIX chỉ dùng cá nhân vì chứa mã Claude Agent SDK. Không đổi dependency. README nguồn dùng ảnh C5, bản đóng gói bỏ khối ảnh và liên kết review.
+- Theo phạm vi nghiệm thu C6 của chủ dự án, chỉ kiểm Linux x64. Windows, macOS và Remote chưa kiểm. M2 và chuyển phiên agy sang TUI vẫn chưa xác minh. Không smoke có credential, dùng agent giả và adapter đã bundle với CLI giả, HOME và workspace tạm. Không gửi prompt thật, đăng nhập, đăng xuất hoặc làm mới OAuth.
+
+#### Kiểm tra cuối C6
+
+- `pnpm typecheck && pnpm lint && pnpm test && pnpm build` đạt. Vitest chạy 24 tệp, 200 ca đạt và 1 ca dành cho Windows bỏ qua trên Linux.
+- `pnpm package` không cảnh báo. `agent-accounts-0.3.0.vsix` có 22 tệp, 1.368.698 byte, dưới 5 MB. Đã kiểm CRC, đối chiếu bundle với dist và kiểm nội dung gói. Không có test, agent giả, fixture, ảnh review hay liên kết tới ảnh bị loại.
+- `xvfb-run -a pnpm test:integration` và `xvfb-run -a pnpm test:vsix` đều đạt trên VS Code 1.95.0 và stable 1.151.1 với `--ozone-platform=x11`. Xác nhận cửa sổ stable bằng xwininfo. Cả hai bộ đã mở chat, kiểm nút, phím, trạng thái, quyền, hủy, chuyển terminal và reload. Lượt VSIX stable đầu gặp lỗi kiểm tiêu đề QuickPick. Đã đổi test để đợi danh sách hiện, chọn tài khoản và xác nhận terminal nhận focus, chạy lại cả hai bộ. Kiểm ps và thư mục tạm sau cùng không còn tiến trình thử hay adapter.

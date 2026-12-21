@@ -6,7 +6,6 @@ import { allowed, linkConfig, unlinkSharedEntry } from '../../core/paths'
 import type { Account, ProviderAdapter, UsageSnapshot } from '../../core/types'
 import { detectCli, ensureHome } from '../common'
 import { parseResult } from './usageParser'
-import { TurnUsage, turnUsage } from './turnUsage'
 
 export interface AntigravitySettings {
   isolatedAccounts(): boolean
@@ -16,22 +15,9 @@ export interface AntigravitySettings {
 export class AntigravityAdapter implements ProviderAdapter {
   readonly id = 'antigravity'
   readonly isolation = 'isolated'
-  private usage?: TurnUsage
-
-  private systemUsage(account: Account) {
-    if (!account.isSystemDefault) return
-    if (this.usage?.id !== account.id) {
-      this.usage?.cancel()
-      this.usage = new TurnUsage(account.id)
-    }
-    return this.usage
-  }
 
   env(account: Account, target: 'shell' | 'process' = 'shell') {
-    const env = accountEnv(account, target)
-    const usage = target === 'process' && this.systemUsage(account)
-    if (usage) turnUsage.set(env, usage)
-    return env
+    return accountEnv(account, target)
   }
 
   constructor(private readonly settings: AntigravitySettings) {}
@@ -88,27 +74,18 @@ export class AntigravityAdapter implements ProviderAdapter {
     const accountId = account.id
     const warning = !account.isSystemDefault && this.isolationWarning()
     if (warning) return { accountId, status: 'unavailable', message: warning, windows: [], fetchedAt: Date.now() }
-    const usage = this.systemUsage(account)
-    usage?.reading()
     try {
-      const result = parseResult(accountId, await this.run(account, ['usage', '--json'], signal))
-      usage?.settled(signal.aborted || result.status === 'error')
-      return result
+      return parseResult(accountId, await this.run(account, ['usage', '--json'], signal))
     } catch (error) {
       signal.throwIfAborted()
       const missing = error instanceof Error && error.message === 'ENOENT'
-      usage?.settled(!missing)
       return { accountId, status: missing ? 'cli_missing' : 'error', windows: [], fetchedAt: Date.now(),
         message: missing ? 'Không tìm thấy agy.' : 'Không kết nối được agy.' }
     }
   }
 
   async beforeRemove(account: Account, signal: AbortSignal) {
-    if (account.isSystemDefault) {
-      this.usage?.cancel()
-      this.usage = undefined
-      return
-    }
+    if (account.isSystemDefault) return
     if (!account.homeDir) throw new Error('Thiếu home agy')
     try { await lstat(account.homeDir) }
     catch (error) {

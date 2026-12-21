@@ -63,7 +63,7 @@ export async function activate(context: vscode.ExtensionContext) {
     usage = new UsageService({
       state: context.globalState, focused: window.state.focused,
       accounts: () => store.list(), removing: id => removing.has(id),
-      enabled: a => providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
+      enabled: a => workspace.isTrusted && providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
       fetch: async (a, signal, manual) => {
         const provider = providers.get(a.provider)
@@ -188,11 +188,12 @@ export async function activate(context: vscode.ExtensionContext) {
       return {
         id: a.id, label: a.label, provider: a.provider, isSystemDefault: a.isSystemDefault,
         email: signedOut ? undefined : emails.get(a.id), plan: signedOut ? undefined : snapshot?.plan ?? live.plan(a.id) ?? a.identity?.plan,
-        terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
+        running: panel.isRunning(a.id), terminals: manager.terminals(a.id).length, loading: usage.isLoading(a.id)
       }
     })
     return {
       type: 'state', accounts, usage: usageById, now: Date.now(), intervalMs: usage.interval(),
+      defaultOpenMode: settings().get('defaultOpenMode') === 'terminal' ? 'terminal' : 'chat',
       sort: context.globalState.get<SortMode>(sortKey) === 'quota' ? 'quota' : 'manual',
       providers: [...providers].map(([id, adapter]) => {
         const warning = adapter.isolationWarning?.()
@@ -238,6 +239,7 @@ export async function activate(context: vscode.ExtensionContext) {
         case 'refresh':
           if (!message.accountId) void detect()
           return await run('refresh', message.accountId)
+        case 'openChat': return await panel.open(message.accountId)
         case 'openTerminal': return await run('openTerminal', message.accountId, message.newTab)
         default: return await run(message.type, message.accountId)
       }
@@ -255,6 +257,8 @@ export async function activate(context: vscode.ExtensionContext) {
       lifetime.abort()
       for (const request of identities.values()) request.controller.abort()
     } },
+    panel.onActivity(() => sidebar.update()),
+    panel.onTurnEnded(id => usage.turnEnded(id)),
     usage.onDidChange(update),
     store.onDidChange(update),
     manager.onDidChange(update),

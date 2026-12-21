@@ -15,7 +15,22 @@ async function enter() {
     { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
 }
 const picker = 'document.querySelector(".quick-input-widget")'
-if (action === 'isolated') {
+if (action.startsWith('shortcut-')) {
+  const chat = action === 'shortcut-chat'
+  const icon = chat ? 'comment-discussion' : 'terminal'
+  await until(`!!document.querySelector('.editor-actions .codicon-${icon}')`, 'Sai nút editor/title')
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent',
+    { type, key: 'Escape', code: 'Escape', modifiers: 2, windowsVirtualKeyCode: 27 })
+  // Hidden QuickPick widgets can still contain the previous command's title.
+  await until(`${picker}?.offsetHeight && ${picker}.querySelector(".monaco-list-row.focused")?.innerText.includes("System default")`,
+    'Ctrl+Esc không mở danh sách tài khoản')
+  if (chat) {
+    await until(picker + '?.innerText.includes("Mở trò chuyện")', 'Ctrl+Esc không mở bộ chọn chat')
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent',
+      { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  } else await enter()
+  await until('!' + picker + '?.offsetHeight', 'Bộ chọn tài khoản chưa đóng')
+} else if (action === 'isolated') {
   await until(picker + '?.innerText.includes("Codex")', 'Chưa mở QuickPick')
   await send('Input.insertText', { text: 'Codex' })
   await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.trim() === "Codex"',
@@ -57,6 +72,13 @@ if (action === 'isolated') {
   } else if (action === 'recovered') {
     await until('!document.querySelector(".note") && !!document.querySelector(".dot.not_signed_in")',
       'Vẫn báo thiếu CLI dù app-server đã trả lời', frame)
+  } else if (['name-terminal', 'name-chat', 'button-chat'].includes(action)) {
+    const label = action === 'name-chat' ? 'Mở trò chuyện' : 'Mở terminal'
+    const row = action === 'name-terminal' ? 'article' : 'article:has(.antigravity)'
+    await until(`document.querySelector('${row} .name')?.getAttribute('aria-label')?.startsWith('${label} ·')`,
+      'Sai chế độ mở từ tên tài khoản', frame)
+    const selector = action === 'button-chat' ? '.codicon-comment-discussion' : '.name'
+    await evaluate(`document.querySelector('${row} ${selector}').click()`, frame)
   } else if (action === 'play') {
     await evaluate('document.querySelector("article .codicon-play").click()', frame)
   } else if (action === 'quota') {

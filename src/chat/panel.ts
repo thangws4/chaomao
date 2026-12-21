@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { l10n, Uri, ViewColumn, window, workspace, type ExtensionContext, type WebviewPanel } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from '../core/types'
+import { ChangeEvent } from '../core/event'
 import { launchSpec } from './agents'
 import { display, displayText, PatchQueue, project, projectHeader } from './patch'
 import { validate, type HostMessage, type TabUsage } from './protocol'
@@ -14,6 +15,11 @@ import { folders } from './workspace'
 interface Entry { account: Account; session: Session }
 
 export class ChatPanel {
+  private readonly activity = new ChangeEvent()
+  private readonly turns = new ChangeEvent<string>()
+  readonly onActivity = this.activity.subscribe
+  readonly onTurnEnded = this.turns.subscribe
+
   private panel?: WebviewPanel
   private readonly ui = new ChatUi(message => { void this.panel?.webview.postMessage(message) })
   private editorTab?: string
@@ -38,6 +44,13 @@ export class ChatPanel {
       for (const r of records) this.add(r.account, r.cwd, r.id, r.sessionId)
       this.active = active
     }))
+  }
+
+  isRunning(accountId: string) {
+    for (const { account, session } of this.entries.values()) {
+      if (account.id === accountId && session.running) return true
+    }
+    return false
   }
 
   refresh() {
@@ -77,7 +90,7 @@ export class ChatPanel {
     }
     const selected = id ?? (await window.showQuickPick(choices, { title: l10n.t('Mở trò chuyện') }))?.id
     const account = this.accounts().find(a => a.id === selected)
-    if (!account || this.disposed || !folders().includes(cwd)) return
+    if (!account || this.disposed || !workspace.isTrusted || !folders().includes(cwd)) return
     if (this.panel) this.panel.reveal(this.panel.viewColumn)
     else this.attach(window.createWebviewPanel(viewType, 'Agent Chat', ViewColumn.Beside))
     this.add(account, cwd, randomUUID())
@@ -87,11 +100,17 @@ export class ChatPanel {
   private add(account: Account, cwd: string, id: string, load?: string) {
     const adapter = this.providers.get(account.provider)
     if (!adapter) return
+    let running = false
     const session = new Session(cwd, index => {
-      if (this.entries.has(id)) this.queue.schedule(id, index)
+      if (!this.entries.has(id)) return
+      this.queue.schedule(id, index)
+      if (running !== session.running) {
+        running = session.running
+        this.activity.fire()
+      }
     }, this.trace, value => {
       if (this.entries.has(id)) this.report(account.id, value)
-    })
+    }, () => this.turns.fire(account.id))
     this.entries.set(id, { account, session })
     this.active = id
     session.start(launchSpec(this.context.extensionPath, account, adapter, session.lifetime.signal), load)
@@ -239,6 +258,7 @@ export class ChatPanel {
     const entry = this.entries.get(id)
     if (!entry) return
     this.entries.delete(id)
+    if (entry.session.running) this.activity.fire()
     const task = entry.session.dispose()
     this.closing.set(task, entry.account.id)
     void task.finally(() => this.closing.delete(task))
@@ -262,6 +282,8 @@ export class ChatPanel {
 
   async dispose() {
     if (!this.disposed) this.ui.dispose()
+    this.activity.dispose()
+    this.turns.dispose()
     this.disposed = true
     this.panel = undefined
     this.clear()

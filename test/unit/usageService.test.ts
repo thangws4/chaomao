@@ -343,3 +343,49 @@ it('giới hạn Retry-After ở sáu giờ', async () => {
   await advance(1)
   expect(fetch).toHaveBeenCalledTimes(2)
 })
+
+it('gộp theo tài khoản, polling và làm mới tay thay lịch sau lượt, không dùng quyền refresh tay', async () => {
+  const accounts = [account(), account('b', 'codex'), account('c', 'antigravity')]
+  const calls: [string, boolean][] = []
+  let enabled = true
+  const s = start({ accounts: () => accounts, enabled: () => enabled,
+    fetch: async (a, _, manual) => { calls.push([a.id, manual]); return ok(a) } })
+  await advance()
+  calls.length = 0
+  for (const a of accounts) s.turnEnded(a.id)
+  await advance(15000)
+  s.turnEnded('a')
+  await s.refresh('c')
+  await advance(14999)
+  expect(calls).toEqual([['c', true]])
+  await advance(1)
+  expect(calls).toEqual([['c', true], ['b', false]])
+  s.setFocused(false)
+  await advance(16000)
+  expect(calls).toHaveLength(2)
+  s.setFocused(true)
+  await advance()
+  expect(calls).toEqual([['c', true], ['b', false], ['a', false]])
+  s.turnEnded('b')
+  enabled = false
+  s.schedule()
+  s.turnEnded('a')
+  enabled = true
+  s.schedule()
+  await advance(30000)
+  expect(calls).toHaveLength(3)
+  await advance(9 * minute)
+  s.turnEnded('b')
+  await advance(30000)
+  expect(calls.filter(([id]) => id === 'b')).toHaveLength(2)
+})
+
+it('lượt kết thúc khi poll đã bắt đầu vẫn được đọc lại sau 30 giây', async () => {
+  const fetch = vi.fn(async (a: Account) => ok(a))
+  const s = start({ fetch })
+  s.turnEnded('a')
+  await advance(29999)
+  expect(fetch).toHaveBeenCalledOnce()
+  await advance(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

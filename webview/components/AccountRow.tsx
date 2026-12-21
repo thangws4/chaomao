@@ -16,7 +16,8 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
   const credits = usage?.credits
   const age = usage && now - usage.fetchedAt
   const open = (newTab: boolean) => send({ type: 'openTerminal', accountId: a.id, newTab })
-  const command = (type: 'login' | 'rename' | 'revealHome' | 'remove' | 'activate' | 'refresh') =>
+  const chat = state.defaultOpenMode === 'chat'
+  const command = (type: 'openChat' | 'login' | 'rename' | 'revealHome' | 'remove' | 'activate' | 'refresh') =>
     send({ type, accountId: a.id })
   const reorder = (delta: number) => {
     if (state.sort !== 'manual') return
@@ -44,11 +45,13 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
       }
     }}>
     <div class="line">
-      <button class="name" title={a.label} aria-label={t.open + ' · ' + a.label}
+      <button class="name" title={a.label} aria-label={(chat ? t.chat : t.open) + ' · ' + a.label}
         aria-keyshortcuts={state.sort === 'manual' ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-        onClick={e => open(e.shiftKey)}>
+        onClick={e => chat && !e.shiftKey ? command('openChat') : open(e.shiftKey)}>
         <span class={'logo ' + p.id} aria-hidden="true"/><strong>{a.label}</strong>
       </button>
+      {a.running && <span class="dot running" role="img" title={t.running} aria-label={t.running}/>}
+      <Button label={t.chat} icon="comment-discussion" run={() => command('openChat')}/>
       <Button label={t.open} icon="play" run={open}/>
       <Button label={t.refresh} icon="refresh" run={() => command('refresh')}/>
       <Button label={t.more} icon="ellipsis" expanded={expanded} run={() => expand(!expanded)}/>

@@ -68,6 +68,7 @@ export class UsageService {
   private disposed = false
   private readonly cache = new Map<string, Cached>()
   private readonly retry = new Map<string, { failures: number, at: number }>()
+  private readonly afterTurn = new Map<string, number>()
   private readonly afterClose = new Map<string, number>()
   private readonly pendingLogin = new Set<string>()
   private readonly listeners = new Set<(value: UsageSnapshot) => void>()
@@ -114,6 +115,12 @@ export class UsageService {
     this.schedule(regained)
   }
 
+  turnEnded(id: string) {
+    if (this.disposed || this.options.removing?.(id)) return
+    this.afterTurn.set(id, Date.now() + 30_000)
+    this.schedule()
+  }
+
   terminalClosed(id: string) {
     this.afterClose.set(id, Date.now() + 3000)
     this.schedule()
@@ -145,7 +152,7 @@ export class UsageService {
       .map(a => this.enqueue(a.id, true)))
   }
 
-  // Một timer cho poll, backoff, đóng terminal và các mốc reset.
+  // Một timer cho poll, backoff, kết thúc lượt chat, đóng terminal và các mốc reset.
   schedule(regained = false) {
     clearTimeout(this.timer)
     if (this.disposed) return
@@ -153,12 +160,16 @@ export class UsageService {
     const ids = new Set(accounts.map(a => a.id))
     for (const [id, controller] of this.active) if (!ids.has(id)) controller.abort()
     for (const id of this.pendingLogin) if (!ids.has(id)) this.pendingLogin.delete(id)
+    for (const id of this.afterTurn.keys()) if (!ids.has(id)) this.afterTurn.delete(id)
     for (const id of this.afterClose.keys()) if (!ids.has(id)) this.afterClose.delete(id)
     for (const id of this.cache.keys()) {
       if (ids.has(id)) continue
       this.cache.delete(id)
       this.retry.delete(id)
       this.persist()
+    }
+    for (const a of accounts) {
+      if (this.afterTurn.has(a.id) && !this.options.enabled(a)) this.afterTurn.delete(a.id)
     }
     if (!this.focused) return
     const now = Date.now()
@@ -174,7 +185,7 @@ export class UsageService {
       const due = this.retry.get(id)?.at ?? Math.min(
         this.pendingLogin.has(id) || last === undefined ? now : last + interval,
         regained && last !== undefined && now - last > 5 * minute ? now : Infinity,
-        this.afterClose.get(id) ?? Infinity, ...resets)
+        this.afterTurn.get(id) ?? Infinity, this.afterClose.get(id) ?? Infinity, ...resets)
       if (due <= now) void this.enqueue(id, false)
       else next = Math.min(next, due)
     }
@@ -228,6 +239,7 @@ export class UsageService {
     const { id } = account
     const started = Date.now()
     const previous = this.cache.get(id)
+    this.afterTurn.delete(id)
     this.afterClose.delete(id)
     const timer = setTimeout(() => controller.abort(), 15_000)
     let retryAfterMs: number | undefined

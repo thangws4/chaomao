@@ -51,13 +51,15 @@ export class Session {
     login: () => this.requireLogin(),
     fail: message => this.fail(message)
   }
+  get running() { return this.status === 'running' || this.status === 'permission' }
   get hasQueuedPrompt() { return this.queued !== undefined }
   private readonly pending = new Map<string, (index?: number) => void>()
   private task?: Promise<void>
   private timeout?: NodeJS.Timeout
 
   constructor(readonly cwd: string, private readonly change: (index?: number) => void,
-    private readonly trace: (line: string) => void, private readonly onUsage: (value: TabUsage) => void = () => {}) {
+    private readonly trace: (line: string) => void, private readonly onUsage: (value: TabUsage) => void = () => {},
+    private readonly turnEnded?: () => void) {
     this.model = new Transcript(change)
   }
 
@@ -321,6 +323,7 @@ export class Session {
       }
       this.queued = undefined
       if (!this.lifetime.signal.aborted) this.set('idle')
+      this.turnEnded?.()
     }
     if (next) await this.prompt(next.text, next.attachments)
   }

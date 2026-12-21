@@ -1,5 +1,7 @@
 {
-  "description": "Quản lý nhiều tài khoản AI và mở terminal riêng cho từng tài khoản.",
+  "description": "Quản lý tài khoản, theo dõi hạn mức và mở chat hoặc terminal cho Claude Code, Codex và Antigravity.",
+  "trust": "Agent Accounts tắt chat và terminal trong workspace chưa tin cậy vì CLI có thể chạy lệnh và sửa tệp.",
+  "defaultOpenMode": "Chọn chat hoặc terminal khi bấm tên tài khoản, nút trên thanh tiêu đề trình soạn thảo hoặc Ctrl+Esc (Cmd+Esc trên macOS).",
   "accounts": "Tài khoản",
   "openChat": "Mở trò chuyện",
   "selection": "Thêm vùng chọn vào ô nhập chat",

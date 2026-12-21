@@ -27,11 +27,17 @@ exports.run = async () => {
   if (process.env.INSTALLED_TEST) {
     assert.equal(extension.packageJSON.version, process.env.INSTALLED_TEST)
     const files = fs.readdirSync(extension.extensionPath, { recursive: true })
-    assert.deepEqual(files.filter(file => /^(docs|test|node_modules)(\/|$)|bench|harness|fixture|\.map$/i.test(file)), [])
+    assert.deepEqual(files.filter(file => /^(docs|test|node_modules)(\/|$)|bench|harness|fixture|fake|reviews|\.map$/i.test(file)), [])
     const guide = fs.readFileSync(path.join(extension.extensionPath, 'readme.md'), 'utf8')
     assert.match(guide, /Agent Chat/)
     for (const name of ['claude', 'codex']) assert.ok(files.includes('dist/agents/' + name + '.mjs'))
     assert.doesNotMatch(guide, /docs\/reviews\//)
+    assert.deepEqual(files.filter(file => file.endsWith('.png')), ['media/icon.png'])
+    const notices = fs.readFileSync(path.join(extension.extensionPath, 'ThirdPartyNotices.txt'), 'utf8')
+    for (const name of ['@agentclientprotocol/sdk', 'claude-agent-acp', 'codex-acp', 'claude-agent-sdk',
+      'markdown-it', 'highlight.js', 'entities', 'linkify-it', 'mdurl', 'uc.micro', 'punycode.js']) {
+      assert.ok(notices.includes(name), 'Thiếu thông báo giấy phép ' + name)
+    }
     assert.ok(extension.extensionPath.startsWith(path.join(process.env.HOME, 'extensions') + path.sep))
   }
   await extension.activate()
@@ -54,12 +60,25 @@ exports.run = async () => {
   const tabs = () => right()?.tabs.filter(t =>
     t.input instanceof vscode.TabInputTerminal && t.label === 'Codex · System default').length
   const passed = n => fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'PASS\n'.repeat(n)
+  const mode = value => vscode.workspace.getConfiguration('agentAccounts')
+    .update('defaultOpenMode', value, vscode.ConfigurationTarget.Global)
+  await command('workbench.action.focusFirstEditorGroup')
+  await interact('shortcut-chat')
   await interact('play')
   await until(() => tabs() === 1 && passed(1))
+  await mode('terminal')
+  await command('workbench.action.focusFirstEditorGroup')
+  const terminalActive = () => right()?.activeTab?.input instanceof vscode.TabInputTerminal && right().isActive
+  await interact('shortcut-terminal')
+  await until(terminalActive, 'Ctrl+Esc không mở terminal')
+  await command('workbench.action.focusFirstEditorGroup')
+  await interact('name-terminal')
+  await until(terminalActive, 'Tên tài khoản không mở terminal')
   await choose('openTerminal', 'open')
   assert.equal(vscode.window.terminals.length, 1)
   await interact('shift')
   await until(() => tabs() === 2 && passed(2))
+  await mode(undefined)
   await choose('remove', 'remove')
   await until(() => !vscode.window.terminals.length)
   await interact('empty')

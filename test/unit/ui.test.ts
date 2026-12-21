@@ -7,13 +7,13 @@ import { move, reduce, type Model } from '../../webview/state'
 
 const accounts = ['a','b','c','d'].map((id,i) => ({
   id, label: id, isSystemDefault: i === 0, provider: i === 1 ? 'codex' as const : 'claude' as const,
-  terminals: 0, loading: false
+  running: false, terminals: 0, loading: false
 }))
 const snapshot = (id: string, ...limits: Partial<UsageWindow>[]): UsageSnapshot => ({
   accountId: id, windows: limits.map(w => ({ key: '', label: '', ...w })), status: 'ok', fetchedAt: 1
 })
 const state: StateMessage = {
-  type: 'state', accounts, sort: 'manual', intervalMs: 600000, now: 1234,
+  type: 'state', defaultOpenMode: 'chat', accounts, sort: 'manual', intervalMs: 600000, now: 1234,
   providers: [{ id: 'claude', name: 'Claude', cli: 'claude', shared: false }],
   usage: {
     a: snapshot('a', { usedPercent: 100, disabled: true }, { remainingAmount: 0 }),
@@ -68,6 +68,7 @@ it('chỉ báo đang tải ở lần đầu và giữ cả trạng thái lỗi t
 })
 it('từ chối message giả, home mặc định, shared-switch sai provider, hoán vị thiếu hoặc trùng', () => {
   for (const data of [null, {}, { type: 'constructor' }, { type: 'refresh', accountId: null },
+    { type: 'openChat', accountId: 'a', cwd: '/' }, { type: 'openChat', accountId: 'z' },
     { type: 'revealHome', accountId: 'a' }, { type: 'openTerminal', accountId: 'a', newTab: 'yes' },
     { type: 'activate', accountId: 'a' }, { type: 'rename', accountId: 'z' }, { type: 'ready', path: '' },
     { type: 'reorder', ids: ['a','b','c'] }, { type: 'reorder', ids: ['a','b','c','a'] }]) {

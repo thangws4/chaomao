@@ -26,15 +26,25 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
   await check(ready, 'Chưa mở được phiên')
   if (action === 'chat') {
     await check('document.querySelector("aside")?.textContent.includes("không thể hoàn tác")', 'Thiếu cảnh báo quyền CLI')
+    const sidebar = (await Promise.all(contexts.map(async ctx =>
+      await evaluate('!!document.querySelector("main header .sort")', ctx) && ctx))).find(Boolean)
+    assert.ok(sidebar, 'Thiếu sidebar')
+    const busy = active => until(active
+      ? 'document.querySelectorAll("article .dot.running").length === 1 && !!document.querySelector("article:has(.antigravity) .dot.running")'
+      : '!document.querySelector("article .dot.running")', 'Sai trạng thái tài khoản đang trò chuyện', sidebar)
     await prompt('permission')
     await check('!!document.querySelector(".permission button:enabled")', 'Thiếu quyền')
     await check('document.querySelector(".assistant")?.textContent.includes("blue boat") && !!document.querySelector(".thinking") && !!document.querySelector(".plan")', 'Không nhận đủ stream')
+    await busy(true)
     await click('[data-kind=reject_once]')
     await check('document.querySelector(".tool")?.textContent.includes("Thất bại") && ' + ready, 'Không từ chối được')
+    await busy(false)
     await prompt('wait')
     await check('document.querySelectorAll(".thinking").length === 2', 'Chưa chạy lượt chờ')
+    await busy(true)
     await click('footer .stop')
     await check('document.querySelector(".notice")?.textContent.includes("hủy") && ' + ready, 'Không dừng được')
+    await busy(false)
     await prompt('error')
     await check('document.querySelector(".error")?.textContent.includes("hạn mức") && !document.body.textContent.includes("private detail")', 'Sai thông báo lỗi')
     await prompt('read')

@@ -1,8 +1,7 @@
 import type { PlanEntry } from '@agentclientprotocol/sdk/unstable'
-import { commands, l10n, window, workspace } from 'vscode'
+import { l10n } from 'vscode'
 import { LaunchError, record } from '../common'
 import type { Agent } from '../../agents'
-import { turnUsage } from '../../../providers/antigravity/turnUsage'
 import { safeName } from '../../../providers/common'
 import { eligibility, errorAccess, noticeAccess } from './access'
 import { Subagents } from './subagents'
@@ -20,21 +19,11 @@ function steps(input: unknown) {
   return entries
 }
 
-function polling() {
-  return workspace.isTrusted && workspace.getConfiguration('agentAccounts.antigravity').get('usagePolling', true)
-}
-
-function refresh(id: string) {
-  if (!window.state.focused || !polling()) return
-  void commands.executeCommand('agentAccounts.refresh', id).then(undefined, () => {})
-}
-
 export const antigravity: Agent = (cli, _bundle, env) => {
   // The v1 terminal opt-in does not establish isolation for ACP (M2).
   if (env.HOME != null || env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE != null) {
     throw new LaunchError(l10n.t('Chat Antigravity chỉ hỗ trợ System default.'))
   }
-  const usage = turnUsage.get(env)
   const subagents = new Subagents()
   const stepTools = new Set<string>()
   return {
@@ -61,9 +50,6 @@ export const antigravity: Agent = (cli, _bundle, env) => {
           if (plan) sink.usage({ plan })
           break
         }
-        case 'turn':
-          if (usage && polling()) usage.schedule(refresh)
-          break
         case 'notification':
           if (event.method === '_auth/status_update' && record(event.params) &&
               event.params.state === 'unauthenticated') sink.login()

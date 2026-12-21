@@ -9,6 +9,7 @@ export function sidebarStrings() {
     more: l10n.t('Tác vụ khác'), rename: l10n.t('Đổi tên'), loginAgain: l10n.t('Đăng nhập lại'),
     activate: l10n.t('Kích hoạt'), revealHome: l10n.t('Mở thư mục home'), newTab: l10n.t('Mở terminal mới'),
     up: l10n.t('Đưa lên'), down: l10n.t('Đưa xuống'), terminals: l10n.t('terminal đang mở'),
+    chat: l10n.t('Mở trò chuyện'), running: l10n.t('Đang trả lời hoặc chờ quyền'),
     open: l10n.t('Mở terminal'), refresh: l10n.t('Làm mới'), login: l10n.t('Đăng nhập'),
     remove: l10n.t('Xóa tài khoản'), used: l10n.t('đã dùng'), reset: l10n.t('Reset sau'),
     elapsed: l10n.t('Đã đến giờ reset'), day: l10n.t('n'), hour: l10n.t('g'), minute: l10n.t('p'),

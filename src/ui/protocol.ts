@@ -10,6 +10,7 @@ export interface AccountView {
   isSystemDefault: boolean
   email?: string
   plan?: string
+  running: boolean
   terminals: number
   loading: boolean
 }
@@ -23,6 +24,7 @@ export interface ProviderView {
 }
 export interface StateMessage {
   type: 'state'
+  defaultOpenMode: 'chat' | 'terminal'
   providers: ProviderView[]
   accounts: AccountView[]
   usage: Record<string, UsageSnapshot>
@@ -38,7 +40,7 @@ export type ClientMessage =
   | { type: 'reorder', ids: string[] }
   | { type: 'refresh', accountId?: string }
   | { type: 'openTerminal', accountId: string, newTab?: boolean }
-  | { type: Exclude<Action, 'openTerminal' | 'refresh'>, accountId: string }
+  | { type: 'openChat' | Exclude<Action, 'openTerminal' | 'refresh'>, accountId: string }
 
 export function validate(message: unknown, state: Pick<StateMessage, 'providers' | 'accounts'>): message is ClientMessage {
   if (!message || typeof message !== 'object' || Array.isArray(message)) return false
@@ -63,7 +65,7 @@ export function validate(message: unknown, state: Pick<StateMessage, 'providers'
   switch (data.type) {
     case 'activate': return providers.some(p => p.id === account.provider && p.shared)
     case 'revealHome': return !account.isSystemDefault
-    case 'refresh': case 'login': case 'rename': case 'remove': return true
+    case 'openChat': case 'refresh': case 'login': case 'rename': case 'remove': return true
     default: return false
   }
 }
