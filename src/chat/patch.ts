@@ -1,12 +1,20 @@
 import { isAbsolute, relative, resolve } from 'node:path'
 import { inside } from '../core/safePath'
+import type { UsageWindow } from '../core/types'
 import type { Header, Choice, TabUsage } from './protocol'
 import type { ChatItem } from './model'
 
 // Filter the accumulated item, never individual deltas. Keep metadata, ACP ids,
 // raw tool input and unverified file locations on the host.
-export function display(text: string, roots: readonly string[] = []) {
+// Free text (model output, tool output, editor selection) stays verbatim apart from
+// token-shaped secrets: rewriting paths there corrupts code such as `fetch('/api/x')`.
+export function displayText(text: string) {
   return text.replace(/\b(?:ghp_|sk-|ya29\.|AIza|GOCSPX-|eyJ)[\w./+=-]+/g, '[redacted]')
+}
+
+// Labels and names additionally hide absolute paths outside `roots`.
+export function display(text: string, roots: readonly string[] = []) {
+  return displayText(text)
     .replace(/(?<![\w.:/])(?:\/(?:[^\s"'<>\x60/]+\/)+[^\s"'<>\x60/]*|(?:[a-z]:[\\/]|\\\\)[^\s"'<>\x60]+)/gi,
       path => isAbsolute(path) && roots.some(root => inside(root, path)) ? path : '[…]')
 }
@@ -14,15 +22,27 @@ export function display(text: string, roots: readonly string[] = []) {
 export function projectUsage({ plan, windows }: TabUsage): TabUsage {
   const result: TabUsage = {}
   if (plan) result.plan = display(plan)
-  if (windows) result.windows = windows.map(({ label, usedPercent, resetsAt, remainingAmount, disabled, windowMinutes }, i) =>
-    ({ key: String(i), label: display(label), usedPercent, resetsAt, remainingAmount, disabled, windowMinutes }))
+  if (windows) result.windows = windows.map(({ key, label, usedPercent, resetsAt, remainingAmount, disabled, windowMinutes }) =>
+    ({ key: display(key), label: display(label), usedPercent, resetsAt, remainingAmount, disabled, windowMinutes }))
   return result
+}
+
+// Host-side usage projection keeps provider keys: live updates may carry only the
+// windows that changed, so they are merged by key (replace, keep the rest in order).
+export function mergeWindows(base: readonly UsageWindow[] = [], next?: readonly UsageWindow[]): UsageWindow[] {
+  if (!next) return [...base]
+  const updates = new Map(next.map(w => [w.key, w]))
+  const known = new Set(base.map(w => w.key))
+  return [...base.map(w => updates.get(w.key) ?? w), ...next.filter(w => !known.has(w.key))]
 }
 
 export function projectHeader(h: Header): Header {
   const choices = (values?: Choice[]) => values?.map(({ id, name }) => ({ id: display(id), name: display(name) }))
+  const usage = projectUsage(h)
+  // Provider window keys stay on the host (the sidebar merges by them); the chat webview gets positions.
+  if (usage.windows) usage.windows = usage.windows.map((w, i) => ({ ...w, key: String(i) }))
   return {
-    account: display(h.account), provider: h.provider, ...projectUsage(h),
+    account: display(h.account), provider: h.provider, ...usage,
     mode: h.mode && display(h.mode), modes: choices(h.modes), image: h.image,
     model: h.model && display(h.model), models: choices(h.models), modelOption: h.modelOption && display(h.modelOption),
     commands: h.commands?.map(({ name, description }) => ({ name: display(name), description: display(description) })),
@@ -31,25 +51,25 @@ export function projectHeader(h: Header): Header {
 }
 
 export function project(item: ChatItem, cwd: string, folders: string[] = []): ChatItem {
-  const clean = (text: string) => display(text, [cwd, ...folders])
   const local = (path: string) => {
     const file = resolve(cwd, path)
-    if (inside(cwd, file)) return clean(relative(cwd, file))
+    if (inside(cwd, file)) return display(relative(cwd, file))
   }
   const { id } = item
   switch (item.kind) {
-    case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: clean(item.markdown) }
-    case 'user': return { id, kind: item.kind, text: clean(item.text), attachments: item.attachments.map(({ type, name }) => ({ type, name: clean(name) })) }
-    case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: clean(item.text) }
-    case 'notice': return { id, kind: item.kind, text: clean(item.text) }
+    case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown) }
+    case 'user': return { id, kind: item.kind, text: displayText(item.text),
+      attachments: item.attachments.map(({ type, name }) => ({ type, name: display(name, [cwd, ...folders]) })) }
+    case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
+    case 'notice': return { id, kind: item.kind, text: displayText(item.text) }
     case 'permission': return {
-      kind: item.kind, id: item.id, title: clean(item.title), toolCallId: item.id,
-      options: item.options.map(({ kind, name }, index) => ({ kind, name: clean(name), optionId: String(index) })),
+      kind: item.kind, id: item.id, title: displayText(item.title), toolCallId: item.id,
+      options: item.options.map(({ kind, name }, index) => ({ kind, name: displayText(name), optionId: String(index) })),
       resolved: item.resolved === undefined ? undefined : String(item.options.findIndex(o => o.optionId === item.resolved))
     }
     case 'tool': return {
-      id: item.id, kind: item.kind, toolKind: item.toolKind, title: clean(item.title), status: item.status,
-      output: item.output && clean(item.output),
+      id: item.id, kind: item.kind, toolKind: item.toolKind, title: displayText(item.title), status: item.status,
+      output: item.output && displayText(item.output),
       locations: item.locations.flatMap(({ path, line }) => {
         const name = local(path)
         return name ? [{ path: name, line }] : []
@@ -60,10 +80,10 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
       })
     }
     case 'plan': return { id, kind: item.kind, entries: item.entries.map(({ content, priority, status }) =>
-      ({ priority, status, content: clean(content) })) }
-    case 'subagent': return { id, kind: item.kind, name: clean(item.name), task: clean(item.task), state: clean(item.state) }
+      ({ priority, status, content: displayText(content) })) }
+    case 'subagent': return { id, kind: item.kind, name: displayText(item.name), task: displayText(item.task), state: displayText(item.state) }
     case 'auth': return { kind: item.kind, id: item.id, state: item.state }
-    case 'error': return { id, kind: item.kind, retryable: item.retryable, message: clean(item.message) }
+    case 'error': return { id, kind: item.kind, retryable: item.retryable, message: displayText(item.message) }
   }
 }
 

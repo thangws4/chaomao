@@ -7,7 +7,7 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
-import { projectUsage } from './chat/patch'
+import { mergeWindows, projectUsage } from './chat/patch'
 import type { TabUsage } from './chat/protocol'
 import { ChatPanel } from './chat/panel'
 import { accountCommands } from './accountCommands'
@@ -152,7 +152,7 @@ export async function activate(context: vscode.ExtensionContext) {
       live.delete(id)
       return snapshot
     }
-    return { ...snapshot, accountId: id, status: 'ok' as const, windows: snapshot?.windows ?? [], ...latest }
+    return { ...snapshot, accountId: id, status: 'ok' as const, ...latest, windows: mergeWindows(snapshot?.windows, latest.windows) }
   }
   const panel = sessions = new ChatPanel(context, () => store.list().filter(a => !removing.has(a.id)), providers,
     line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
@@ -162,7 +162,10 @@ export async function activate(context: vscode.ExtensionContext) {
       return { windows: s?.windows, plan: s?.plan ?? store.get(id)?.identity?.plan }
     },
     (id, value) => {
-      live.set(id, { ...live.get(id), ...projectUsage(value), fetchedAt: Date.now() })
+      const previous = live.get(id)
+      const next = projectUsage(value)
+      const windows = next.windows ? mergeWindows(previous?.windows, next.windows) : previous?.windows
+      live.set(id, { ...previous, ...next, ...(windows && { windows }), fetchedAt: Date.now() })
       update()
     })
   context.subscriptions.push(panel)

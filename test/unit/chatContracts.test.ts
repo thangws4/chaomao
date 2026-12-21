@@ -3,7 +3,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agents, type LaunchSpec } from '../../src/chat/agents'
-import { display, project, projectHeader } from '../../src/chat/patch'
+import { display, displayText, mergeWindows, project, projectHeader, projectUsage } from '../../src/chat/patch'
 import { validate, type ClientMessage } from '../../src/chat/protocol'
 import { Session } from '../../src/chat/session'
 import { prepare } from '../../src/chat/ui/files'
@@ -21,8 +21,21 @@ it('giữ nguyên câu thường, code, markdown, slash command và đường d�
   ].join('\n')
   expect(project({ kind: 'user', id: '1', text, attachments: [] }, cwd, [other])).toMatchObject({ text })
   expect(project({ kind: 'assistant', id: '2', markdown: text, streaming: false }, cwd, [other])).toMatchObject({ markdown: text })
+  const code = [
+    "fetch('/api/v1/users')", '#!/usr/bin/env node', "line.split('\\\\n')", '[x](/docs/a/b), next', 'cat /etc/hosts'
+  ].join('\n')
+  expect(project({ kind: 'assistant', id: '3', markdown: code, streaming: false }, cwd)).toMatchObject({ markdown: code })
+  expect(project({ kind: 'tool', id: '4', toolKind: 'execute', title: 'cat /etc/hosts', status: 'completed', locations: [], output: code }, cwd))
+    .toMatchObject({ title: 'cat /etc/hosts', output: code })
+  expect(displayText('key sk-synthetic /home/x')).toBe('key [redacted] /home/x')
   expect(display(join(home, 'work-private', 'other'), [cwd])).toBe('[…]')
   expect(display('C:\\private\\other /var/tmp/test')).toBe('[…] […]')
+  const five = { key: 'five_hour', label: '5 giờ', usedPercent: 10 }
+  const week = { key: 'seven_day', label: 'Tuần', usedPercent: 40 }
+  expect(mergeWindows([five, week], [{ ...week, usedPercent: 55 }])).toEqual([five, { ...week, usedPercent: 55 }])
+  expect(mergeWindows([five], [week])).toEqual([five, week])
+  expect(mergeWindows([five], undefined)).toEqual([five])
+  expect(projectUsage({ windows: [week] }).windows).toEqual([week])
   for (const prefix of ['sk-', 'eyJ', 'ghp_', 'ya29.', 'AIza']) {
     expect(display(prefix + 'synthetic')).toBe('[redacted]')
   }

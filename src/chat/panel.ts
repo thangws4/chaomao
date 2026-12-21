@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { l10n, Uri, ViewColumn, window, workspace, type ExtensionContext, type WebviewPanel } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId } from '../core/types'
 import { launchSpec } from './agents'
-import { display, PatchQueue, project, projectHeader } from './patch'
+import { display, displayText, PatchQueue, project, projectHeader } from './patch'
 import { validate, type HostMessage, type TabUsage } from './protocol'
 import { owner, Serializer, viewType } from './serializer'
 import { Session } from './session'
@@ -51,7 +51,7 @@ export class ChatPanel {
     if (text.length > 100000) return void window.showWarningMessage(l10n.t('Vùng chọn quá dài.'))
     if (!this.panel && !await this.open()) return
     if (!this.panel || !this.active) return
-    this.selection = { tab: this.active, text: display(text, folders()) }
+    this.selection = { tab: this.active, text: displayText(text) }
     this.panel.reveal(this.panel.viewColumn)
     this.flushSelection()
   }

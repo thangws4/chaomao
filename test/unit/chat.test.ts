@@ -38,7 +38,7 @@ it('tách messageId, kết thúc thought, giữ tool trước cập nhật một
   expect(tool).not.toHaveProperty('rawInput')
 })
 
-it('patch gộp theo tab, bảo toàn thứ tự và che đường dẫn chia giữa hai chunk', () => {
+it('patch gộp theo tab, bảo toàn thứ tự và giữ nguyên đường dẫn chia giữa hai chunk', () => {
   vi.useFakeTimers()
   const flush = vi.fn()
   const queue = new PatchQueue(flush)
@@ -58,7 +58,7 @@ it('patch gộp theo tab, bảo toàn thứ tự và che đường dẫn chia gi
     const next = applyPatch(previous, { tab: 'one', items: [project(model.items[1], home)] })
     expect(previous[1]).toMatchObject({ streaming: true })
     expect(next[0]).toBe(previous[0])
-    expect(next[1]).toMatchObject({ markdown: 'OK […]', streaming: false })
+    expect(next[1]).toMatchObject({ markdown: 'OK /tmp/private/test', streaming: false })
     queue.dispose()
     vi.advanceTimersByTime(100)
     expect(flush).toHaveBeenCalledTimes(1)
