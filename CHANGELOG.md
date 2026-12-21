@@ -1,9 +1,14 @@
 # Nhật ký phiên bản
 
-## Unreleased
+## 0.4.0 · 2026-12-21
 
-- Chuyển Agent Chat vào Secondary Side Bar bên phải. Dùng Ctrl+Alt+B để ẩn hoặc hiện thanh bên mà vẫn giữ phiên. Khi tải lại cửa sổ, Agent Chat khôi phục các tab và tab đang chọn.
+- Agent Chat nằm cố định trong Secondary Side Bar bên phải. Dùng Ctrl+Alt+B để ẩn hoặc hiện thanh bên mà vẫn giữ phiên. Khi tải lại cửa sổ, Agent Chat khôi phục các tab và tab đang chọn.
 - Yêu cầu VS Code từ 1.106.0. Trong Restricted Mode, hai thanh bên chỉ hiện thông báo về độ tin cậy.
+- Khi kích hoạt, extension tự đóng các tab editor “Agent Chat” còn sót từ 0.3.0. Nếu vẫn thấy tab trống trước khi extension kích hoạt, bạn có thể đóng tab đó.
+- Làm lại giao diện theo kiểu Reader của Tern. Tin của bạn có nút sao chép và sửa. Các bước công việc gộp thành một dòng, có cây tệp, diff nội tuyến và chân lượt. Thẻ quyền nằm trên ô nhập, cạnh khay trợ lý phụ. Chọn model và chế độ ở dưới ô nhập.
+- Dùng Ctrl+Esc (Cmd+Esc trên macOS) ngay khi đang nhập chat. Khi Agent Chat hiện, dùng **Agent Accounts → Mở phiên chat trong terminal** trong Command Palette để tiếp tục phiên Claude hoặc Codex đang rảnh.
+- Giữ bảng hạn mức và cây tệp mở khi tự cuộn. Chỉ cập nhật các hàng thay đổi trong lúc nhận phản hồi. Che thêm mẫu bí mật và bỏ phần xem trước của tệp nhạy cảm.
+- **Chỉ dùng cá nhân.** VSIX chứa Claude Agent SDK. Không phát hành lên Marketplace hoặc phân phối lại công khai.
 
 ## 0.3.0 · 2026-12-21
 

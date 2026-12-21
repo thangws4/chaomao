@@ -8,32 +8,36 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 1. Dùng VS Code từ **1.106.0**. Mở một thư mục bạn tin cậy. Trong **Restricted Mode**, hai thanh bên chỉ hiện thông báo về độ tin cậy. Extension không chạy CLI hoặc nạp phiên. Chat cũng cần một thư mục làm việc khi bạn mở cửa sổ trống.
 2. Cài những CLI cần dùng theo hướng dẫn [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli/) hoặc [Antigravity](https://antigravity.google/docs/cli/). Kiểm tra lệnh tương ứng có trong PATH của VS Code. Sau khi đổi PATH, có thể cần khởi động lại VS Code.
-3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `agent-accounts-0.3.0.vsix`. Nếu nâng cấp từ 0.2.0, hãy đóng các tab Agent Terminal cũ. Nút ▶ nay dùng terminal tích hợp.
+3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `agent-accounts-0.4.0.vsix`. Khi nâng cấp từ 0.3.0, extension tự đóng các tab editor “Agent Chat” cũ lúc kích hoạt.
 4. Chọn biểu tượng **Agent Accounts** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
 
-Bản 0.3.0 được kiểm thử trên Linux x64. **Chưa kiểm chứng Windows, macOS, Remote SSH, WSL hoặc Dev Container.** Trong môi trường Remote, extension và CLI cần nằm trên máy chạy workspace.
+Bản 0.4.0 được kiểm thử trên Linux x64. **Chưa kiểm chứng Windows, macOS, Remote SSH, WSL hoặc Dev Container.** Trong môi trường Remote, extension và CLI cần nằm trên máy chạy workspace.
 
 ## Mở chat hoặc terminal
+
+Bấm **💬** bên cạnh tài khoản để mở Agent Chat ở thanh bên phải. Nếu thanh này đang ẩn, nhấn **Ctrl+Alt+B** rồi chọn **Agent Chat**. Bạn cũng có thể nhấn **F1** và chọn **Agent Accounts → Mở trò chuyện**.
 
 | Thao tác | Kết quả |
 |---|---|
 | Ctrl+Alt+B | Bật/tắt Secondary Side Bar. Ẩn thanh bên vẫn giữ các phiên đang chạy. |
 | Bấm tên tài khoản | Mở phiên mới trong Agent Chat theo mặc định. |
-| Ctrl+Esc (macOS dùng Cmd+Esc) hoặc nút trên thanh tiêu đề trình soạn thảo | Chọn tài khoản rồi mở theo `agentAccounts.defaultOpenMode`. Giá trị `terminal` đổi cả ba cách mở, gồm bấm tên tài khoản. |
+| Ctrl+Esc (macOS dùng Cmd+Esc) từ trình soạn thảo, danh sách tài khoản hoặc ô nhập chat, hay nút trên thanh tiêu đề trình soạn thảo | Chọn tài khoản rồi mở theo `agentAccounts.defaultOpenMode`. Giá trị `terminal` đổi cả ba cách mở, gồm bấm tên tài khoản. |
 | 💬 hoặc **Agent Accounts → Mở trò chuyện** | Luôn mở chat. |
 | ▶ hoặc **Agent Accounts → Mở terminal** | Luôn mở terminal. Giữ Shift khi bấm ▶ hoặc tên tài khoản để tạo terminal mới. |
 | Alt+K khi đang chọn mã | Thêm văn bản vào nháp của tab chat hiện tại. Nếu chưa có tab, chọn tài khoản trước. Bạn kiểm tra rồi gửi. |
 
 ## Agent Chat
 
-**Phiên và hạn mức.** Mỗi tab chạy một tiến trình ACP riêng trong thư mục workspace của tệp đang mở hoặc thư mục đầu tiên. Bấm **+** hoặc tên tài khoản ở đầu phiên để mở phiên mới cùng thư mục. Ngữ cảnh không tự chuyển giữa các tài khoản. Bấm **×** để đóng phiên. Đầu phiên hiển thị gói, mô hình, chế độ quyền, phần trăm hạn mức đã dùng và thời gian còn lại đến khi đặt lại nếu có dữ liệu. Di chuột lên một hạn mức để xem giờ địa phương. **Ngữ cảnh** cạnh ô nhập đo lượng token trong phiên, độc lập với hạn mức tài khoản.
+**Phiên và hạn mức.** Mỗi tab chạy một tiến trình ACP riêng trong thư mục workspace của tệp đang mở hoặc thư mục đầu tiên. Bấm **+** hoặc tên tài khoản ở đầu phiên để mở phiên mới cùng thư mục. Ngữ cảnh không tự chuyển giữa các tài khoản. Bấm **×** để đóng phiên. Đầu phiên hiển thị gói và hạn mức đã dùng nếu có dữ liệu. Di chuột lên hạn mức để xem thời gian còn lại và giờ đặt lại theo giờ địa phương. Chọn mô hình và chế độ quyền ở hàng dưới ô nhập. **Ngữ cảnh** cạnh ô nhập đo lượng token trong phiên, độc lập với hạn mức tài khoản.
 
 <!-- screenshots -->
-Ảnh minh họa dùng agent giả và hạn mức mô phỏng.
+Giao diện Reader theo Tern, với agent giả và hạn mức mô phỏng.
 
-![Agent Chat với thẻ công cụ, diff và yêu cầu quyền trong Dark+](docs/reviews/chat-c5/dark.png)
+| Đang làm, Dark Modern 320 px | Trả lời, Light Modern 480 px |
+|---|---|
+| ![Các bước đang chạy, diff và trợ lý phụ](docs/reviews/chat-d3/dark-320-work.png) | ![Tin nhắn, công việc thu gọn và khối mã](docs/reviews/chat-d3/light-480-reader.png) |
 
-[Light+](docs/reviews/chat-c5/light.png) · [High Contrast](docs/reviews/chat-c5/contrast.png)
+[Thẻ quyền trong High Contrast](docs/reviews/chat-d3/contrast-320-permission.png) · [Xem cả 42 ảnh và đối chiếu với Tern](docs/reviews/chat-d3/README.md)
 <!-- /screenshots -->
 
 ### Soạn và gửi
@@ -42,19 +46,20 @@ Bản 0.3.0 được kiểm thử trên Linux x64. **Chưa kiểm chứng Window
 - Gõ `/` ở đầu ô nhập để xem lệnh do CLI cung cấp. Dùng ↑/↓ và Tab để hoàn thành. Khi đã gõ đủ lệnh, chẳng hạn `/help` nếu có, Enter gửi theo cài đặt.
 - Dán ảnh PNG, JPEG hoặc WebP khi phiên hỗ trợ ảnh. Tổng ảnh tối đa **5 MiB** và tối đa 16 mục đính kèm gồm cả tệp và ảnh mỗi lượt. Kiểm tra nội dung trước khi gửi cho nhà cung cấp.
 - **Enter** gửi, **Shift+Enter** xuống dòng. Tắt `chat.enterToSend` để gửi bằng Ctrl+Enter hoặc Cmd+Enter. Mỗi tab có nháp riêng. Khi đang nhận câu trả lời, dùng **Gửi sau** để xếp một yêu cầu. Yêu cầu này chỉ gửi sau khi lượt trước hoàn tất bình thường. **Dừng** hủy lượt đang chạy và bỏ yêu cầu chờ.
-- Mở thẻ công cụ để xem kết quả, bấm vị trí để tới dòng mã hoặc **Mở diff** nếu CLI gửi thay đổi. Khối mã có nút sao chép và chèn vào vùng chọn trong trình soạn thảo. Với phiên dài, dùng **Tin trước**, **Tin sau** hoặc **Tin mới** để di chuyển.
+- Rê chuột lên tin đã gửi để sao chép hoặc sửa trong nháp. Khi sửa, hãy đính kèm lại tệp hoặc ảnh cần gửi. Nút sao chép ở chân lượt lấy toàn bộ câu trả lời của trợ lý.
+- Bấm dòng tổng số bước để mở nhóm công việc. Di chuột lên số dòng thêm và xóa để xem cây tệp. Chọn tệp để tới phần thay đổi. Mở từng bước để xem kết quả, bấm vị trí để tới dòng mã hoặc **Mở diff** nếu CLI gửi thay đổi. Khối mã có nút sao chép và chèn vào vùng chọn trong trình soạn thảo. Với phiên dài, dùng **Tin trước**, **Tin sau** hoặc **Tin mới** để di chuyển.
 
 ### Quyền và chế độ
 
 Claude và Antigravity bắt đầu ở **Hỏi trước**, có thể chuyển sang **Kế hoạch** nếu CLI hỗ trợ. Codex dùng **Chỉ đọc**. Khi phiên rảnh, chọn mô hình hoặc chế độ từ các lựa chọn có sẵn. Nếu CLI đổi chế độ ngoài lựa chọn đã xác nhận, extension ngắt phiên.
 
-Khi có thẻ yêu cầu quyền, đọc kỹ thao tác rồi chọn nút hoặc nhấn **1–4** theo thứ tự hiển thị. Xử lý từng thẻ theo thứ tự. Với Codex, từ chối có thể hủy cả lượt. **Luôn cho phép** cần xác nhận riêng và có thể thay đổi quy tắc cho các phiên sau. CLI tự chạy công cụ theo cấu hình, sandbox và quyền hệ điều hành. Thay đổi ngoài trình soạn thảo có thể không hoàn tác được trong VS Code.
+Khi thẻ yêu cầu quyền hiện trên ô nhập, đọc kỹ thao tác rồi chọn nút hoặc nhấn **1–4** theo thứ tự hiển thị. Xử lý từng thẻ theo thứ tự. Với Codex, từ chối có thể hủy cả lượt. **Luôn cho phép** cần xác nhận riêng và có thể thay đổi quy tắc cho các phiên sau. CLI tự chạy công cụ theo cấu hình, sandbox và quyền hệ điều hành. Thay đổi ngoài trình soạn thảo có thể không hoàn tác được trong VS Code.
 
 ### Tiếp tục phiên
 
 Bấm **Lịch sử phiên** khi tab rảnh để chọn cuộc trò chuyện cùng tài khoản và thư mục. Nếu CLI không trả danh sách, danh sách chỉ hiện các phiên đang mở có mã phiên. Lần đầu mở Agent Chat sau khi tải lại cửa sổ, extension yêu cầu CLI nạp lại lịch sử các tab đã lưu còn khớp tài khoản và thư mục. Hãy lưu riêng phần nháp quan trọng trước khi tải lại.
 
-**Mở trong terminal** đóng tab chat, đợi adapter thoát rồi mở lại phiên Claude hoặc Codex trong terminal mới cùng tài khoản và thư mục. Codex cô lập luôn dùng `--no-daemon` khi tiếp tục phiên. Nút này bị khóa với agy do chưa xác minh được việc mở đúng lịch sử trong terminal. Chat agy chỉ hỗ trợ **System default**, kể cả khi bật thử nghiệm cô lập cho terminal (M2).
+Khi Agent Chat đang hiện và phiên rảnh, bấm **Mở trong terminal** hoặc chọn **Agent Accounts → Mở phiên chat trong terminal** trong Command Palette. Extension đóng tab chat, đợi adapter thoát rồi mở lại phiên Claude hoặc Codex trong terminal mới cùng tài khoản và thư mục. Codex cô lập luôn dùng `--no-daemon` khi tiếp tục phiên. Nút này bị khóa với agy do chưa xác minh được việc mở đúng lịch sử trong terminal. Chat agy chỉ hỗ trợ **System default**, kể cả khi bật thử nghiệm cô lập cho terminal (M2).
 
 ## Dùng thanh bên
 
