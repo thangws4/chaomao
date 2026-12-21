@@ -1,31 +1,159 @@
 * { box-sizing: border-box }
-body { margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; color: var(--vscode-foreground); background: var(--vscode-editor-background) }
-button, textarea { font: inherit; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: 4px; padding: 6px 10px }
-button, summary { cursor: pointer }
-button { color: var(--vscode-button-foreground); background: var(--vscode-button-background) }
-button:hover { background: var(--vscode-button-hoverBackground) }
-button:disabled { opacity: .55; cursor: default }
-:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
-nav { display: flex; overflow: auto; flex: none; background: var(--vscode-editorGroupHeader-tabsBackground) }
-nav span { display: flex; white-space: nowrap; border-bottom: 2px solid transparent }
-nav button { background: transparent; color: inherit; padding: 8px }
-nav button:hover { background: var(--vscode-toolbar-hoverBackground) }
-.active { background: var(--vscode-editor-background); border-color: var(--vscode-focusBorder) }
-i { display: inline-block; margin-right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-descriptionForeground) }
-i.running { background: var(--vscode-progressBar-background) }
-i.failed { background: var(--vscode-errorForeground) }
-i.permission { background: var(--vscode-editorWarning-foreground) }
-main { flex: 1; overflow: auto; padding: 8px 14px 0 }
-article { margin: 10px 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; border-radius: 6px }
-.user, .tool, .plan { background: var(--vscode-textBlockQuote-background) }
-small, .thinking { color: var(--vscode-descriptionForeground) }
-.error { color: var(--vscode-errorForeground) }
-article.permission { border: 1px solid var(--vscode-editorWarning-foreground) }
-.permission button { margin: 8px 6px 0 0 }
-[data-kind^=reject] { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground) }
-.link { background: transparent; color: var(--vscode-textLink-foreground); padding: 0; text-decoration: underline }
-footer { flex: none; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px }
-textarea { grid-column: 1/-1; grid-row: 1; resize: vertical; width: 100%; max-height: 40vh; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border-color: var(--vscode-input-border, var(--vscode-focusBorder)) }
-aside { padding: 6px 14px 0; font-size: .92em; color: var(--vscode-descriptionForeground); border-top: 1px solid var(--vscode-panel-border) }
-aside button { float: right; margin-left: 8px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
-footer div { display: flex; align-items: center; gap: 6px }
+body {
+  --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
+  --muted: var(--vscode-descriptionForeground);
+  --surface: var(--vscode-textCodeBlock-background, var(--vscode-sideBar-background));
+  --gutter: max(12px, (100vw - 820px) / 2);
+  height: 100vh; margin: 0; padding: 0; display: flex; flex-direction: column;
+  color: var(--vscode-foreground); background: var(--vscode-editor-background);
+  font: var(--vscode-font-size)/1.5 var(--vscode-font-family); overflow-wrap: anywhere;
+}
+button, select, textarea {
+  font: inherit; border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 4px; color: inherit; padding: 3px 6px; min-width: 0;
+}
+button, select, summary { cursor: pointer }
+button, .toolbar, nav, nav span, .actions, .chip, .options, .usage, .usage span, .diff, article strong {
+  display: flex; align-items: center; gap: 6px;
+}
+button { background: transparent; justify-content: center; line-height: 1.4 }
+button:hover:enabled { background: var(--vscode-toolbar-hoverBackground) }
+button:disabled, select:disabled { opacity: .65; cursor: default }
+button.primary, .options [data-kind=allow_once] {
+  background: var(--vscode-button-background); color: var(--vscode-button-foreground); padding: 5px 12px;
+}
+button.primary:enabled:hover, .options [data-kind=allow_once]:hover { background: var(--vscode-button-hoverBackground) }
+:focus-visible, .request:focus { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px }
+select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border-color: var(--vscode-dropdown-border, var(--line)) }
+small, aside, .notice, .thinking, .empty { color: var(--muted); font-size: .93em }
+.codicon { flex: none; vertical-align: text-bottom }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+nav { flex: none; overflow-x: auto; background: var(--vscode-editorGroupHeader-tabsBackground); gap: 0; scrollbar-width: thin }
+nav span { gap: 0; flex: none; padding: 3px 4px; border-top: 2px solid transparent; border-right: 1px solid var(--line); color: var(--vscode-tab-inactiveForeground) }
+nav span.active { background: var(--vscode-editor-background); color: var(--vscode-tab-activeForeground); border-top-color: var(--vscode-focusBorder) }
+nav > button { flex: none; margin: 0 4px }
+nav b { font-weight: 400; max-width: 210px }
+nav b, .account strong, .chip span, summary span, .model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.brand { width: 16px; height: 16px; flex: none; mask: center / contain no-repeat }
+.claude { mask-image: url(../media/claude.svg); background: var(--vscode-charts-orange) }
+.codex { mask-image: url(../media/codex.svg); background: var(--vscode-charts-blue) }
+.antigravity { mask-image: url(../media/antigravity.svg); background: var(--vscode-charts-purple) }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-left: 4px }
+.dot.idle { background: var(--vscode-testing-iconPassed) }
+.dot.running, .dot.starting { background: var(--vscode-progressBar-background) }
+.dot.failed { background: var(--vscode-errorForeground) }
+.dot.permission, .dot.stopping { background: var(--vscode-editorWarning-foreground) }
+header { padding: 8px var(--gutter); border-bottom: 1px solid var(--line); max-height: 30vh; overflow: auto; flex: none }
+.toolbar { flex-wrap: wrap; gap: 5px }
+.account { max-width: 45%; padding-inline: 2px }
+.badge, .chip { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); border-radius: 5px; padding: 2px 6px; font-size: .92em }
+.mode, .model { max-width: 155px; font-size: .96em }
+.resume, dialog .toolbar button, .actions, .diff button:not(.link) { margin-left: auto }
+.usage { font-size: .94em; overflow-x: auto; gap: 18px; margin: 6px 2px 0; scrollbar-width: thin }
+.usage span { white-space: nowrap; gap: 5px; font-variant-numeric: tabular-nums }
+progress { appearance: none; width: clamp(34px, 9vw, 80px); height: 6px; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: 3px; overflow: hidden }
+progress::-webkit-progress-bar { background: var(--vscode-scrollbarSlider-background) }
+progress::-webkit-progress-value { background: var(--vscode-progressBar-background) }
+dialog, .picker {
+  background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background)); color: var(--vscode-quickInput-foreground);
+  box-shadow: 0 3px 14px var(--vscode-widget-shadow); border: 1px solid var(--line); border-radius: 6px;
+}
+dialog { width: min(440px, 94vw); max-height: 70vh }
+.record, .picker button { text-align: left; justify-content: space-between; width: 100%; padding: 6px 8px }
+.record small { flex: none }
+main { flex: 1; min-height: 72px; overflow: auto; padding: 0 var(--gutter) 8px; scrollbar-gutter: stable }
+article { margin: 9px 0; padding: 3px 10px; line-height: 1.55 }
+article strong { display: inline-flex }
+article > strong:first-child { margin-bottom: 4px }
+.plain { white-space: pre-wrap }
+.user, .plan, .tool, .subagent, .request, .waiting, .auth { border-radius: 6px; padding: 8px 12px; border: 1px solid var(--line) }
+.user { background: var(--vscode-textBlockQuote-background); border-left: 3px solid var(--vscode-textBlockQuote-border) }
+.user .chip { margin: 4px 5px 0 0; display: inline-flex }
+.assistant > strong .codicon, .in_progress, .empty .codicon { color: var(--vscode-textLink-foreground) }
+.plan ul { margin: 0; padding: 0; list-style: none }
+.plan li span { margin-right: 7px }
+.plan .completed { color: var(--muted) }
+.plan .completed .codicon, .added { color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-testing-iconPassed)) }
+.error, .failed, .removed { color: var(--vscode-errorForeground) }
+.subagent small { float: right }
+.tool { padding: 0; overflow: hidden }
+summary { display: flex; gap: 7px; align-items: center }
+summary::before { font: 14px codicon; content: '\eab6' }
+details[open] summary::before { transform: rotate(90deg) }
+summary small { margin-left: auto; white-space: nowrap }
+.tool summary, .diff { padding: 7px 10px; background: var(--surface) }
+.tool details > div { padding: 4px 10px }
+.diff { border-top: 1px solid var(--line); background: transparent; flex-wrap: wrap; gap: 9px }
+.diff button:not(.link) { color: var(--vscode-textLink-foreground) }
+button.link { display: inline; color: var(--vscode-textLink-foreground); text-decoration: underline; text-align: left; padding: 0; max-width: 100%; overflow-wrap: anywhere }
+.error button { margin-inline: 6px }
+.permission { padding: 0 }
+.request { border-color: var(--vscode-editorWarning-foreground); padding: 12px }
+.request strong { color: var(--vscode-editorWarning-foreground) }
+.request small { display: block; margin: 4px 0 }
+.options { margin-top: 10px; flex-wrap: wrap }
+.options button, .enqueue { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); padding: 5px 10px }
+.options button:hover:enabled, .enqueue:hover:enabled { background: var(--vscode-button-secondaryHoverBackground) }
+kbd { font: inherit; font-size: .9em; border: 1px solid currentColor; border-radius: 3px; padding-inline: 4px }
+.empty { text-align: center; margin: 12vh auto 0; max-width: 340px }
+.empty .codicon { display: block; font-size: 30px; margin: 12px }
+.empty strong { font-size: 1.25em; color: var(--vscode-foreground) }
+.page { margin: auto; color: var(--vscode-textLink-foreground) }
+.jump { height: 0; position: relative; align-self: center; z-index: 1 }
+.jump button { transform: translateY(calc(-100% - 8px)); box-shadow: 0 1px 8px var(--vscode-widget-shadow) }
+.markdown > :first-child { margin-top: 0 }
+.markdown > :last-child { margin-bottom: 0 }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .code { margin: 8px 0 }
+.markdown strong { display: inline }
+.markdown blockquote { padding: 1px 12px; border-left: 3px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background) }
+.table { overflow: auto }
+table { border-collapse: collapse }
+td, th { border: 1px solid var(--line); padding: 4px 8px }
+.code { background: var(--surface); border-radius: 6px; border: 1px solid var(--line); overflow: hidden }
+.code .toolbar { border-bottom: 1px solid var(--line); padding: 3px 8px; font-size: .95em }
+.code small { margin-right: auto }
+pre, code { font: var(--vscode-editor-font-size)/1.5 var(--vscode-editor-font-family) }
+pre { padding: 9px 12px; margin: 0; overflow: auto; tab-size: 4 }
+.tool pre { max-height: 36vh; white-space: pre-wrap }
+:not(pre) > code { background: var(--surface); color: var(--vscode-textPreformat-foreground); padding: 1px 4px; border-radius: 3px }
+.code pre code { background: transparent; color: var(--vscode-editor-foreground); padding: 0 }
+body.vscode-high-contrast :not(pre) > code, body.vscode-high-contrast-light :not(pre) > code {
+  color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border: 1px solid var(--line);
+}
+.options kbd { background: transparent; color: inherit; box-shadow: none }
+.hljs-keyword, .hljs-tag, .hljs-literal { color: var(--vscode-charts-blue) }
+.hljs-title, .hljs-name, .hljs-built_in { color: var(--vscode-symbolIcon-functionForeground, var(--vscode-charts-blue)) }
+.hljs-string, .hljs-attr, .hljs-addition { color: var(--vscode-debugTokenExpression-string, var(--vscode-charts-orange)) }
+.hljs-number, .hljs-type { color: var(--vscode-charts-green) }
+.hljs-comment { color: var(--muted); font-style: italic }
+.hljs-deletion { color: var(--vscode-errorForeground) }
+footer { padding: 6px var(--gutter) 8px; flex: none }
+.composer { border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 7px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); padding: 8px; position: relative }
+.composer:focus-within { border-color: var(--vscode-focusBorder) }
+textarea { display: block; border: none; width: 100%; resize: none; max-height: 40vh; background: transparent; padding: 4px; margin-bottom: 4px }
+textarea:focus { outline: none }
+textarea::placeholder { color: var(--vscode-input-placeholderForeground) }
+.chips { display: flex; gap: 4px; overflow: auto; scrollbar-width: thin }
+.chip { max-width: 90%; flex: none }
+.chip.editor { color: var(--muted); background: transparent; border: 1px dashed var(--vscode-contrastBorder, var(--muted)) }
+.chip:not(.editor):enabled:hover { background: var(--vscode-button-secondaryHoverBackground); color: var(--vscode-button-secondaryForeground) }
+.context { margin-left: 5px }
+aside { display: flex; gap: 6px; margin: 7px 2px 0; font-size: .87em }
+.picker { position: absolute; z-index: 2; inset-inline: 0; bottom: calc(100% + 4px); padding: 4px; max-height: 32vh; overflow: auto }
+.picker button[aria-selected=true] { color: var(--vscode-quickInputList-focusForeground); background: var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground)) }
+.picker button[aria-selected=true] small { color: inherit }
+@media (max-width: 600px) {
+  .resume span, .code button span { display: none }
+  .model, .mode { max-width: 110px }
+  .toolbar { gap: 3px }
+}
+@media (max-width: 430px) {
+  header .mode { display: none }
+  .account { max-width: 38% }
+  .toolbar { font-size: .95em }
+}
+@media (max-height: 420px) {
+  textarea { max-height: 22vh }
+  aside { max-height: 32px; overflow: auto }
+  header { max-height: 18vh }
+}

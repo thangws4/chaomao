@@ -19,10 +19,10 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
   const click = selector => evaluate(`document.querySelector("${selector}").click()`, frame)
   const prompt = async value => {
     await evaluate(`(() => {const input=document.querySelector('textarea'); input.value='${value}';input.dispatchEvent(new Event('input',{bubbles:true}))})()`, frame)
-    await check('!!document.querySelector("footer button:enabled")', 'Không gửi được')
-    await click('footer button')
+    await check('!!document.querySelector("footer .send:enabled")', 'Không gửi được')
+    await click('footer .send')
   }
-  const ready = 'document.querySelector("footer small").textContent === "Sẵn sàng"'
+  const ready = 'document.querySelector("footer [role=status]").textContent === "Sẵn sàng"'
   await check(ready, 'Chưa mở được phiên')
   if (action === 'chat') {
     await check('document.querySelector("aside")?.textContent.includes("không thể hoàn tác")', 'Thiếu cảnh báo quyền CLI')
@@ -33,7 +33,7 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
     await check('document.querySelector(".tool")?.textContent.includes("Thất bại") && ' + ready, 'Không từ chối được')
     await prompt('wait')
     await check('document.querySelectorAll(".thinking").length === 2', 'Chưa chạy lượt chờ')
-    await click('footer button')
+    await click('footer .stop')
     await check('document.querySelector(".notice")?.textContent.includes("hủy") && ' + ready, 'Không dừng được')
     await prompt('error')
     await check('document.querySelector(".error")?.textContent.includes("hạn mức") && !document.body.textContent.includes("private detail")', 'Sai thông báo lỗi')
@@ -47,8 +47,8 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
       // Queue selection and submit from the old tab in the same JS task.
       await evaluate(`(() => {const input=document.querySelector('textarea'); input.value='/help';
         input.dispatchEvent(new Event('input',{bubbles:true}))})()`, frame)
-      await check('!!document.querySelector("footer button:enabled")', 'Không nhập được nháp')
-      await evaluate(`document.querySelector('nav span button').click();document.querySelector('footer button').click()`, frame)
+      await check('!!document.querySelector("footer .send:enabled")', 'Không nhập được nháp')
+      await evaluate(`document.querySelector('nav span button').click();document.querySelector('footer .send').click()`, frame)
       await check('!!document.querySelector(".permission")', 'Mất lịch sử tab')
       await click('nav span:last-of-type button')
       await check('document.querySelector(".user")?.textContent.includes("/help") && !!document.querySelector(".assistant")', 'Mất prompt khi đổi tab')
