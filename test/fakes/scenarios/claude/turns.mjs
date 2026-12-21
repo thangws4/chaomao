@@ -1,0 +1,46 @@
+// Replay the C0 call up to the permission boundary. Only rejection was
+// captured. The persistent option and both success paths are synthetic.
+function permission(expected) {
+  return ({ fixture, update, sessionId, send, done }) => {
+    const messages = fixture('claude-perm')
+    const request = messages.find(m => m.method === 'session/request_permission')
+    const { toolCall, options } = request.params
+    for (const m of messages.slice(0, messages.indexOf(request))) {
+      if (m.method === 'session/update') update(m.params.update)
+      if (m.method === 'quota/status_update') send(m)
+    }
+    if (expected === 'remember') options.unshift({ optionId: 'remember', name: 'Remember', kind: 'allow_always' })
+    send({ ...request, params: { ...request.params, sessionId } })
+    return ({ id, result }) => {
+      if (id !== 0 || result?.outcome?.outcome !== 'selected' || result.outcome.optionId !== expected) process.exit(20)
+      if (expected === 'reject') {
+        for (const m of messages.slice(messages.indexOf(request) + 1)) {
+          if (m.method === 'session/update') update(m.params.update)
+        }
+      } else update({ sessionUpdate: 'tool_call_update', toolCallId: toolCall.toolCallId, status: 'completed' })
+      done('end_turn')
+    }
+  }
+}
+
+export default {
+  'claude-reject': permission('reject'),
+  'claude-once': permission('allow-once'),
+  'claude-always': permission('remember'),
+  'claude-limit': ({ fail }) => fail({ code: -32603, message: 'private detail', data: {
+    errorKind: 'rate_limit', rateLimit: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1 } } }),
+  'claude-quota': ({ fail }) => fail({ code: -32003, message: 'private detail' }),
+  'claude-logout': ({ send }) => send({ method: '_auth/status_update', params: { authStatus: { kind: 'none' } } }),
+  'claude-child'({ update, done }) {
+    update({ sessionUpdate: 'tool_call', name: 'Agent', toolCallId: 'child', status: 'pending', title: 'Task', kind: 'think' })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'child',
+      rawInput: { subagent_type: 'Explore', description: 'Trace', prompt: 'private instruction' } })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'child', status: 'completed', rawOutput: 'private result' })
+    update({ sessionUpdate: 'subagent_update', sessionId: 'nested', title: 'Plan', description: 'Outline', state: { state: 'running' } })
+    update({ sessionUpdate: 'subagent_update', sessionId: 'nested', state: { state: 'idle', stopReason: 'cancelled' } })
+    update({ sessionUpdate: 'tool_call', toolCallId: 'other', title: 'Read', _meta: { claudeCode: { toolName: 'Task' } },
+      rawInput: { name: 'Search' } })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'other', status: 'failed' })
+    done('end_turn')
+  }
+}
