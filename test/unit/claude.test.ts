@@ -37,6 +37,15 @@ it('mẫu HTTP 200 thật chỉ có hai cửa sổ, bỏ limits và breakdown tr
   ])
 })
 
+it('đồng nhất độ chính xác quota ACP, giữ utilization nếu trường chi tiết hỏng', () => {
+  const usage = parseUsage('local', {
+    five_hour: { utilization: 32, utilization_precise: 31.647 },
+    seven_day: { utilization: 78, utilization_precise: 77.3 },
+    extra_usage: { utilization: 10, utilization_precise: -1 }
+  })
+  expect(usage.windows.map(w => w.usedPercent)).toEqual([31.6, 77.3, 10])
+})
+
 it('mẫu công khai giữ thang 0–100, nhận ISO có và không có phần lẻ', () => {
   const windows = parseUsage('local', fixture('claude-usage-public')).windows
   expect(windows.map(w => [w.key, w.usedPercent])).toEqual([['five_hour', 54], ['seven_day', 31]])

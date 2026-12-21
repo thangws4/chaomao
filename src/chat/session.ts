@@ -48,7 +48,8 @@ export class Session {
       this.change()
     },
     usage: value => { this.onUsage(value); this.change() },
-    login: () => this.requireLogin()
+    login: () => this.requireLogin(),
+    fail: message => this.fail(message)
   }
   get hasQueuedPrompt() { return this.queued !== undefined }
   private readonly pending = new Map<string, (index?: number) => void>()
@@ -139,7 +140,11 @@ export class Session {
         update: ({ sessionId, update }) => {
           if (signal.aborted || (this.sessionId && sessionId !== this.sessionId)) return
           if (update.sessionUpdate === 'current_mode_update') this.checkMode(update.currentModeId)
-          if (update.sessionUpdate === 'config_option_update') this.checkMode(select(update.configOptions, 'mode')?.current)
+          if (update.sessionUpdate === 'config_option_update') {
+            const mode = select(update.configOptions, 'mode')?.current
+            this.checkMode(mode)
+            if (!signal.aborted && mode !== undefined) this.model.mode = mode
+          }
           if (signal.aborted) return
           const mapped = spec.mapUpdate?.(update)
           if (mapped !== null) this.model.update(mapped ?? update)
@@ -173,7 +178,7 @@ export class Session {
         this.expectedMode = spec.mode
         this.model.mode = result?.modes?.currentModeId ?? this.model.mode
         const configMode = select(this.model.configOptions, 'mode')?.current
-        if (this.model.mode !== spec.mode || (configMode && configMode !== spec.mode)) {
+        if (spec.confirmMode || this.model.mode !== spec.mode || (configMode && configMode !== spec.mode)) {
           await ctx.request('session/set_mode', { sessionId, modeId: spec.mode })
           this.model.mode = spec.mode
         }
@@ -189,6 +194,7 @@ export class Session {
       const reason = this.classify(error, 'open')
       if (signal.aborted) return
       if (reason === 'auth') return this.requireLogin()
+      if (typeof reason === 'object') return this.fail(reason.message)
       if (reason === 'quota') return this.fail(l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.'))
       if (error instanceof LaunchError) return this.fail(error.message)
       this.fail(load ? l10n.t('Không thể khôi phục phiên. Hãy mở phiên mới.') :
@@ -221,11 +227,22 @@ export class Session {
   private ask(p: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
     if (!this.turn || this.turn.signal.aborted || p.sessionId !== this.sessionId || signal.aborted ||
       !p.options.length || new Set(p.options.map(o => o.optionId)).size !== p.options.length) return Promise.resolve(cancelled)
+    const allowed = this.spec?.allowedModes ?? [this.spec?.mode]
+    const targets = new Map<string, string>()
+    const options = p.options.filter(option => {
+      if (option.kind === 'reject_once' || option.kind === 'reject_always') return true
+      const mode = this.spec?.permissionMode?.(p.toolCall, option)
+      if (mode === undefined) return p.toolCall.kind !== 'switch_mode'
+      if (!mode || !allowed.includes(mode)) return false
+      targets.set(option.optionId, mode)
+      return true
+    })
+    if (!options.length) return Promise.resolve(cancelled)
     this.model.finish()
     const id = this.model.nextId
     const item = { kind: 'permission' as const, id, toolCallId: p.toolCall.toolCallId,
       title: p.toolCall.title ?? p.toolCall.kind ?? l10n.t('Yêu cầu quyền'),
-      options: p.options.map(({ optionId, kind, name }) => ({ optionId, kind, name })) }
+      options: options.map(({ optionId, kind, name }) => ({ optionId, kind, name })) }
     this.model.put(item)
     this.set('permission')
     return new Promise(resolve => {
@@ -236,6 +253,9 @@ export class Session {
         if (index !== undefined && !selected) return
         signal.removeEventListener('abort', abort)
         this.pending.delete(id)
+        // The adapter can publish the new mode immediately upon receiving the reply.
+        const target = selected && targets.get(selected.optionId)
+        if (target) this.expectedMode = target
         this.model.put({ ...item, resolved: selected?.optionId ?? '' })
         resolve(selected ? { outcome: { outcome: 'selected', optionId: selected.optionId } } : cancelled)
         if (!this.pending.size && this.status === 'permission') this.set('running')
@@ -290,6 +310,7 @@ export class Session {
       const reason = this.classify(error, 'prompt')
       if (this.lifetime.signal.aborted) return
       if (reason === 'auth') return this.requireLogin()
+      if (typeof reason === 'object') return this.fail(reason.message)
       const quota = reason === 'quota'
       this.model.put({ kind: 'error', id: this.model.nextId, retryable: true, message: quota
         ? l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.') : l10n.t('CLI không hoàn thành lượt. Hãy thử lại.') })

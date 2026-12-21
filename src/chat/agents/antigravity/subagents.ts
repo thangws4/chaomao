@@ -2,17 +2,13 @@ import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
 import { safeName } from '../../../providers/common'
 import { record } from '../common'
+import type { SubagentState } from '../../model'
 import type { AgentSink } from '../../agents'
 
-interface Card { name: string; task: string; state: string }
+interface Card { name: string; task: string; state: SubagentState }
 
-function activity(state: string | undefined) {
-  switch (state) {
-    case 'running': return l10n.t('Đang chạy')
-    case 'idle': return l10n.t('Đang rảnh')
-    case 'requires_action': return l10n.t('Cần thao tác')
-    default: return l10n.t('Chưa rõ trạng thái')
-  }
+function activity(state: string | undefined): SubagentState {
+  return state === 'running' || state === 'idle' || state === 'requires_action' ? state : 'unknown'
 }
 
 export class Subagents {
@@ -45,7 +41,7 @@ export class Subagents {
     }
     name ??= l10n.t('Trợ lý phụ')
     if (status === 'completed') sink.put({ kind: 'subagent', name,
-      task: l10n.t('Đã khởi chạy'), state: activity(undefined) }, 'launch:' + toolCallId)
+      task: l10n.t('Đã khởi chạy'), state: 'unknown' }, 'launch:' + toolCallId)
     if (status === 'failed' || status === 'completed') this.launches.delete(toolCallId)
     else this.launches.set(toolCallId, name)
   }

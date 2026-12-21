@@ -1,4 +1,4 @@
-import type { InitializeResponse, LoadSessionResponse, NewSessionResponse, PromptResponse, SessionUpdate } from '@agentclientprotocol/sdk/unstable'
+import type { InitializeResponse, LoadSessionResponse, NewSessionResponse, PromptResponse, RequestPermissionRequest, SessionUpdate } from '@agentclientprotocol/sdk/unstable'
 import { isAbsolute, join } from 'node:path'
 import type { Account, ProviderAdapter, ProviderId } from '../core/types'
 import type { ChatItem } from './model'
@@ -23,12 +23,15 @@ export interface AgentSink {
   header(value: Partial<Omit<Header, 'account' | 'provider' | keyof TabUsage>>): void
   usage(value: TabUsage): void
   login(): void
+  fail(message: string): void
 }
 
 export interface LaunchSpec {
   observe?(event: AgentEvent, sink: AgentSink): void
   mapUpdate?(update: SessionUpdate): SessionUpdate | null | undefined
-  classify?(error: unknown, phase: 'open' | 'prompt'): 'auth' | 'quota' | undefined
+  classify?(error: unknown, phase: 'open' | 'prompt'): 'auth' | 'quota' | { message: string } | undefined
+  confirmMode?: boolean
+  permissionMode?(tool: RequestPermissionRequest['toolCall'], option: RequestPermissionRequest['options'][number]): string | null | undefined
   allowedModes?: readonly string[]
   file: string
   args: string[]

@@ -1,6 +1,6 @@
-# Hợp đồng chat từ C1
+# Hợp đồng chat sau gộp C2–C5
 
-[PLAN-chat](PLAN-chat.md) quy định phạm vi từng phase. [Spike C0](spikes-chat.md) ghi phép đo và những gì chưa được kiểm chứng. Tệp TypeScript được dẫn dưới đây là định nghĩa chuẩn cho các nhánh C2–C5.
+[PLAN-chat](PLAN-chat.md) quy định phạm vi từng phase. [Spike C0](spikes-chat.md) ghi phép đo và những gì chưa được kiểm chứng. Tệp TypeScript được dẫn dưới đây là định nghĩa chuẩn cho host, provider và webview.
 
 ## Mở phiên
 
@@ -20,14 +20,22 @@ Factory `(cli, bundle, env, version?) => LaunchSpec` tạo state riêng cho từ
 
 | Hook đồng bộ | Hợp đồng |
 |---|---|
+| `confirmMode` | Khi true, host luôn đợi `session/set_mode` thành công sau new/load, kể cả khi agent đã báo đúng mode. Codex bắt buộc dùng cờ này để xóa restoredPermissions trước turn/start. |
+| `permissionMode(tool, option)` | Với lựa chọn cho phép, trả ID mode đích, `null` để ẩn hoặc `undefined` nếu không đổi mode. Host ẩn mọi đích ngoài allowedModes và mọi quyền switch_mode không rõ đích. Luôn giữ lựa chọn từ chối. Không còn lựa chọn thì trả cancelled. |
 | `mapUpdate(update)` | Trả SessionUpdate thay thế, `null` để bỏ hoặc `undefined` để giữ. agy đổi update_steps thành plan và nhớ toolCallId trong factory. Host kiểm mode trên update gốc trước khi map. |
-| `observe(event, sink)` | Nhận initialize/open/turn với result, update gốc sau reducer, notification với method và params kiểu unknown, error với phase open/prompt và lỗi chỉ dùng trên host. |
+| `observe(event, sink)` | Chỉ quan sát, không sửa result hoặc dựa vào thứ tự gán trường của Session. Nhận initialize/open/turn với result, update gốc sau reducer, notification với method và params kiểu unknown, error với phase open/prompt và lỗi chỉ dùng trên host. |
 | `sink.put(item, key?)` | Bỏ id, host cấp chỉ số. Cùng key trong cùng phiên thay item tại vị trí cũ, thiếu key sẽ thêm. Codex dùng thông báo cố định và willRetry cho lỗi thread. |
 | `sink.header(value)` | Cập nhật từng trường model/modelOption/models, mode/modes, commands, context và image. Mode phải khớp mode đã yêu cầu. Host giữ tên tài khoản và provider. |
-| `sink.usage({ plan, windows })` | Cửa sổ tài khoản theo UsageWindow v1, usedPercent 0–100 đã dùng, resetsAt epoch ms. Cập nhật header và sidebar trong bộ nhớ đến khi có bản polling mới hơn. Phân biệt với context token. |
-| `sink.login()`, `classify(error, phase)` | login ngắt phiên và thêm item auth. classify trả auth, quota hoặc undefined cho xử lý chung. -32000 luôn là auth. Không chuyển nguyên lỗi, payload auth, env hay metadata lên UI hoặc log. |
+| `sink.usage({ plan, windows })` | Cửa sổ tài khoản theo UsageWindow v1, usedPercent 0–100 đã dùng, resetsAt epoch ms. Gộp cửa sổ theo key, bỏ mốc reset đã qua. Polling mới hơn thay số đo trực tiếp. Gói cập nhật riêng, giữ khi polling thiếu gói. Tin chỉ có gói không đổi status hay fetchedAt. Phân biệt với context token. |
+| `sink.login()`, `sink.fail(message)` | Cả hai ngắt phiên. login thêm item auth. fail thêm một lỗi đã lọc, không yêu cầu đăng nhập lại, ví dụ khi Claude dùng API key. |
+| `classify(error, phase)` | Trả auth, quota, `{ message }` đã lọc để kết thúc phiên bằng một lỗi cụ thể (eligibility), hoặc undefined cho xử lý chung. -32000 luôn là auth. Không chuyển nguyên lỗi, payload auth, env hay metadata lên UI hoặc log. |
 
-**Chính sách mode.** Mở và load dùng `LaunchSpec.mode` trong bảng. Đổi khi idle bằng `session/set_mode`, chỉ nhận giao của mode được quảng bá và `allowedModes`. Claude và agy cho phép default và plan. Codex giữ read-only. Thiếu danh sách thì chỉ cho mode ban đầu. Không bật auto, accept edits, workspace-write hoặc bypass. Host chờ xác nhận, kiểm mode trước từng prompt kể cả lượt chờ, ngắt nếu current_mode_update hoặc config_option_update báo mode khác dự kiến. Giữ lựa chọn hợp lệ giữa các lượt. Chỉ đổi model được quảng bá qua `session/set_config_option`, không dùng đường này để đổi quyền.
+**Quyền và hạn mức**
+
+- [LiveUsage](../src/chat/liveUsage.ts) dùng chung cho header và sidebar. Claude quy `overage` và `extra_usage/monthly_cap` về `extra_usage`. Polling ưu tiên `utilization_precise` hợp lệ, làm tròn một chữ số thập phân như adapter, dự phòng bằng `utilization`. Codex dùng `codex:primary` và `codex:secondary`, nhãn rỗng như v1. Nếu thiếu độ dài, host dịch nhãn Chính/Phụ trước khi thay key bằng chỉ số cho webview.
+- Claude và Codex nhận quota theo -32003. Claude còn nhận `quota_exhausted` hoặc `rateLimit.status=rejected`. Codex nhận `usageLimitExceeded` và ba mã giới hạn chi tiêu API key, project, organization. HTTP 429, rate_limit hay rateLimitExceeded riêng lẻ không chứng minh hết hạn mức.
+- Mode chỉ thay đổi khi host yêu cầu hoặc người dùng chọn quyền có mode đích hợp lệ. Host đặt `expectedMode` ngay khi chốt lựa chọn trên thẻ còn hiệu lực, trước khi trả optionId gốc. Từ chối, rút quyền, hủy hoặc bác hộp xác nhận không đổi mode dự kiến. Claude EnterPlanMode + allow_once dẫn tới plan, ExitPlanMode + exit-plan-default dẫn tới default. Ẩn các lựa chọn tự duyệt và quyền ghi kèm allow-with-updates có thể đặt acceptEdits. agy chỉ nhận switch_mode với allow_once và đích rõ ràng trong optionId hoặc rawInput.modeId/mode khi optionId là allow hay allow_once. Dạng agy này mới kiểm bằng agent giả.
+- Mở và load dùng `LaunchSpec.mode` trong bảng. Đổi từ bộ chọn khi idle bằng `session/set_mode`, chỉ nhận giao của mode được quảng bá và `allowedModes`. Claude và agy cho phép default và plan. Codex giữ read-only. Thiếu danh sách thì chỉ cho mode ban đầu. Không bật auto, accept edits, workspace-write hoặc bypass. Host chờ xác nhận, kiểm mode trước từng prompt kể cả lượt chờ, ngắt nếu current_mode_update hoặc config_option_update báo mode khác dự kiến. Giữ lựa chọn hợp lệ giữa các lượt. Chỉ đổi model được quảng bá qua `session/set_config_option`, không dùng đường này để đổi quyền.
 
 [acpClient.ts](../src/chat/acpClient.ts) dùng SDK v1 2.15.0 qua /unstable, Web Streams và NDJSON. [session.ts](../src/chat/session.ts) quản lý initialize → new hoặc load → đặt mode nếu cần → idle → prompt. Khi nhận quyền, giữ request đến khi người dùng chọn hoặc hủy. Trả optionId gốc theo chỉ số đã kiểm tra. Cancel là notification, đợi prompt kết thúc. Lượt cancelled có thể do từ chối quyền. end_turn vẫn có thể chứa tool thất bại. SDK dùng connect cho cả phiên. Đóng phiên giải quyết quyền đang treo, close kết nối và dọn cây tiến trình.
 
@@ -39,19 +47,19 @@ Factory `(cli, bundle, env, version?) => LaunchSpec` tạo state riêng cho từ
 
 ## Dữ liệu và webview
 
-- [model.ts](../src/chat/model.ts) định nghĩa ChatItem và Transcript. id là chuỗi chỉ số trong mảng của một tab, giữ nguyên suốt phiên. Các loại gồm user, assistant, thinking, tool, plan, permission, subagent, auth, error và notice. C1 dùng text thuần. Gộp chunk liên tiếp cùng loại và messageId, kết thúc streaming khi đổi nội dung hoặc kết thúc lượt. Tool dùng toolCallId phía host để cập nhật đúng vị trí và giữ trường thiếu, output giới hạn 20 KiB. Plan thay danh sách của lượt hiện tại.
+- [model.ts](../src/chat/model.ts) định nghĩa ChatItem và Transcript. id là chuỗi chỉ số trong mảng của một tab, giữ nguyên suốt phiên. Các loại gồm user, assistant, thinking, tool, plan, permission, subagent, auth, error và notice. Provider gửi mã máy `SubagentState` gồm pending, running, idle, requires_action, completed, failed, cancelled, disconnected và unknown. Webview dịch nhãn theo mã. Gộp chunk liên tiếp cùng loại và messageId, kết thúc streaming khi đổi nội dung hoặc kết thúc lượt. Tool dùng toolCallId phía host để cập nhật đúng vị trí và giữ trường thiếu, output giới hạn 20 KiB. Plan thay danh sách của lượt hiện tại.
 - [patch.ts](../src/chat/patch.ts) lọc nội dung tích lũy trước khi gửi. Văn bản tự do (tin nhắn, thinking, tiêu đề và output tool, plan, lỗi, vùng chọn editor) qua `displayText`: giữ nguyên câu, code, URL và mọi đường dẫn, chỉ che chuỗi có tiền tố secret. Nhãn và tên (tài khoản, đính kèm, cửa sổ usage, lựa chọn header) qua `display`: che thêm đường dẫn tuyệt đối ngoài các root. Usage trực tiếp từ provider gộp theo `key` của cửa sổ (`mergeWindows`): provider có thể chỉ gửi cửa sổ thay đổi. Giữ phép thay toàn item để lọc được mẫu bị chia giữa nhiều chunk. Không chuyển env, rawInput, rawOutput dạng object, metadata ACP, khóa tài khoản hoặc sessionId sang giao diện. Chỉ chuyển vị trí tương đối trong cwd. Bất kỳ thao tác mở tệp nào cũng phải kiểm tra lại trên host. Log tùy chọn chỉ gồm chiều và tên RPC đã kiểm tra. Xóa cả APP_SERVER_LOGS và CLAUDE_AGENT_LOGS trước khi chạy adapter.
 - [protocol.ts](../src/chat/protocol.ts) là nguồn kiểu chung. Sau ready, snapshot thay toàn bộ state và cung cấp strings. Mỗi patch mang danh sách tabs, active và patches theo tab. Mỗi phần tử trong items thay toàn bộ item tại chỉ số id bằng applyPatch. PatchQueue gộp thay đổi trong 33 ms. Mảng items rỗng không xóa lịch sử. Xóa cache khi tab biến mất. Tab có readOnly, queued và canResume. Trạng thái gồm starting, idle, running, permission, stopping, failed.
 - `Tab.header` mang provider và nhãn account, gói và windows, mode/modes, model/modelOption/models (kể cả nhóm trong configOptions), commands, image và context `{ used, size }`. C5 chỉ tính % khi size dương. Dữ liệu có thể vắng khi CLI chưa gửi.
 - [panel.ts](../src/chat/panel.ts) kiểm trust, validate, tab, cwd và trạng thái. Chỉ prompt/enqueue có thể đến sau khi đã đổi tab và vẫn gửi đúng phiên đích. Chọn quyền chỉ trên tab hiện tại, card chưa xử lý đầu tiên. optionId và resolved trên webview là chuỗi chỉ số cục bộ, -1 chỉ hủy. Host giữ optionId thật.
-- [ui/](../src/chat/ui/) thuộc C5, nhận UiMessage qua receive, chuẩn bị prompt qua submit và gửi HostMessage qua post. Kiểu chuẩn và validate ở [protocol.ts](../src/chat/protocol.ts) ghép luôn [kiểu và validator riêng UI](../src/chat/ui/protocol.ts). C5 thêm message riêng tại đây và xử lý trong receive, không sửa switch chung. Tất cả yêu cầu trừ ready/new có tab, không gửi mã tài khoản, cwd hoặc sessionId. Validator từ chối khóa thừa kể cả trong đính kèm.
+- [ui/](../src/chat/ui/) nhận UiMessage qua receive, chuẩn bị prompt qua submit và gửi HostMessage qua post. Kiểu chuẩn và validate ở [protocol.ts](../src/chat/protocol.ts) ghép luôn [kiểu và validator riêng UI](../src/chat/ui/protocol.ts). Host xử lý copy và phản hồi submitted qua giao thức UI. Tất cả yêu cầu trừ ready/new có tab, không gửi mã tài khoản, cwd hoặc sessionId. Validator từ chối khóa thừa kể cả trong đính kèm.
 
 | Webview → host | Kết quả |
 |---|---|
 | ready, new, select, close, cancel, login, resume, permission(id, option) | snapshot/patch, thao tác tab, quyền hoặc chuyển sang terminal. `agentAccounts.chat.resume` dùng cùng luồng với resume. |
 | setMode(mode), setOption(id, value) | Session.configure kiểm danh sách lựa chọn. id là modelOption, value là id của model. |
-| prompt/enqueue(text, attachments?) | Tối đa 100.000 ký tự và 16 tệp/ảnh. FileAttachment dùng path tương đối trong cwd với dấu /, range tùy chọn tính theo dòng từ 1, bao gồm hai đầu. Kiểm realpath trước khi tạo resource_link. Ảnh PNG/JPEG/WebP base64, tổng tối đa 5 MiB sau giải mã và cần capability image. Transcript chỉ gửi lại nhãn. |
-| files(query) | files(tab, query, files) cho @file. Gợi ý / dùng commands từ header. Host gửi editor(tab, file?) và settings(enterToSend, editorContext). Alt+K (`agentAccounts.chat.sendSelection`) gửi selection(tab, text) vào nháp, không tự gửi prompt. |
+| prompt/enqueue(text, attachments?) | Luôn trả submitted(tab, accepted) cho tab còn mở. Khi mất trust, mất cwd hoặc yêu cầu không hợp lệ, trả false để giữ và mở khóa nháp. Tối đa 100.000 ký tự và 16 tệp/ảnh. FileAttachment dùng path tương đối trong cwd với dấu /, range tùy chọn tính theo dòng từ 1, bao gồm hai đầu. Kiểm realpath trước khi tạo resource_link. Ảnh PNG/JPEG/WebP base64, tổng tối đa 5 MiB sau giải mã và cần capability image. Transcript chỉ gửi lại nhãn. |
+| files(query) | files(tab, query, files) cho @file. Tìm theo tên tệp và thư mục với files.exclude và search.exclude bật theo workspace, bỏ node_modules. Giới hạn 100 kết quả trước khi lọc và hiển thị tối đa 50. Gợi ý / dùng commands từ header. Enter gửi lệnh trùng toàn văn bản theo cài đặt, Tab hoàn thành lệnh. Host gửi editor(tab, file?) và settings(enterToSend, editorContext). Alt+K (`agentAccounts.chat.sendSelection`) gửi selection(tab, text) vào nháp, không tự gửi prompt. |
 | link(value), insert(text), openDiff(id, index) | Kiểm link file:line[:column], hỏi trước khi mở HTTP(S), chèn code vào editor trong cwd. id là item tool, index tính từ 0 trong diffs đã lọc. Host giữ oldText/newText, gửi path, added, removed, diffId và mở vscode.diff bằng tài liệu ảo. |
 | history, load(id) | history(tab, entries) lấy trang đầu session/list trong cwd hoặc các phiên đã lưu còn mở của cùng tài khoản. id là khóa ngẫu nhiên chỉ dùng trong danh sách gần nhất của tab. Chọn tab đã mở hoặc gọi session/load ở tab mới. |
 
@@ -71,6 +79,7 @@ Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, sau đó `xvfb-
 | read | Gửi fs/read_text_file và terminal/create, đòi cả hai trả -32601 rồi phát liên kết sample.txt:2. |
 | withdraw, allow | Rút quyền bằng $/cancel_request hoặc chọn allow_once với diff tổng hợp, không thực thi lệnh. |
 | auth, signed-out, mode | Lỗi -32000, notification chưa đăng nhập hoặc đổi mode trái phép. |
+| claude-enter, claude-exit, claude-mismatch, agy-switch | Chọn quyền, xác nhận mode và ngắt phiên khi đổi trái phép. |
 | agy-steps, codex-retry | Plan agy và lỗi retry Codex, chạy với hook của provider tương ứng. |
 | ui-env, ui-header, ui-attachments, ui-exit | Tên biến tiến trình cháu, context và /help, kiểm resource_link và ảnh, thoát giữa lượt. |
 | Text khác | Phát thought, plan và hai chunk “blue boat”. |
@@ -82,38 +91,6 @@ Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, sau đó `xvfb-
 
 Đặt fixture theo [quy ước C0](../test/fixtures/README.md#chat-acp--2026-12-21), một kết nối mỗi JSONL, giữ direction và message, phân biệt ID theo bên gửi và kiểu số/chuỗi. Lọc trong bộ nhớ trước khi ghi, chuẩn hóa đường dẫn và định danh kể cả khi bị tách giữa các chunk. Bỏ credential, email, mã tài khoản, mã tổ chức, stderr và dữ liệu riêng. Ghi nguồn, phiên bản, ngày, tách phần tổng hợp khỏi bản thu thật. Không đưa agent giả hoặc fixture vào VSIX.
 
-## Smoke C2–C4
+## Smoke
 
-**Chủ dự án đã đồng ý** smoke System default cho Claude (C2), Codex (C3) và Antigravity (C4) theo đủ 9 quy tắc dưới đây. Theo chủ dự án, Claude mặc định đã được làm mới lúc **06:35**, hạn **14:35** ngày 2026-12-21 (Asia/Bangkok). Vẫn kiểm metadata ngay trước khi chạy. Không dựa vào mốc cũ để bỏ qua điều kiện còn ít nhất một giờ. Lần sửa C1 chỉ dùng CLI giả.
-
-Áp dụng nguyên [9 quy tắc của review C0](reviews/chat-c0.md#6-quy-tắc-smoke-cho-c2c4) kể cả khi chỉ chạy `initialize`. Cả hai adapter có thể chạm credential ngay bước này. Không dùng profile Orca, không tự đăng nhập, đăng xuất hoặc refresh OAuth. Không lưu giá trị credential hay định danh cá nhân. M2 ở quy tắc 8 là cổng cô lập agy của v1.
-
-1. **Không bao giờ sao chép, symlink, hard link hay bind-mount** credential (`.credentials.json`, `auth.json`, token hoặc keyring của agy) sang một thư mục khác để chạy CLI hay adapter. Home tạm chỉ dùng cho đối chứng **không đăng nhập**.
-2. CLI có credential chỉ chạy **tại chỗ** trên đúng thư mục gốc của tài khoản, để refresh (nếu có) ghi vào đúng nơi và đi qua khoá của chính CLI:
-   - Tài khoản cô lập: `CLAUDE_CONFIG_DIR` hoặc `CODEX_HOME` = home của tài khoản trong `homeRoot` của extension. Ưu tiên một **tài khoản thử riêng do chủ dự án đăng nhập** qua extension.
-   - System default: không đặt `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, HOME thật. Chỉ dùng khi chủ dự án đồng ý cho phase đó, vì lịch sử phiên sẽ ghi vào `~/.claude/projects` và `~/.codex/sessions`.
-   - Env dựng bằng đúng hàm của sản phẩm (`childEnv` cộng danh sách gỡ cho chat), không dùng allowlist riêng của prototype.
-3. **Trước smoke**, chỉ ghi metadata, không in token: mtime, tuổi của `expiresAt` (Claude), tuổi của `last_refresh` (Codex). Nếu access token Claude đã hết hạn hoặc còn dưới 1 giờ, hoặc `last_refresh` của Codex quá 7 ngày, thì hoãn smoke và để chủ dự án dùng CLI bình thường một lần trước.
-4. Không chạy hai tiến trình CLI của cùng tài khoản cùng lúc trong smoke. "Mở trong terminal" chỉ chạy sau khi adapter đã đóng. Dùng `--no-daemon` cho Codex cô lập, dọn `app-server` theo CODEX_HOME.
-5. **Sau smoke**, so lại metadata. Credential được refresh tại chỗ là bình thường. Xuất hiện file credential ở nơi khác, hoặc CLI báo lỗi đăng nhập, thì **dừng và báo chủ dự án ngay**, không tự thử lại hay login.
-6. Kiểm env của tiến trình CLI con qua **tên biến** trong `/proc/<pid>/environ` (không đọc giá trị): không có `ELECTRON_RUN_AS_NODE`, `CLAUDECODE`, `CLAUDE_CODE_PLUGIN_DIRS` hay biến override của PLAN §2.
-7. Giữ các quy tắc cũ: tối đa 5 prompt ngắn và vô hại mỗi provider mỗi phase, cwd tạm, model rẻ nhất, không bypass. Chỉ được `allow_once` cho **một** lệnh vô hại trong cwd tạm khi cần fixture đường cho phép (m7). Còn lại đều `reject_once`.
-8. agy: giữ cổng M2, smoke C4 chỉ chạy với System default và không dùng `--gemini-dir`/`--app-data-dir`. Phép thử M2 do chủ dự án làm theo đề xuất ở spike §3.
-9. Sau mỗi smoke, kiểm `ps` không còn tiến trình con. Không đụng daemon `--managed-daemon` có từ trước.
-
-Ghi kết quả trước và sau mỗi lần thử bằng metadata, chỉ nêu loại tài khoản và provider. Báo rõ nếu CLI tự refresh. Kiểm tra tiến trình theo cwd tạm, home tài khoản và adapter Node, dọn thư mục tạm. Không tự cấp quyền ghi để lấy diff. Dùng fixture tổng hợp khi chưa đủ điều kiện thử thật.
-
-## Quyền sửa khi chạy song song
-
-Dùng đúng tên nhánh trong đường dẫn. Mỗi nhánh được **thêm file riêng** dưới `test/fakes/scenarios/<nhánh>/` và `test/integration/chat-<nhánh>*.[cm]js`, ghi kết quả, smoke, lệch PLAN và dependency cần thêm vào `docs/chat-log/<nhánh>.md`. Các quyền bổ sung như sau.
-
-| Phase | Nhánh | Tệp riêng |
-|---|---|---|
-| C2 | claude | `src/chat/agents/claude/**`, `src/providers/claude/**`, `test/unit/claude.test.ts`, `test/unit/chatClaude*.test.ts`, fixture mới `test/fixtures/chat/claude-*` |
-| C3 | codex | `src/chat/agents/codex/**`, `src/providers/codex/**`, `test/unit/codex.test.ts`, `test/unit/chatCodex*.test.ts`, fixture mới `test/fixtures/chat/codex-*` |
-| C4 | agy | `src/chat/agents/antigravity/**`, `src/providers/antigravity/**`, `test/unit/antigravity.test.ts`, `test/unit/chatAgy*.test.ts`, fixture mới `test/fixtures/chat/agy-*` |
-| C5 | ui | `webview/chat.tsx`, `webview/chat.css`, `webview/chat/**`, `src/chat/ui/**`, `src/chat/strings.ts`, `test/unit/chatUi*.test.ts`, fixture mới `test/fixtures/chat/ui-*`, `test/integration/{chat.cjs,chatInteract.mjs,screenshots.mjs,visual.cjs,devtools.mjs}`, `docs/reviews/chat-c5/**` |
-
-**Chỉ người gộp sửa file chung trên main.** Cả bốn nhánh giữ nguyên package.json, package.nls.json, pnpm-lock.yaml, esbuild.mjs, ThirdPartyNotices.txt, PLAN-chat.md, chat-contracts.md, src/core, extension.ts, accountCommands.ts, registry, src/chat/protocol.ts, session, model, panel, patch, helper và runner chung, acpAgent.mjs, fixture C0 và README fixture. C1 đã thêm markdown-it, highlight.js, type Markdown, diff, loader font/icon và contribution lệnh cùng setting cho C5. Dependency phát sinh ghi trong báo cáo cho người gộp. Helper riêng đặt trong phạm vi nhánh.
-
-**Thứ tự gộp.** Gộp C2, C3, C4 theo thứ tự bất kỳ. Rebase C5 lên kết quả và gộp sau cùng. Nếu cần đổi hợp đồng, người gộp làm commit nhỏ riêng trên main và cho các nhánh rebase. Người gộp chép nhật ký từng nhánh vào PLAN-chat §11, kiểm thông báo giấy phép cho các gói thực sự được bundle và chạy lại toàn bộ kiểm tra trước C6.
+Áp dụng [PLAN-chat §4](PLAN-chat.md#4-kết-luận-c0-và-quy-tắc-smoke-c2c4). Điều kiện riêng của lần gộp và metadata trước/sau nằm trong [nhật ký §11](PLAN-chat.md#11-nhật-ký-thay-đổi). Không dùng lại các mốc hạn token của lần thử trước.

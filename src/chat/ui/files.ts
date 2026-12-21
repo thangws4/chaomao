@@ -33,7 +33,24 @@ export function file(cwd: string, path: string): FileAttachment {
 // a match beyond the first thousand files in a large workspace is reachable.
 export function searchPattern(query: string) {
   const parts = query.split('/')
-  const literal = parts.map(part => part.replace(/[*?{}[\]]/g, '[$&]')
+  const literal = parts.map(part => part.replace(/[*?{},[\]]/g, '[$&]')
     .replace(/[a-z]/gi, c => '[' + c.toLowerCase() + c.toUpperCase() + ']'))
-  return query ? '**/*' + literal.join('/') + '*' : '**/*'
+  if (!query) return '**/*'
+  const pattern = '**/*' + literal.join('/') + '*'
+  return '{' + pattern + ',' + pattern + '/**}'
+}
+
+export function excludePattern(...settings: Record<string, unknown>[]) {
+  const patterns = new Set(['**/node_modules/**'])
+  for (const rules of settings) {
+    for (const [pattern, enabled] of Object.entries(rules)) {
+      // VS Code glob alternatives cannot be nested.
+      if (enabled !== true || !pattern) continue
+      const group = /^([^{}]*)\{([^{}]+)\}([^{}]*)$/.exec(pattern)
+      if (group) {
+        for (const part of group[2].split(',')) patterns.add(group[1] + part + group[3])
+      } else if (!/[{}]/.test(pattern)) patterns.add(pattern.replaceAll(',', '[,]'))
+    }
+  }
+  return patterns.size === 1 ? '**/node_modules/**' : '{' + [...patterns].join(',') + '}'
 }

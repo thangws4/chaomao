@@ -1,3 +1,4 @@
+import { l10n } from 'vscode'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { inside } from '../core/safePath'
 import type { UsageWindow } from '../core/types'
@@ -29,18 +30,24 @@ export function projectUsage({ plan, windows }: TabUsage): TabUsage {
 
 // Host-side usage projection keeps provider keys: live updates may carry only the
 // windows that changed, so they are merged by key (replace, keep the rest in order).
-export function mergeWindows(base: readonly UsageWindow[] = [], next?: readonly UsageWindow[]): UsageWindow[] {
-  if (!next) return [...base]
-  const updates = new Map(next.map(w => [w.key, w]))
-  const known = new Set(base.map(w => w.key))
-  return [...base.map(w => updates.get(w.key) ?? w), ...next.filter(w => !known.has(w.key))]
+export function mergeWindows(base: readonly UsageWindow[] = [], next: readonly UsageWindow[] = []): UsageWindow[] {
+  const now = Date.now()
+  const current = new Map<string, UsageWindow>()
+  for (const w of [...base, ...next]) {
+    if (w.resetsAt === undefined || w.resetsAt > now) current.set(w.key, w)
+  }
+  return [...current.values()]
 }
 
 export function projectHeader(h: Header): Header {
   const choices = (values?: Choice[]) => values?.map(({ id, name }) => ({ id: display(id), name: display(name) }))
   const usage = projectUsage(h)
   // Provider window keys stay on the host (the sidebar merges by them); the chat webview gets positions.
-  if (usage.windows) usage.windows = usage.windows.map((w, i) => ({ ...w, key: String(i) }))
+  if (usage.windows) usage.windows = usage.windows.map((w, i) => {
+    // v1 normally derives these labels from the key, which stays on the host.
+    const fallback = w.key === 'codex:primary' ? l10n.t('Chính') : w.key === 'codex:secondary' ? l10n.t('Phụ') : ''
+    return { ...w, key: String(i), label: w.label || (w.windowMinutes ? '' : fallback) }
+  })
   return {
     account: display(h.account), provider: h.provider, ...usage,
     mode: h.mode && display(h.mode), modes: choices(h.modes), image: h.image,
@@ -81,7 +88,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
     }
     case 'plan': return { id, kind: item.kind, entries: item.entries.map(({ content, priority, status }) =>
       ({ priority, status, content: displayText(content) })) }
-    case 'subagent': return { id, kind: item.kind, name: displayText(item.name), task: displayText(item.task), state: displayText(item.state) }
+    case 'subagent': return { id, kind: item.kind, name: displayText(item.name), task: displayText(item.task), state: item.state }
     case 'auth': return { kind: item.kind, id: item.id, state: item.state }
     case 'error': return { id, kind: item.kind, retryable: item.retryable, message: displayText(item.message) }
   }

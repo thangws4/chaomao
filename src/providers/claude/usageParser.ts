@@ -7,7 +7,11 @@ export function parseUsage(accountId: string, data: unknown): UsageSnapshot {
   for (const { key, value } of queue) {
     if (!value || typeof value !== 'object') continue
     const item = value as Record<string, unknown>
-    const percent = item.utilization
+    // Match the pinned ACP adapter's quota read. Keep the original scale
+    // when the precise value is absent, invalid or redacted.
+    const precise = item.utilization_precise
+    const percent = typeof precise === 'number' && Number.isFinite(precise) && precise >= 0 && precise <= 100
+      ? Math.round(precise * 10) / 10 : item.utilization
     if (typeof percent === 'number' && Number.isFinite(percent) && percent >= 0) {
       const weekly = /^seven_day(?:_|$)/.test(key)
       const label = key === 'five_hour' ? '' : weekly ? key.replace(/^seven_day_?/, '') : key || 'Claude'

@@ -7,7 +7,7 @@ import type { Attachment, FileAttachment, HostMessage, UiMessage } from '../prot
 import type { Session } from '../session'
 import { folders } from '../workspace'
 import { Diffs } from './diff'
-import { file, prepare, searchPattern } from './files'
+import { excludePattern, file, prepare, searchPattern } from './files'
 
 function canSuggest({ path }: FileAttachment) {
   return path.length <= 4096 && display(path) === path && !/[:\\\p{Cc}]/u.test(path)
@@ -15,7 +15,7 @@ function canSuggest({ path }: FileAttachment) {
 
 export class ChatUi {
   private readonly diffs = new Diffs()
-  private readonly searches = new WeakMap<Session, { query: string; at: number; complete: boolean; files: FileAttachment[] }>()
+  private readonly searches = new WeakMap<Session, { query: string; exclude: string; at: number; complete: boolean; files: FileAttachment[] }>()
   private readonly history = new WeakMap<Session, Map<string, string>>()
 
   constructor(private readonly post: (message: HostMessage) => void) {}
@@ -75,15 +75,17 @@ export class ChatUi {
             this.post({ type: 'files', tab, query: m.query, files: [] })
             break
           }
+          const config = workspace.getConfiguration(undefined, Uri.file(cwd))
+          const exclude = excludePattern(config.get('files.exclude', {}), config.get('search.exclude', {}))
           let cache = this.searches.get(session)
-          if (!cache || Date.now() - cache.at > 5000 || !query.startsWith(cache.query) ||
+          if (!cache || cache.exclude !== exclude || Date.now() - cache.at > 5000 || !query.startsWith(cache.query) ||
               (!cache.complete && cache.query !== query) || query.slice(cache.query.length).includes('/')) {
             const pattern = new RelativePattern(cwd, searchPattern(query))
-            const results = await workspace.findFiles(pattern, undefined, 100)
+            const results = await workspace.findFiles(pattern, exclude, 100)
             if (session.lifetime.signal.aborted || !workspace.isTrusted) return
             const files = results.filter(uri => inside(cwd, uri.fsPath)).map(uri => file(cwd, uri.fsPath))
               .filter(canSuggest)
-            cache = { query, at: Date.now(), complete: results.length < 100, files }
+            cache = { query, exclude, at: Date.now(), complete: results.length < 100, files }
             this.searches.set(session, cache)
           }
           const files = cache.files.filter(f => f.path.toLowerCase().includes(query)).slice(0, 50)

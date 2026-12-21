@@ -5,6 +5,8 @@ export const outputLimit = 20 * 1024
 
 export type AttachmentLabel = { type: 'file' | 'image'; name: string }
 export type ToolDiff = { path: string; oldText: string; newText: string }
+export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
+  'cancelled' | 'disconnected' | 'unknown'
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[] }
   | { kind: 'assistant'; id: string; markdown: string; streaming: boolean }
@@ -15,7 +17,7 @@ export type ChatItem =
   | { kind: 'plan'; id: string; entries: Pick<PlanEntry, 'content' | 'priority' | 'status'>[] }
   | { kind: 'permission'; id: string; toolCallId: string; title: string;
       options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
-  | { kind: 'subagent'; id: string; name: string; task: string; state: string }
+  | { kind: 'subagent'; id: string; name: string; task: string; state: SubagentState }
   | { kind: 'auth'; id: string; state: 'unauthenticated' }
   | { kind: 'error'; id: string; message: string; retryable: boolean }
   | { kind: 'notice'; id: string; text: string }

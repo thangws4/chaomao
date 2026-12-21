@@ -36,7 +36,7 @@ it('hai tab gộp 30 s, polling v1 giữ backoff sau lỗi và cập nhật cử
   const open = async () => {
     const launch = await launchSpec(home, a, adapter, new AbortController().signal)
     return () => launch!.observe!({ type: 'turn', result: { stopReason: 'end_turn' } },
-      { put: vi.fn(), usage: vi.fn(), header: vi.fn(), login: vi.fn() })
+      { put: vi.fn(), usage: vi.fn(), header: vi.fn(), login: vi.fn(), fail: vi.fn() })
   }
   try {
     const turn = await open()

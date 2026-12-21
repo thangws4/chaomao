@@ -132,7 +132,15 @@ export class ChatPanel {
       })
     ]
     const listener = web.onDidReceiveMessage((m: unknown) => {
-      if (this.panel !== panel || !workspace.isTrusted || !validate(m)) return
+      if (this.panel !== panel) return
+      if (!workspace.isTrusted || !validate(m)) {
+        // Even a rejected message must release the draft lock for a known tab.
+        if (m && typeof m === 'object' && 'type' in m && (m.type === 'prompt' || m.type === 'enqueue') &&
+            'tab' in m && typeof m.tab === 'string' && this.entries.has(m.tab)) {
+          void web.postMessage({ type: 'submitted', tab: m.tab, accepted: false })
+        }
+        return
+      }
       if (m.type === 'ready') {
         this.ready = true
         this.send()
@@ -143,12 +151,17 @@ export class ChatPanel {
       if (m.type === 'new') return void this.open(undefined, this.entries.get(this.active)?.session.cwd)
       if (!('tab' in m)) return
       const entry = this.entries.get(m.tab)
+      if (m.type === 'prompt' || m.type === 'enqueue') {
+        if (!entry || !folders().includes(entry.session.cwd)) {
+          return void web.postMessage({ type: 'submitted', tab: m.tab, accepted: false })
+        }
+        return void this.ui.submit(entry.session, m)
+      }
       if (!entry) return
       if (m.type === 'select') { this.active = m.tab; this.queue.schedule(); return }
       if (m.type === 'close') return void this.remove(m.tab)
       const { session, account } = entry
       if (!folders().includes(session.cwd)) return
-      if (m.type === 'prompt' || m.type === 'enqueue') return void this.ui.submit(session, m)
       if (m.tab !== this.active) return
       switch (m.type) {
         case 'login': case 'resume': return void this.terminalAction(m.type)
@@ -156,7 +169,7 @@ export class ChatPanel {
         case 'cancel': return void session.cancel()
         case 'permission': return void session.choose(m.id, m.option, async () => {
           const allow = l10n.t('Luôn cho phép')
-          const warning = l10n.t('Quyết định này có thể thay đổi quy tắc chạy lệnh cho cả những phiên sau. Tiếp tục?')
+          const warning = l10n.t('CLI có thể ghi nhớ quyền này cho phiên hiện tại hoặc thay đổi quy tắc cho các phiên sau. Tiếp tục?')
           return await window.showWarningMessage(warning, { modal: true }, allow) === allow &&
             workspace.isTrusted && this.active === m.tab && this.entries.get(m.tab) === entry
         })

@@ -11,7 +11,7 @@ import { canResume } from '../../src/core/terminalManager'
 vi.mock('vscode', () => ({ l10n: { t: (s: string, value: string) => s.replace('{0}', value) } }))
 
 const spec = () => agents.antigravity('', '', {})
-const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), usage: vi.fn(), put: vi.fn() })
+const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn() })
 
 async function withAgent(run: (session: Session) => Promise<void>, load?: string) {
   const session = new Session(home, vi.fn(), vi.fn())
@@ -45,7 +45,7 @@ it('chỉ công bố tên gói hợp lệ từ new/load, không chuyển tier id
     const { result } = rows.find(r => r.direction === 'agent' && r.message.id === 2).message
     agent.observe!({ type: 'open', result }, out)
     expect(out.usage).toHaveBeenLastCalledWith({ plan: 'Antigravity Starter Quota' })
-    expect(out.put).toHaveBeenCalledWith(expect.objectContaining({ kind: 'notice', text: expect.stringContaining('terminal') }))
+    expect(out.put).not.toHaveBeenCalled()
   }
   agent.observe!({ type: 'open', result: { _meta: { antigravity: { tier: { name: 'https://invalid.test' } } } } }, out)
   expect(out.usage).toHaveBeenCalledTimes(2)
@@ -102,10 +102,10 @@ it('gộp update_steps từng phần và subagent patch, không nhầm hoàn t�
         { content: 'Check', status: 'completed' }, { content: 'Đã bỏ qua · Lint', status: 'pending' },
         { content: 'Thất bại · Build', status: 'pending' }, { content: 'Test', status: 'in_progress' }
       ] },
-      { kind: 'subagent', name: 'Reviewer', task: 'Review tests', state: 'Đang rảnh' }
+      { kind: 'subagent', name: 'Reviewer', task: 'Review tests', state: 'idle' }
     ])
     await s.prompt('agy-launch')
-    expect(s.model.items.at(-1)).toMatchObject({ kind: 'subagent', name: 'Reviewer', state: 'Chưa rõ trạng thái' })
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'subagent', name: 'Reviewer', state: 'unknown' })
     expect(JSON.stringify(s.model.items.map(i => project(i, home)))).not.toMatch(/private-|private detail|Prompt/)
   }))
 
@@ -116,10 +116,36 @@ it.each(['agy-access', 'agy-sign-in', 'agy-legacy'])('ngắt phiên và chỉ hi
     expect(s.model.items).toMatchObject([{ kind: 'user' }, { kind: 'auth', state: 'unauthenticated' }])
   }))
 
+it('lỗi eligibility khi load không kèm lỗi khôi phục chung', async () => {
+  const s = new Session(home, vi.fn(), vi.fn())
+  s.start(Promise.resolve({ ...spec(), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')] }), 'fake-11')
+  try {
+    await vi.waitFor(() => expect(s.status).toBe('failed'))
+    expect(s.model.items.filter(i => i.kind === 'error')).toMatchObject([
+      { message: expect.stringContaining('chưa đủ điều kiện'), retryable: false }
+    ])
+  } finally { await s.dispose() }
+})
+
 it.each(['agy-eligibility', 'agy-notice'])('phân biệt eligibility với login và che chi tiết %s', scenario =>
   withAgent(async s => {
     await s.prompt(scenario)
+    expect(s.model.items.filter(i => i.kind === 'error')).toHaveLength(1)
     expect(s.model.items).toContainEqual(expect.objectContaining({ kind: 'error', retryable: false,
       message: expect.stringContaining('chưa đủ điều kiện') }))
     expect(JSON.stringify(s.model.items)).not.toMatch(/https|sign in|eligible|auth|Verify your account/)
   }))
+
+it('agy chỉ nhận mode plan đã duyệt trên thẻ switch_mode', () => withAgent(async s => {
+  const turn = s.prompt('agy-switch')
+  await vi.waitFor(() => expect(s.status).toBe('permission'))
+  const item = s.model.items.at(-1)!
+  if (item.kind !== 'permission') throw Error()
+  expect(item.options.map(o => o.optionId)).toEqual(['allow', 'deny'])
+  await s.choose(item.id, 0)
+  await turn
+  expect(s.status).toBe('idle')
+  expect(s.header.mode).toBe('plan')
+  await s.prompt('ui-header')
+  expect(s.status).toBe('idle')
+}))

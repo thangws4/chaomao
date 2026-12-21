@@ -46,6 +46,14 @@ it('replay C0 với lệnh, model, context và quota độc lập dù credits đ
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false })
 }))
 
+it('xác nhận sandbox bằng set_mode dù load và update đều đã báo read-only', () => withAgent(async s => {
+  // The fake rejects session/prompt unless it received a safe set_mode.
+  expect(s.header.modes).toEqual([{ id: 'read-only', name: 'Read only' }])
+  await s.prompt('codex-main')
+  expect(s.status).toBe('idle')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'assistant', markdown: 'blue boat' })
+}, 'fake-10'))
+
 it('load có lịch sử và giữ chỉ đọc khi hủy ngay trên card Codex', () => withAgent(async s => {
   expect(s.model.items.some(i => i.kind === 'user')).toBe(true)
   expect(s.header.mode).toBe('read-only')
@@ -94,7 +102,7 @@ it('thay plan theo toolCallId và không để thẻ tool rỗng sau update_step
 }))
 
 function observer() {
-  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), login: vi.fn() }
+  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const spec = factory()
   return { sink, notify: (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink),
     thread: (codex: unknown) => spec.observe!({ type: 'update', update: { sessionUpdate: 'session_info_update', _meta: { codex } } }, sink) }
@@ -115,8 +123,10 @@ it('lọc plan lạ và meter hỏng, không lấy credits hay metadata làm h�
   ] }] })
   expect(sink.usage).toHaveBeenCalledWith({ windows: [
     { key: 'codex:primary', label: '', usedPercent: 0.5, resetsAt: 1800000000000, windowMinutes: 90 },
-    { key: 'codex:secondary', label: 'Phụ', usedPercent: 100, resetsAt: 1800000000000, windowMinutes: undefined }
+    { key: 'codex:secondary', label: '', usedPercent: 100, resetsAt: 1800000000000, windowMinutes: undefined }
   ] })
+  notify('quota/status_update', { pools: [{ poolId: 'codex', state: 'exhausted' }] })
+  expect(sink.put).toHaveBeenCalledTimes(1)
   expect(sink.put).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error', message: expect.stringContaining('tài khoản khác') }), 'codex-limit')
 })
 

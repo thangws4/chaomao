@@ -1,8 +1,9 @@
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable'
+import type { SubagentState } from '../../model'
 import type { AgentSink } from '../../agents'
 import { record } from '../common'
 
-type Card = { name: string; task: string; state: string }
+type Card = { name: string; task: string; state: SubagentState }
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined
 
 // With clientCapabilities={} the pinned adapter renders Agent/Task as

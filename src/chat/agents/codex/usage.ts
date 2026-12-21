@@ -28,7 +28,7 @@ function reset(value: unknown) {
   return ms > 0 && ms <= 8.64e15 ? ms : undefined
 }
 
-export function notification(method: string, params: unknown, sink: AgentSink) {
+export function notification(method: string, params: unknown, sink: AgentSink, exhausted: boolean) {
   if (!record(params)) return
   if (method === '_auth/status_update') {
     const status = params.authStatus
@@ -51,12 +51,12 @@ export function notification(method: string, params: unknown, sink: AgentSink) {
       if (typeof used !== 'number' || !Number.isFinite(used) || used < 0) continue
       const windowMinutes = minutes(meter.window)
       windows.push({ key: 'codex:' + key, usedPercent: Math.min(100, used),
-        label: windowMinutes ? '' : key === 'primary' ? l10n.t('Chính') : l10n.t('Phụ'),
-        windowMinutes, resetsAt: reset(meter.resetsAt) })
+        label: '', windowMinutes, resetsAt: reset(meter.resetsAt) })
     }
     if (windows.length) sink.usage({ windows })
   }
-  if (pool.state === 'exhausted') sink.put({ kind: 'error', retryable: false, message: quotaMessage() }, 'codex-limit')
+  if (!exhausted && pool.state === 'exhausted') sink.put({ kind: 'error', retryable: false, message: quotaMessage() }, 'codex-limit')
+  if (typeof pool.state === 'string') return pool.state === 'exhausted'
 }
 
 export const quotaMessage = () => l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.')
@@ -64,8 +64,7 @@ export const quotaMessage = () => l10n.t('Đã đạt hạn mức. Mở phiên m
 export function quota(error: unknown) {
   if (!record(error)) return false
   const info = error.codexErrorInfo ?? (record(error.data) ? error.data.codexErrorInfo : undefined)
-  return error.code === -32003 || error.code === 429 ||
+  return error.code === -32003 ||
     (typeof info === 'string' && ['usageLimitExceeded', 'apiKeySpendLimitExceeded', 'projectSpendLimitExceeded',
-      'organizationSpendLimitExceeded', 'rateLimitExceeded'].includes(info)) ||
-    (typeof error.message === 'string' && /quota|rate[ _-]?limit|usage[ _-]?limit|spend[ _-]?limit|\b429\b/i.test(error.message))
+      'organizationSpendLimitExceeded'].includes(info))
 }

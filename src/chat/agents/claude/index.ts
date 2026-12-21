@@ -1,5 +1,5 @@
 import { l10n } from 'vscode'
-import { classifyQuota, LaunchError, record } from '../common'
+import { LaunchError, record } from '../common'
 import type { Agent } from '../../agents'
 import { ClaudeUsage } from './usage'
 import { Subagents } from './subagents'
@@ -21,10 +21,9 @@ function classify(error: unknown) {
   if (record(error)) {
     const data = record(error.data) ? error.data : {}
     if (error.code === -32000 || data.errorKind === 'authentication_failed') return 'auth'
-    if (error.code === -32003 || error.code === 429 || data.errorKind === 'rate_limit' ||
-        data.errorKind === 'quota_exhausted' || record(data.rateLimit) && data.rateLimit.status === 'rejected') return 'quota'
+    if (error.code === -32003 || data.errorKind === 'quota_exhausted' ||
+        (record(data.rateLimit) && data.rateLimit.status === 'rejected')) return 'quota'
   }
-  return classifyQuota(error)
 }
 
 export const claude: Agent = (cli, bundle, env) => {
@@ -32,6 +31,20 @@ export const claude: Agent = (cli, bundle, env) => {
   const children = new Subagents()
   return {
     allowedModes: ['default', 'plan'], classify,
+    permissionMode(tool, option) {
+      const { optionId, kind } = option
+      if (optionId.startsWith('exit-plan-')) {
+        return optionId === 'exit-plan-default' && kind === 'allow_once' ? 'default' : null
+      }
+      const meta = tool._meta?.claudeCode
+      const name = tool.name ?? (record(meta) && meta.toolName)
+      if (name === 'EnterPlanMode' || (tool.kind === 'switch_mode' && tool.title === 'EnterPlanMode')) {
+        return kind === 'allow_once' ? 'plan' : null
+      }
+      // A persistent write grant can include setMode(acceptEdits) in 0.118.1.
+      if (name === 'ExitPlanMode' || (optionId === 'allow-with-updates' &&
+          (tool.kind === 'edit' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit'))) return null
+    },
     file: process.execPath, args: [bundle], mode: 'default',
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: cli },
     meta: { claudeCode: { options: { allowDangerouslySkipPermissions: false } } },

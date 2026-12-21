@@ -39,14 +39,30 @@ export async function run({ contexts, evaluate, until }) {
     el.value = 'large'
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
+  await run(`window.addEventListener('message', e => {
+    if (e.data.type === 'patch') window.lastPatch = e.data
+    if (e.data.type === 'submitted') window.lastSubmitted = e.data
+  })`)
   await prompt('ui-header')
   await check('document.querySelector(".context")?.textContent.includes("25%") && document.querySelector(".model").value === "large"', 'Sai mô hình hoặc ngữ cảnh')
+  // Simulate a malformed file chip reaching the host. Rejection must release the draft.
+  await run(`window.dispatchEvent(new MessageEvent('message', { data: {
+    type: 'editor', tab: window.lastPatch.active, file: { type: 'file', path: '../outside' }
+  } }))`)
+  await click('.chip.editor')
+  await prompt('keep draft')
+  await check('window.lastSubmitted?.accepted === false && !document.querySelector("textarea").readOnly && ' +
+    'document.querySelector("textarea").value === "keep draft"', 'Nháp bị khóa sau khi host từ chối')
+  await click('.chip:not(.editor)')
   await type('/he')
   await check('document.querySelector(".picker button")?.textContent.includes("/help")', 'Thiếu lệnh')
   await key('Tab')
   await check('document.querySelector("textarea").value === "/help "', 'Không chèn được lệnh')
+  await type('@chat')
+  await check('document.querySelector(".picker button")?.textContent.includes("src/ChatPanel/index.ts")', 'Không tìm theo tên thư mục')
   await type('@sam')
   await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
+  assert.equal(await run('document.querySelectorAll(".picker button").length'), 1, 'Lộ tệp đã loại trừ')
   await key('Enter')
   await check('!!document.querySelector(".chips .chip:not(.editor)") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
   await run(`(() => {
@@ -83,9 +99,19 @@ export async function run({ contexts, evaluate, until }) {
   assert.ok(await run('!document.querySelector("article img, article a, article script, .code b")'), 'HTML không an toàn')
   assert.equal(await run('document.querySelector(".code pre").textContent'), 'const html = "<b>&";\n', 'Nội dung mã bị đổi')
   assert.ok(await run(`[...document.querySelectorAll(".markdown .link")].some(a => a.title === '"sample.txt":2')`), 'Sai liên kết dòng')
+  await run(`(() => {
+    const list = document.querySelector('main')
+    list.scrollTop = 0
+    list.dispatchEvent(new Event('scroll'))
+  })()`)
+  assert.ok(await run('!document.querySelector(".jump")'), 'Cuộn lên chưa có tin mới')
+  await prompt('ui-header')
+  await check('!!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("ui-header")',
+    'Tin mới không xuất hiện trên trang ngắn')
+  await run('document.querySelector("main").scrollTop = document.querySelector("main").scrollHeight')
+  await check('!document.querySelector(".jump")', 'Cuộn tay tới cuối không bật lại tự cuộn')
   await click('.code button:first-of-type')
   await click('.code button:last-of-type')
-  await run(`window.addEventListener('message', e => { if (e.data.type === 'patch') window.lastPatch = e.data })`)
   await prompt('ui-long')
   await check('document.activeElement.matches(".request") && document.querySelector(".diff b")?.textContent === "+2"', 'Thiếu quyền hoặc diff')
   await check('document.querySelectorAll("main article").length === 300 && !!document.querySelector(".page")', 'Danh sách không phân trang')

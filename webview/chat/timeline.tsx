@@ -79,9 +79,10 @@ const Message = memo(function Message({ item, tab, first, readOnly }: {
       <button class="link" onClick={() => send({ type: 'new' })}>{t.change}</button></div>
     case 'notice': return <div class="plain"><Icon name="info"/> {item.text}</div>
     case 'subagent': return <><strong><Icon name="organization"/>{t.subagent} · {item.name}</strong>
-      <small>{item.state === 'completed' ? t.tool.completed : item.state === 'failed' ? t.tool.failed :
-        item.state === 'running' ? t.tool.in_progress : item.state === 'cancelled' ? t.cancelled :
-        item.state === 'disconnected' ? t.disconnected : item.state}</small><div>{item.task}</div></>
+      <small>{{
+        pending: t.tool.pending, completed: t.tool.completed, failed: t.tool.failed, running: t.tool.in_progress,
+        cancelled: t.cancelled, disconnected: t.disconnected, idle: t.idle, requires_action: t.requiresAction, unknown: t.unknown
+      }[item.state]}</small><div>{item.task}</div></>
   }
 })
 
@@ -90,14 +91,14 @@ export function Timeline({ current, items, announcement }: { current: Tab; items
   const list = useRef<HTMLElement>(null)
   // A fixed end index keeps older pages stable as the tail continues to grow.
   const [anchor, setAnchor] = useState<number>()
-  const [unread, setUnread] = useState(false)
-  const end = anchor ?? items.length
-  const start = Math.max(0, end - page)
+  const start = Math.max(0, (anchor ?? items.length) - page)
+  const fits = items.length - start <= page
+  const end = fits ? items.length : anchor ?? items.length
+  const unread = anchor !== undefined && items.length > anchor
   const first = items.find(i => i.kind === 'permission' && i.resolved === undefined)
   const lastRequest = useRef<string>()
   const jump = (index?: number) => {
     setAnchor(index)
-    setUnread(index !== undefined)
     const node = list.current!
     node.focus({ preventScroll: true })
     node.scrollTop = index === undefined ? node.scrollHeight : 0
@@ -105,7 +106,6 @@ export function Timeline({ current, items, announcement }: { current: Tab; items
   useLayoutEffect(() => {
     const node = list.current!
     if (anchor === undefined) node.scrollTop = node.scrollHeight
-    else setUnread(true)
     const request = node.querySelector<HTMLElement>('.request')
     if (first && first.id !== lastRequest.current) {
       if (!request) {
@@ -130,7 +130,7 @@ export function Timeline({ current, items, announcement }: { current: Tab; items
     <main aria-label={t.messages} tabIndex={0} ref={list} onScroll={e => {
       const node = e.currentTarget
       if (node.scrollHeight - node.clientHeight - node.scrollTop < 24) {
-        if (end === items.length) { setAnchor(undefined); setUnread(false) }
+        if (fits) setAnchor(undefined)
       } else if (anchor === undefined) setAnchor(items.length)
     }}>
       {!items.length && <div class="empty"><Icon name="comment-discussion"/><strong>{t.empty}</strong><p>{t.hint}</p></div>}

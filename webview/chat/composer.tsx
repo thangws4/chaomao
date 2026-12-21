@@ -35,6 +35,8 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
   const commands = (header.commands ?? []).filter(c => c.name.toLowerCase().startsWith(query.toLowerCase()))
   const results: Suggestion[] = files ? (session.files?.query === query ? session.files.files : [])
     .map(file => ({ file, name: file.path })) : commands.map(c => ({ ...c, name: '/' + c.name }))
+  const exact = commands.findIndex(c => '/' + c.name === text)
+  if (!files && exact > 0) results.unshift(...results.splice(exact, 1))
   const active = Math.min(row, results.length - 1)
   useEffect(() => {
     if (!files) return
@@ -174,7 +176,8 @@ export function Composer({ current, session, enterToSend, editorContext, redraw 
               e.preventDefault()
               return
             }
-            if (!e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'Enter' || e.key === 'Tab') && active >= 0) {
+            if (!e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'Enter' || e.key === 'Tab') && active >= 0 &&
+                !(e.key === 'Enter' && !files && results[active].name === text)) {
               e.preventDefault()
               choose(results[active])
               return

@@ -86,6 +86,7 @@ read -r input
     const data = dir('data')
     await mkdir(dir('data/User'), { recursive: true })
     await writeFile(dir('data/User/settings.json'), JSON.stringify({
+      'search.exclude': { '**/hidden-search/**': true, '**/*.{tmp,bak}': true }, 'files.exclude': { '**/hidden-files/**': true },
       'workbench.startupEditor': 'none', 'workbench.colorTheme': 'Default Dark+',
       'window.dialogStyle': 'custom', 'window.titleBarStyle': 'custom',
       'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'editor.minimap.enabled': false,
@@ -103,6 +104,11 @@ read -r input
       await mkdir(dir('work'))
       if (!process.env.INSTALLED_TEST) await checkBundles(executable, development, dir)
       await writeFile(dir('work/sample.txt'), 'first\nsecond\nthird')
+      await writeFile(dir('work/sample.tmp'), '')
+      for (const sub of ['node_modules/x', 'hidden-search', 'hidden-files', 'src/ChatPanel']) {
+        await mkdir(dir('work', sub), { recursive: true })
+        await writeFile(dir('work', sub, sub === 'src/ChatPanel' ? 'index.ts' : 'sample-dep.txt'), '')
+      }
       launchArgs.push(dir('work'))
       process.env.FAKE_AGENT = resolve('test/fakes/acpAgent.mjs')
       await mkdir(dir('driver'))

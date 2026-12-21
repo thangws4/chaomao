@@ -23,7 +23,27 @@ function permission(expected) {
   }
 }
 
+// Synthetic mode requests matching the pinned adapter's permission options.
+function mode(name, ids, target) {
+  return ({ sessionId, send, update, done }) => {
+    const options = ids.map(optionId => ({ optionId, name: optionId,
+      kind: optionId === 'reject' ? 'reject_once' : optionId === 'allow-once' || optionId === 'exit-plan-default' ?
+        'allow_once' : 'allow_always' }))
+    send({ id: 0, method: 'session/request_permission', params: { sessionId, options,
+      toolCall: { name, title: name, kind: 'switch_mode', toolCallId: 'mode' } } })
+    return ({ result }) => {
+      if (!ids.includes(result?.outcome?.optionId)) process.exit(21)
+      update({ sessionUpdate: 'current_mode_update', currentModeId: target })
+      done('end_turn')
+    }
+  }
+}
+
 export default {
+  'claude-enter': mode('EnterPlanMode', ['allow-once', 'reject'], 'plan'),
+  'claude-exit': mode('ExitPlanMode', ['exit-plan-auto', 'exit-plan-bypass', 'exit-plan-accept-edits',
+    'exit-plan-default', 'reject'], 'default'),
+  'claude-mismatch': mode('EnterPlanMode', ['allow-once', 'reject'], 'auto'),
   'claude-reject': permission('reject'),
   'claude-once': permission('allow-once'),
   'claude-always': permission('remember'),

@@ -3,6 +3,20 @@ import { readFileSync } from 'node:fs'
 const failure = name => readFileSync(new URL('../../../fixtures/agy-usage-' + name + '.txt', import.meta.url), 'utf8')
 
 export default {
+  'agy-switch'({ sessionId, send, update, done }) {
+    send({ id: 0, method: 'session/request_permission', params: { sessionId,
+      toolCall: { title: 'Mode', kind: 'switch_mode', toolCallId: 'mode', rawInput: { mode: 'plan' } },
+      options: [{ optionId: 'accept-edits', name: 'Edit', kind: 'allow_once' },
+        { optionId: 'allow', name: 'Plan', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }] } })
+    return ({ result }) => {
+      if (result?.outcome?.optionId !== 'allow') process.exit(22)
+      update({ sessionUpdate: 'config_option_update', configOptions: [
+        { id: 'mode', type: 'select', category: 'mode', name: 'Mode', currentValue: 'plan',
+          options: [{ value: 'default', name: 'Default' }, { value: 'plan', name: 'Plan' }] }
+      ] })
+      done('end_turn')
+    }
+  },
   'agy-replay'({ fixture, update, done }) {
     const main = fixture('agy-main')
     for (const message of main) if (message.params?.update) update(message.params.update)

@@ -13,26 +13,20 @@ export class MissingNode extends LaunchError {
 export const codex: Agent = (cli, bundle, env, version) => {
   const steps = new Set<string>()
   let turn = 0
+  let exhausted = false
   return {
-    // Session confirms this ACP mode before the first prompt, including on load.
     file: process.execPath, args: [bundle], mode: 'read-only',
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CODEX_PATH: cli },
     notice: version && version !== '0.179.0' ? l10n.t('Bản Codex này khác bản 0.179.0 đã kiểm thử với adapter.') : undefined,
     classify: error => quota(error) ? 'quota' : undefined,
-    mapUpdate(update) {
-      if (!turn && update.sessionUpdate === 'current_mode_update') return null
-      return mapUpdate(update, steps)
-    },
+    // 2.16.1 can report read-only but omit sandbox and reviewer at turn/start
+    // until set_mode clears restoredPermissions, including after session/load.
+    confirmMode: true,
+    mapUpdate: update => mapUpdate(update, steps),
     observe(event, sink) {
-      if (event.type === 'open' && event.result.modes) {
-        // 2.16.1 may label restored permissions read-only while omitting the
-        // sandbox and reviewer at turn/start. Retain choices, discard the
-        // initial assertion so Session always confirms via session/set_mode.
-        const { availableModes } = event.result.modes
-        delete event.result.modes
-        sink.header({ modes: availableModes.map(({ id, name }) => ({ id, name })) })
+      if (event.type === 'notification') {
+        exhausted = notification(event.method, event.params, sink, exhausted) ?? exhausted
       }
-      if (event.type === 'notification') notification(event.method, event.params, sink)
       if (event.type === 'update' && event.update.sessionUpdate === 'session_info_update') {
         thread(event.update._meta?.codex, sink, 'codex-error-' + turn)
       }

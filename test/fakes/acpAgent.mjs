@@ -42,7 +42,14 @@ for await (const line of createInterface({ input: process.stdin })) {
       sessionId = params.sessionId
       for (const m of load) if (m.method === 'session/update') update(m.params.update)
     } else sessionId = 'fake-' + process.pid
-    reply(id, { sessionId, modes: { currentModeId: 'auto', availableModes: [
+    if (sessionId === 'fake-11') {
+      send({ id, error: { code: -32603, message: 'Not eligible', data: 'private detail' } })
+      continue
+    }
+    const restored = sessionId === 'fake-10'
+    if (restored) update({ sessionUpdate: 'current_mode_update', currentModeId: 'read-only' })
+    reply(id, { sessionId, modes: { currentModeId: restored ? 'read-only' : 'auto', availableModes: [
+      ...(restored ? [{ id: 'read-only', name: 'Read only' }] : []),
       { id: 'default', name: 'Manual' }, { id: 'auto', name: 'Auto' }, { id: 'plan', name: 'Plan' }] }, configOptions: config('small') })
   } else if (method === 'session/set_mode') {
     safe = ['default', 'plan', 'read-only'].includes(params.modeId)

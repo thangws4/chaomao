@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { home } from './helpers'
 import { checkClaude, claude, OutdatedClaude } from '../../src/chat/agents/claude'
 import { Session } from '../../src/chat/session'
@@ -9,9 +9,11 @@ import type { TabUsage } from '../../src/chat/protocol'
 
 vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
 
+afterEach(() => vi.restoreAllMocks())
+
 function hooks() {
   const spec = claude('', '', {})
-  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), login: vi.fn() }
+  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const notification = (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink)
   const rate = (info: unknown) => spec.observe!({ type: 'update', update: {
     sessionUpdate: 'usage_update', used: 123, size: 1000, _meta: { '_claude/rateLimit': info }
@@ -25,6 +27,7 @@ it('chặn phiên bản chưa đạt 2.1.327, kể cả prerelease và chuỗi k
 })
 
 it('đọc đúng hai thang đo C0, không cộng chi phí tool hay subagent vào context', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1797800000000)
   const { spec, sink, notification } = hooks()
   for (const line of readFileSync('test/fixtures/chat/claude-perm.jsonl', 'utf8').trim().split('\n')) {
     const { direction, message } = JSON.parse(line)
@@ -48,6 +51,7 @@ it('đọc đúng hai thang đo C0, không cộng chi phí tool hay subagent và
 })
 
 it('giữ cửa sổ khác khi chỉ nhận một phần, cách ly các phiên và bỏ dữ liệu riêng', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1797800000000)
   const { sink, notification, rate } = hooks()
   notification('_auth/status_update', { authStatus: { kind: 'account', label: 'private', account: { plan: 'max' } } })
   notification('auth/status_update', { state: 'authenticated', accounts: [
@@ -93,7 +97,8 @@ it('không coi overage bị khóa là hết quota và không nhân đôi lỗi J
 it('dừng nếu nguồn API key ghi đè đăng nhập bằng gói Claude', () => {
   const { sink, notification } = hooks()
   notification('_auth/status_update', { authStatus: { kind: 'api_key', detail: 'private', account: { plan: 'pro' } } })
-  expect(sink.login).toHaveBeenCalledOnce()
+  expect(sink.login).not.toHaveBeenCalled()
+  expect(sink.fail).toHaveBeenCalledWith(expect.stringContaining('API key'))
   expect(sink.usage).not.toHaveBeenCalled()
   expect(JSON.stringify(sink.put.mock.calls)).not.toContain('private')
 })
@@ -181,3 +186,45 @@ it('dừng cả khi chỉ nhận trạng thái đăng xuất của extension Cla
   expect(s.status).toBe('failed')
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'auth' })
 }))
+
+it('chỉ cho vào plan và trở về default khi người dùng chọn đúng quyền', () => withClaude(async s => {
+  for (const [prompt, choice, target] of [['claude-enter', 'allow-once', 'plan'], ['claude-exit', 'exit-plan-default', 'default']]) {
+    const turn = s.prompt(prompt)
+    await vi.waitFor(() => expect(s.status).toBe('permission'))
+    const item = s.model.items.at(-1)!
+    if (item.kind !== 'permission') throw Error()
+    expect(item.options.map(o => o.optionId)).toEqual([choice, 'reject'])
+    await s.choose(item.id, 0)
+    await turn
+    expect(s.model.items[Number(item.id)]).toMatchObject({ resolved: choice })
+    expect(s.header.mode).toBe(target)
+    expect(s.status).toBe('idle')
+  }
+}))
+
+it.each([['claude-enter', 1], ['claude-mismatch', 0]] as const)('ngắt phiên nếu đổi mode trái quyết định %s', (prompt, option) =>
+  withClaude(async s => {
+    const turn = s.prompt(prompt)
+    await vi.waitFor(() => expect(s.status).toBe('permission'))
+    await s.choose(s.model.items.at(-1)!.id, option)
+    await turn
+    expect(s.status).toBe('failed')
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('Chế độ quyền') })
+  }))
+
+it('nhận Claude Max và gộp dùng thêm theo khóa v1, bỏ cửa sổ đã reset', () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000)
+  const { notification, rate, sink } = hooks()
+  notification('_auth/status_update', { authStatus: { kind: 'account', account: { plan: ' Claude  Max ' } } })
+  expect(sink.usage).toHaveBeenLastCalledWith({ plan: 'Claude Max' })
+  rate({ rateLimitType: 'five_hour', utilization: 1, resetsAt: 1800000001 })
+  rate({ rateLimitType: 'overage', utilization: 0.3 })
+  expect(sink.usage.mock.calls.at(-1)?.[0].windows).toMatchObject([
+    { key: 'extra_usage', label: 'extra usage', usedPercent: 30 }, { key: 'five_hour' }
+  ])
+  now.mockReturnValue(1800000001000)
+  notification('quota/status_update', { pools: [{ poolId: 'extra_usage', meters: [{ meterId: 'monthly_cap', usedPercent: 40 }] }] })
+  expect(sink.usage.mock.calls.at(-1)?.[0].windows).toMatchObject([{ key: 'extra_usage', usedPercent: 40 }])
+  rate({ rateLimitType: 'five_hour', utilization: 0 })
+  expect(sink.usage.mock.calls.at(-1)?.[0].windows?.[1]).toMatchObject({ key: 'five_hour', usedPercent: 0, resetsAt: undefined })
+})

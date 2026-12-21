@@ -39,7 +39,7 @@ function Usage({ windows }: Pick<Tab['header'], 'windows'>) {
     return () => clearInterval(timer)
   }, [])
   const u = t.usage
-  return <div class="usage" tabIndex={0}>{windows?.map(w => {
+  return <div class="usage" tabIndex={0}>{windows?.filter(w => !w.resetsAt || w.resetsAt > now).map(w => {
     const { usedPercent: value, resetsAt: at, remainingAmount } = w
     const label = windowLabel(w, u.duration)
     const amount = value != null ? percent(value) + ' ' + u.used :

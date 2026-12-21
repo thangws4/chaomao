@@ -164,3 +164,20 @@ it('mất tiến trình trong lượt không trở về idle', () => fake(async 
   await vi.waitFor(() => expect(s.status).toBe('failed'))
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false })
 }))
+
+it('giữ nhãn Codex khi thiếu độ dài cửa sổ mà không gửi khóa của provider', () => {
+  const header = projectHeader({ account: 'Demo', provider: 'codex', windows: [
+    { key: 'codex:primary', label: '' }, { key: 'codex:secondary', label: '' }
+  ] })
+  expect(header.windows).toMatchObject([{ key: '0', label: 'Chính' }, { key: '1', label: 'Phụ' }])
+})
+
+it.each(['claude', 'codex'] as const)('%s không coi 429 và rate limit tạm thời là hết hạn mức', provider => {
+  const { classify } = agents[provider]('', '', {})
+  for (const code of [429, -32603]) {
+    const error = Object.assign(Error('rate limit, last status: 429'), { code,
+      data: { errorKind: 'rate_limit', codexErrorInfo: 'rateLimitExceeded' } })
+    expect(classify!(error, 'prompt')).toBeUndefined()
+  }
+  expect(classify!({ code: -32003 }, 'prompt')).toBe('quota')
+})

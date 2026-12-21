@@ -8,7 +8,9 @@ import { record } from '../common'
 // Only vendor plan names and window keys may leave the host. In particular,
 // auth labels, account fields and pool labels can contain personal data.
 function subscription(value: unknown) {
-  if (typeof value === 'string' && /^(?:free|pro|max(?:[ _-]?(?:5|20)x)?|team|enterprise|education)$/i.test(value)) return value
+  if (typeof value !== 'string') return
+  const plan = value.trim().replace(/\s+/g, ' ')
+  if (/^(?:claude )?(?:free|pro|max(?:[ _-]?(?:5|20)x)?|ultra|team|enterprise|education)$/i.test(plan)) return plan
 }
 
 function auth(params: Record<string, unknown>, sink: AgentSink) {
@@ -20,8 +22,7 @@ function auth(params: Record<string, unknown>, sink: AgentSink) {
   if (params.state === 'unauthenticated' || kind === 'none') return sink.login()
   // A configured apiKeyHelper can override an existing subscription login.
   if (kind === 'api_key' || kind === 'gateway' || kind === 'external') {
-    sink.put({ kind: 'notice', text: l10n.t('Chat cần gói Claude. Hãy kiểm tra nguồn đăng nhập của CLI.') })
-    return sink.login()
+    return sink.fail(l10n.t('Chat cần gói Claude. Hãy kiểm tra cấu hình API key hoặc nguồn đăng nhập bên ngoài của CLI.'))
   }
   if (kind !== 'account') return
   const account = record(legacy) ? legacy.account : meta
@@ -45,19 +46,26 @@ export class ClaudeUsage {
   private measured = false
   private rejected = false
 
-  private meter(key: unknown, percent: unknown, time: unknown) {
-    if (typeof key !== 'string' || !/^(five_hour|seven_day(?:_opus|_sonnet|_fable|_haiku|_overage_included)?|overage)$/.test(key)) return false
+  private meter(source: unknown, percent: unknown, time: unknown) {
+    const key = source === 'overage' ? 'extra_usage' : source
+    if (typeof key !== 'string' || !/^(five_hour|seven_day(?:_opus|_sonnet|_fable|_haiku|_overage_included)?|extra_usage)$/.test(key)) return false
     if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0) return false
     const weekly = key.startsWith('seven_day')
+    const prior = this.windows.get(key)
+    const resetsAt = reset(time) ?? (prior?.resetsAt && prior.resetsAt > Date.now() ? prior.resetsAt : undefined)
+    if (resetsAt && resetsAt <= Date.now()) return false
     this.windows.set(key, {
-      key, label: weekly ? key.slice('seven_day'.length).replaceAll('_', ' ').trim() : key === 'overage' ? l10n.t('Dùng thêm') : '',
+      key, label: weekly ? key.slice('seven_day'.length).replaceAll('_', ' ').trim() : key === 'extra_usage' ? 'extra usage' : '',
       windowMinutes: weekly ? 10080 : key === 'five_hour' ? 300 : undefined,
-      usedPercent: Math.min(100, percent), resetsAt: reset(time) ?? this.windows.get(key)?.resetsAt
+      usedPercent: Math.min(100, percent), resetsAt
     })
     return true
   }
 
   private publish(sink: AgentSink) {
+    for (const [key, w] of this.windows) {
+      if (w.resetsAt && w.resetsAt <= Date.now()) this.windows.delete(key)
+    }
     sink.usage({ windows: [...this.windows.values()].sort((a, b) => a.key.localeCompare(b.key)) })
   }
 
@@ -82,7 +90,7 @@ export class ClaudeUsage {
         for (const meter of pool.meters) {
           if (!record(meter)) continue
           const key = pool.poolId === 'plan' ? meter.meterId :
-            pool.poolId === 'extra_usage' && meter.meterId === 'monthly_cap' ? 'overage' :
+            pool.poolId === 'extra_usage' && meter.meterId === 'monthly_cap' ? 'extra_usage' :
               meter.meterId === 'seven_day' ? pool.poolId : undefined
           if (this.meter(key, meter.usedPercent, meter.resetsAt)) changed = true
         }

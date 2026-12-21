@@ -1,6 +1,5 @@
 import { l10n } from 'vscode'
 import { classifyQuota, record } from '../common'
-import type { AgentSink } from '../../agents'
 
 export function noticeAccess(title: string, description?: string | null) {
   const text = title + '\n' + (description ?? '')
@@ -20,7 +19,6 @@ export function errorAccess(error: unknown) {
   return classifyQuota(error)
 }
 
-export function eligibility(sink: AgentSink) {
-  sink.put({ kind: 'error', retryable: false,
-    message: l10n.t('Tài khoản chưa đủ điều kiện dùng Antigravity. Hãy kiểm tra quyền truy cập với Google hoặc mở phiên bằng tài khoản khác.') })
+export function eligibility() {
+  return l10n.t('Tài khoản chưa đủ điều kiện dùng Antigravity. Hãy kiểm tra quyền truy cập với Google hoặc mở phiên bằng tài khoản khác.')
 }

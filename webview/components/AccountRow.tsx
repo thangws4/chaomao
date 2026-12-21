@@ -75,7 +75,7 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
       {(warning || status === 'not_eligible' || status === 'cli_missing') &&
         <button class="link" onClick={() => send({ type: 'guide' })}>{t.guide}</button>}
     </p>}
-    {usage?.windows.map(w => <UsageBar key={w.key} limit={w} {...props}/>)}
+    {usage?.windows.filter(w => !w.resetsAt || w.resetsAt > now).map(w => <UsageBar key={w.key} limit={w} {...props}/>)}
     {(credits?.unlimited || credits?.balance) && <p>{t.credits} · {credits.unlimited ? t.unlimited : credits.balance}</p>}
     {age > state.intervalMs && <small class="stale">{t.updated} {relativeAge(age, t.relativeLanguage)}</small>}
   </article>

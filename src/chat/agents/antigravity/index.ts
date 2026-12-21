@@ -40,9 +40,18 @@ export const antigravity: Agent = (cli, _bundle, env) => {
   return {
     file: cli, args: ['acp'], mode: 'default', env,
     allowedModes: ['default', 'plan'],
+    permissionMode(tool, option) {
+      if (tool.kind !== 'switch_mode') return
+      if (option.kind !== 'allow_once') return null
+      if (option.optionId !== 'allow_once' && option.optionId !== 'allow') return option.optionId
+      const input = tool.rawInput
+      if (!record(input)) return null
+      const mode = input.modeId ?? input.mode
+      return typeof mode === 'string' ? mode : null
+    },
     classify(error) {
       const reason = errorAccess(error)
-      if (reason !== 'eligibility') return reason
+      return reason === 'eligibility' ? { message: eligibility() } : reason
     },
     observe(event, sink) {
       switch (event.type) {
@@ -50,8 +59,6 @@ export const antigravity: Agent = (cli, _bundle, env) => {
           const meta = event.result._meta?.antigravity
           const plan = record(meta) && record(meta.tier) && safeName(meta.tier.name)
           if (plan) sink.usage({ plan })
-          if (record(meta)) sink.put({ kind: 'notice',
-            text: l10n.t('Chưa xác minh được agy mở đúng phiên trong terminal. Bạn có thể mở lại phiên từ lịch sử chat.') })
           break
         }
         case 'turn':
@@ -61,15 +68,12 @@ export const antigravity: Agent = (cli, _bundle, env) => {
           if (event.method === '_auth/status_update' && record(event.params) &&
               event.params.state === 'unauthenticated') sink.login()
           break
-        case 'error':
-          if (errorAccess(event.error) === 'eligibility') eligibility(sink)
-          break
         case 'update': {
           const u = event.update
           if (u.sessionUpdate === 'notice') {
             const reason = noticeAccess(u.title, u.description)
             if (reason === 'auth') sink.login()
-            if (reason === 'eligibility') eligibility(sink)
+            if (reason === 'eligibility') sink.put({ kind: 'error', retryable: false, message: eligibility() })
           }
           subagents.observe(u, sink)
         }

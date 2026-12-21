@@ -26,7 +26,9 @@ export async function run({ contexts, evaluate, until }) {
   await until(ready, 'Không trả đúng quyết định execpolicy', chat)
   await until('[...document.querySelectorAll("article progress")].some(p => p.value === 43)',
     'Quota từ Codex chưa tới sidebar', sidebar)
+  // One plain Enter must submit an exact slash command even with the picker open.
   await submit('/status')
+  await until('[...document.querySelectorAll("article.user")].some(e => e.textContent.includes("/status"))', 'Enter chỉ hoàn thành lệnh', chat)
   await until(body + '.includes("read-only") && ' + ready, 'Không nhận /status', chat)
   assert.doesNotMatch(await evaluate(body, chat), /fake-c3|Account:|Session:/)
 }
