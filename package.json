@@ -7,64 +7,218 @@
   "publisher": "agent-accounts",
   "icon": "media/icon.png",
   "license": "MIT",
-  "categories": ["Other"],
-  "engines": { "vscode": "^1.95.0" },
-  "extensionKind": ["workspace"],
+  "categories": [
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
   "main": "./dist/extension.cjs",
   "type": "module",
-  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
   "activationEvents": [
-    "onWebviewPanel:agentAccounts.chat", "onView:agentAccounts.sidebar", "onCommand:agentAccounts.openTerminal",
-    "onCommand:agentAccounts.addAccount", "onCommand:agentAccounts.remove", "onCommand:agentAccounts.refresh",
-    "onCommand:agentAccounts.sort", "onCommand:agentAccounts.openTestTerminal"
+    "onWebviewPanel:agentAccounts.chat",
+    "onView:agentAccounts.sidebar",
+    "onCommand:agentAccounts.openTerminal",
+    "onCommand:agentAccounts.addAccount",
+    "onCommand:agentAccounts.remove",
+    "onCommand:agentAccounts.refresh",
+    "onCommand:agentAccounts.sort",
+    "onCommand:agentAccounts.openTestTerminal"
   ],
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "agentAccounts", "title": "Agent Accounts", "icon": "media/accounts.svg" }]
+      "activitybar": [
+        {
+          "id": "agentAccounts",
+          "title": "Agent Accounts",
+          "icon": "media/accounts.svg"
+        }
+      ]
     },
     "views": {
-      "agentAccounts": [{ "type": "webview", "id": "agentAccounts.sidebar", "name": "%accounts%" }]
+      "agentAccounts": [
+        {
+          "type": "webview",
+          "id": "agentAccounts.sidebar",
+          "name": "%accounts%"
+        }
+      ]
     },
     "commands": [
-      { "command": "agentAccounts.openChat", "title": "%openChat%", "category": "Agent Accounts", "icon": "$(comment-discussion)" },
-      { "command": "agentAccounts.chat.sendSelection", "title": "%selection%", "category": "Agent Accounts", "enablement": "editorHasSelection" },
-      { "command": "agentAccounts.chat.resume", "title": "%resume%", "category": "Agent Accounts", "enablement": "activeWebviewPanelId == agentAccounts.chat" },
-      { "command": "agentAccounts.openTerminal", "title": "%open%", "category": "Agent Accounts", "icon": "$(terminal)" },
-      { "command": "agentAccounts.addAccount", "title": "%add%", "category": "Agent Accounts", "icon": "$(add)" },
-      { "command": "agentAccounts.remove", "title": "%remove%", "category": "Agent Accounts" },
-      { "command": "agentAccounts.refresh", "title": "%refresh%", "category": "Agent Accounts", "icon": "$(refresh)" },
-      { "command": "agentAccounts.sort", "title": "%sort%", "category": "Agent Accounts", "icon": "$(list-ordered)" },
-      { "command": "agentAccounts.openTestTerminal", "title": "%testTerminal%", "category": "Agent Accounts" }
+      {
+        "command": "agentAccounts.openChat",
+        "title": "%openChat%",
+        "category": "Agent Accounts",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "agentAccounts.chat.sendSelection",
+        "title": "%selection%",
+        "category": "Agent Accounts",
+        "enablement": "editorHasSelection"
+      },
+      {
+        "command": "agentAccounts.chat.resume",
+        "title": "%resume%",
+        "category": "Agent Accounts",
+        "enablement": "activeWebviewPanelId == agentAccounts.chat"
+      },
+      {
+        "command": "agentAccounts.openTerminal",
+        "title": "%open%",
+        "category": "Agent Accounts",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "agentAccounts.addAccount",
+        "title": "%add%",
+        "category": "Agent Accounts",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agentAccounts.remove",
+        "title": "%remove%",
+        "category": "Agent Accounts"
+      },
+      {
+        "command": "agentAccounts.refresh",
+        "title": "%refresh%",
+        "category": "Agent Accounts",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agentAccounts.sort",
+        "title": "%sort%",
+        "category": "Agent Accounts",
+        "icon": "$(list-ordered)"
+      },
+      {
+        "command": "agentAccounts.openTestTerminal",
+        "title": "%testTerminal%",
+        "category": "Agent Accounts"
+      }
     ],
     "menus": {
-      "editor/title": [{ "command": "agentAccounts.openChat", "group": "navigation", "when": "agentAccounts.hasAccounts" }],
-      "commandPalette": [{ "command": "agentAccounts.openTestTerminal", "when": "agentAccounts.development" }]
+      "editor/title": [
+        {
+          "command": "agentAccounts.openChat",
+          "group": "navigation",
+          "when": "agentAccounts.hasAccounts"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agentAccounts.openTestTerminal",
+          "when": "agentAccounts.development"
+        }
+      ]
     },
-    "keybindings": [{
-      "command": "agentAccounts.chat.sendSelection", "key": "alt+k", "when": "editorTextFocus && editorHasSelection"
-    }, {
-      "command": "agentAccounts.openChat", "key": "ctrl+escape", "mac": "cmd+escape",
-      "when": "editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat"
-    }],
+    "keybindings": [
+      {
+        "command": "agentAccounts.chat.sendSelection",
+        "key": "alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "agentAccounts.openChat",
+        "key": "ctrl+escape",
+        "mac": "cmd+escape",
+        "when": "editorTextFocus || focusedView == agentAccounts.sidebar || activeWebviewPanelId == agentAccounts.chat"
+      }
+    ],
     "configuration": {
       "title": "Agent Accounts",
       "properties": {
-        "agentAccounts.homeRoot": { "type": "string", "default": "~/.agent-accounts", "scope": "machine", "description": "%root%" },
-        "agentAccounts.chat.enterToSend": { "type": "boolean", "default": true, "description": "%enter%" },
-        "agentAccounts.chat.editorContext": { "type": "boolean", "default": true, "description": "%editorContext%" },
-        "agentAccounts.chat.logTraffic": { "type": "boolean", "default": false, "description": "%traffic%" },
-        "agentAccounts.codex.useDaemon": { "type": "boolean", "default": false, "scope": "machine", "description": "%daemon%" },
-        "agentAccounts.terminal.reuseExisting": { "type": "boolean", "default": true, "description": "%reuse%" },
-        "agentAccounts.usage.refreshIntervalMinutes": { "type": "number", "default": 10, "minimum": 3, "description": "%interval%" },
-        "agentAccounts.claude.shareConfig": { "type": "boolean", "default": true, "scope": "machine", "description": "%share%" },
-        "agentAccounts.claude.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
-        "agentAccounts.codex.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
-        "agentAccounts.antigravity.isolatedAccounts": { "type": "boolean", "default": false, "scope": "machine", "description": "%isolated%" },
-        "agentAccounts.antigravity.usagePolling": { "type": "boolean", "default": true, "description": "%poll%" },
+        "agentAccounts.homeRoot": {
+          "type": "string",
+          "default": "~/.agent-accounts",
+          "scope": "machine",
+          "description": "%root%"
+        },
+        "agentAccounts.chat.enterToSend": {
+          "type": "boolean",
+          "default": true,
+          "description": "%enter%"
+        },
+        "agentAccounts.chat.editorContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "%editorContext%"
+        },
+        "agentAccounts.chat.logTraffic": {
+          "type": "boolean",
+          "default": false,
+          "description": "%traffic%"
+        },
+        "agentAccounts.codex.useDaemon": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "%daemon%"
+        },
+        "agentAccounts.terminal.reuseExisting": {
+          "type": "boolean",
+          "default": true,
+          "description": "%reuse%"
+        },
+        "agentAccounts.usage.refreshIntervalMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 3,
+          "description": "%interval%"
+        },
+        "agentAccounts.claude.shareConfig": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "%share%"
+        },
+        "agentAccounts.claude.usagePolling": {
+          "type": "boolean",
+          "default": true,
+          "description": "%poll%"
+        },
+        "agentAccounts.codex.usagePolling": {
+          "type": "boolean",
+          "default": true,
+          "description": "%poll%"
+        },
+        "agentAccounts.antigravity.isolatedAccounts": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "%isolated%"
+        },
+        "agentAccounts.antigravity.usagePolling": {
+          "type": "boolean",
+          "default": true,
+          "description": "%poll%"
+        },
         "agentAccounts.antigravity.linkHomeEntries": {
-          "type": "array", "uniqueItems": true, "scope": "machine",
-          "items": { "type": "string", "enum": [".gitconfig", ".config/git", ".ssh"] },
-          "default": [".gitconfig", ".config/git"], "description": "%links%"
+          "type": "array",
+          "uniqueItems": true,
+          "scope": "machine",
+          "items": {
+            "type": "string",
+            "enum": [
+              ".gitconfig",
+              ".config/git",
+              ".ssh"
+            ]
+          },
+          "default": [
+            ".gitconfig",
+            ".config/git"
+          ],
+          "description": "%links%"
         }
       }
     }
@@ -88,7 +242,7 @@
     "@agentclientprotocol/claude-agent-acp": "0.118.1",
     "@agentclientprotocol/codex-acp": "2.16.1",
     "@agentclientprotocol/sdk": "2.15.0",
-    "@types/markdown-it": "14.2.0",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^20.17.0",
     "@types/vscode": "~1.95.0",
     "@vscode/test-electron": "^2.5.0",
@@ -96,8 +250,8 @@
     "diff": "9.0.0",
     "esbuild": "^0.28.0",
     "eslint": "^9.20.0",
-    "highlight.js": "11.13.0",
-    "markdown-it": "15.1.1",
+    "highlight.js": "^11.13.0",
+    "markdown-it": "^14.3.4",
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.30.0",
     "vitest": "^4.0.0"
