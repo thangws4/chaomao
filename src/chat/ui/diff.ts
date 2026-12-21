@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import { commands, Uri, workspace } from 'vscode'
+import { commands, Uri, ViewColumn, workspace } from 'vscode'
 import type { ToolDiff } from '../model'
 
 export class Diffs {
@@ -17,7 +17,13 @@ export class Diffs {
       this.contents.set(key.toString(), text)
       return key
     }
-    await commands.executeCommand('vscode.diff', uri(diff.oldText), uri(diff.newText), name)
+    const before = uri(diff.oldText), after = uri(diff.newText)
+    try {
+      await commands.executeCommand('vscode.diff', before, after, name, { viewColumn: ViewColumn.One })
+    } catch (error) {
+      for (const key of [before, after]) this.contents.delete(key.toString())
+      throw error
+    }
   }
 
   dispose() {

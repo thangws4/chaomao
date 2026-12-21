@@ -28,3 +28,12 @@ export async function prepare(cwd: string, values: Attachment[], image: boolean)
 export function file(cwd: string, path: string): FileAttachment {
   return { type: 'file', path: relative(cwd, path).split(sep).join('/') }
 }
+
+// Literal substring search, including path fragments. Narrow the glob first so
+// a match beyond the first thousand files in a large workspace is reachable.
+export function searchPattern(query: string) {
+  const parts = query.split('/')
+  const literal = parts.map(part => part.replace(/[*?{}[\]]/g, '[$&]')
+    .replace(/[a-z]/gi, c => '[' + c.toLowerCase() + c.toUpperCase() + ']'))
+  return query ? '**/*' + literal.join('/') + '*' : '**/*'
+}

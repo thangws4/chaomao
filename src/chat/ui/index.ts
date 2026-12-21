@@ -3,22 +3,32 @@ import { env, l10n, RelativePattern, Uri, window, workspace } from 'vscode'
 import { openLink } from '../../core/openLink'
 import { inside, safePath } from '../../core/safePath'
 import { display, project } from '../patch'
-import type { Attachment, HostMessage, UiMessage } from '../protocol'
+import type { Attachment, FileAttachment, HostMessage, UiMessage } from '../protocol'
 import type { Session } from '../session'
 import { folders } from '../workspace'
 import { Diffs } from './diff'
-import { file, prepare } from './files'
+import { file, prepare, searchPattern } from './files'
+
+function canSuggest({ path }: FileAttachment) {
+  return path.length <= 4096 && display(path) === path && !/[:\\\p{Cc}]/u.test(path)
+}
 
 export class ChatUi {
   private readonly diffs = new Diffs()
+  private readonly searches = new WeakMap<Session, { query: string; at: number; complete: boolean; files: FileAttachment[] }>()
   private readonly history = new WeakMap<Session, Map<string, string>>()
 
   constructor(private readonly post: (message: HostMessage) => void) {}
 
+  private currentEditor(cwd: string) {
+    const local = (uri: Uri) => ['file', 'vscode-remote'].includes(uri.scheme) && inside(cwd, uri.fsPath)
+    const editor = window.activeTextEditor ?? window.visibleTextEditors.find(e => local(e.document.uri))
+    return editor && local(editor.document.uri) ? editor : undefined
+  }
+
   editor(tab: string, cwd: string) {
-    const editor = window.activeTextEditor ?? window.visibleTextEditors.find(e => inside(cwd, e.document.uri.fsPath))
-    if (!editor || !inside(cwd, editor.document.uri.fsPath) ||
-        !workspace.getConfiguration('agentAccounts.chat').get('editorContext', true)) {
+    const editor = this.currentEditor(cwd)
+    if (!editor || !workspace.getConfiguration('agentAccounts.chat').get('editorContext', true)) {
       this.post({ type: 'editor', tab })
       return
     }
@@ -26,7 +36,7 @@ export class ChatUi {
     const { selection } = editor
     if (!selection.isEmpty) value.range = { start: selection.start.line + 1,
       end: selection.end.line + (selection.end.character ? 1 : 0) }
-    this.post({ type: 'editor', tab, file: display(value.path) === value.path ? value : undefined })
+    this.post({ type: 'editor', tab, file: canSuggest(value) ? value : undefined })
   }
 
   settings() {
@@ -35,13 +45,23 @@ export class ChatUi {
       editorContext: config.get('editorContext', true) })
   }
 
-  async submit(session: Session, m: { type: 'prompt' | 'enqueue'; text: string; attachments?: Attachment[] }) {
+  async submit(session: Session, m: { tab: string; type: 'prompt' | 'enqueue'; text: string; attachments?: Attachment[] }) {
+    let accepted = false
+    let task: Promise<void> | undefined
     try {
       const attachments = m.attachments && await prepare(session.cwd, m.attachments, !!session.header.image)
       if (workspace.isTrusted && folders().includes(session.cwd) && !session.lifetime.signal.aborted) {
-        await session[m.type](m.text, attachments)
+        // Both entry points accept synchronously, but prompt resolves only at
+        // end_turn. A stale status or a missing file must leave the draft intact.
+        const before = session.model.items.length
+        const queued = session.hasQueuedPrompt
+        task = Promise.resolve(session[m.type](m.text, attachments))
+        accepted = m.type === 'enqueue' ? !queued && session.hasQueuedPrompt :
+          session.model.items[before]?.kind === 'user'
       }
     } catch { void window.showWarningMessage(l10n.t('Không gửi được yêu cầu. Hãy kiểm tra tệp và ảnh đính kèm.')) }
+    this.post({ type: 'submitted', tab: m.tab, accepted })
+    await task
   }
 
   async receive(m: UiMessage, session: Session, saved: string[], load: (id: string) => void) {
@@ -50,14 +70,29 @@ export class ChatUi {
     try {
       switch (m.type) {
         case 'files': {
-          const results = await workspace.findFiles(new RelativePattern(cwd, '**/*'), undefined, 1000)
-          const files = results.filter(uri => inside(cwd, uri.fsPath)).map(uri => file(cwd, uri.fsPath))
-            .filter(f => f.path.toLowerCase().includes(m.query.toLowerCase()) && display(f.path) === f.path).slice(0, 50)
+          const query = m.query.toLowerCase().replace(/^\.\//, '')
+          if (query.split('/').includes('..') || query.includes('\\')) {
+            this.post({ type: 'files', tab, query: m.query, files: [] })
+            break
+          }
+          let cache = this.searches.get(session)
+          if (!cache || Date.now() - cache.at > 5000 || !query.startsWith(cache.query) ||
+              (!cache.complete && cache.query !== query) || query.slice(cache.query.length).includes('/')) {
+            const pattern = new RelativePattern(cwd, searchPattern(query))
+            const results = await workspace.findFiles(pattern, undefined, 100)
+            if (session.lifetime.signal.aborted || !workspace.isTrusted) return
+            const files = results.filter(uri => inside(cwd, uri.fsPath)).map(uri => file(cwd, uri.fsPath))
+              .filter(canSuggest)
+            cache = { query, at: Date.now(), complete: results.length < 100, files }
+            this.searches.set(session, cache)
+          }
+          const files = cache.files.filter(f => f.path.toLowerCase().includes(query)).slice(0, 50)
           this.post({ type: 'files', tab, query: m.query, files })
           break
         }
         case 'history': {
           const listed = await session.list().catch(() => [])
+          if (session.lifetime.signal.aborted || !workspace.isTrusted) return
           const keys = new Map<string, string>()
           const records = listed.length ? listed : saved.map(sessionId => ({ sessionId, title: '', updatedAt: null }))
           const entries = records.map(({ sessionId, title, updatedAt }, i) => {
@@ -74,8 +109,12 @@ export class ChatUi {
           if (id && session.status === 'idle') load(id)
           break
         }
+        case 'copy':
+          await env.clipboard.writeText(m.text)
+          void window.setStatusBarMessage(l10n.t('Đã sao chép mã.'), 2000)
+          break
         case 'insert': {
-          const editor = window.activeTextEditor ?? window.visibleTextEditors.find(e => inside(cwd, e.document.uri.fsPath))
+          const editor = this.currentEditor(cwd)
           if (!editor || !await safePath(editor.document.uri.fsPath, cwd, []) || !workspace.isTrusted ||
               !await editor.edit(edit => edit.replace(editor.selection, m.text))) throw Error('editor')
           break
@@ -98,7 +137,10 @@ export class ChatUi {
           }
         }
       }
-    } catch { void window.showWarningMessage(l10n.t('Không thực hiện được thao tác trong chat.')) }
+    } catch {
+      if (m.type === 'files') this.post({ type: 'files', tab, query: m.query, files: [] })
+      void window.showWarningMessage(l10n.t('Không thực hiện được thao tác trong chat.'))
+    }
   }
 
   dispose() { this.diffs.dispose() }
