@@ -8,7 +8,8 @@ interface Options {
   state: State
   accounts(): Account[]
   removing?(id: string): boolean
-  enabled(account: Account): boolean
+  /** Whether to check this account in the background, given its last result. */
+  enabled(account: Account, last?: UsageSnapshot): boolean
   intervalMinutes(): number
   fetch(account: Account, signal: AbortSignal, manual: boolean): Promise<UsageSnapshot>
   focused: boolean
@@ -105,6 +106,18 @@ export class UsageService {
     return snapshot
   }
 
+  /** Keeps a measurement that did not come from a check. */
+  record(id: string, value: UsageSnapshot) {
+    if (this.disposed || this.options.removing?.(id) || !this.options.accounts().some(a => a.id === id)) return
+    const now = Date.now()
+    this.cache.set(id, { snapshot: snapshotForCache(id, value), startedAt: now, checkedAt: now })
+    this.persist()
+  }
+
+  forget(id: string) {
+    if (this.cache.delete(id)) this.persist()
+  }
+
   isLoading(id: string) { return this.active.has(id) }
 
   isStale(id: string) {
@@ -153,8 +166,10 @@ export class UsageService {
     this.schedule()
   }
 
+  private enabled(account: Account) { return this.options.enabled(account, this.cache.get(account.id)?.snapshot) }
+
   private canCheck(account: Account) {
-    return this.focused && (this.pendingLogin.has(account.id) || this.options.enabled(account))
+    return this.focused && (this.pendingLogin.has(account.id) || this.enabled(account))
   }
 
   refresh(id?: string) {
@@ -179,7 +194,7 @@ export class UsageService {
       this.persist()
     }
     for (const a of accounts) {
-      if (this.afterTurn.has(a.id) && !this.options.enabled(a)) this.afterTurn.delete(a.id)
+      if (this.afterTurn.has(a.id) && !this.enabled(a)) this.afterTurn.delete(a.id)
     }
     if (!this.focused) return
     const now = Date.now()
@@ -252,7 +267,6 @@ export class UsageService {
     this.afterTurn.delete(id)
     this.afterClose.delete(id)
     const timer = setTimeout(() => controller.abort(), 15_000)
-    let retryAfterMs: number | undefined
     let snapshot: UsageSnapshot
     try {
       const { signal } = controller
@@ -268,7 +282,6 @@ export class UsageService {
       }
       void request.then(settled, settled)
       const value = await Promise.race([request, aborted])
-      retryAfterMs = value.retryAfterMs
       snapshot = snapshotForCache(id, value)
     } catch (error) {
       const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Could not refresh usage'
@@ -284,9 +297,7 @@ export class UsageService {
       this.options.onError?.(message)
       const failures = (this.retry.get(id)?.failures ?? 0) + 1
       const backoff = Math.min(30, 2 ** (failures - 1)) * minute
-      const requested = retryAfterMs && Number.isFinite(retryAfterMs) ? retryAfterMs : 0
-      const delay = Math.max(backoff, Math.min(requested, 360 * minute))
-      this.retry.set(id, { failures, at: Date.now() + delay })
+      this.retry.set(id, { failures, at: Date.now() + backoff })
     } else this.retry.delete(id)
 
     this.cache.set(id, { snapshot, startedAt: started, checkedAt: Date.now() })

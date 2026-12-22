@@ -1,10 +1,10 @@
 {
-  "name": "agent-accounts",
+  "name": "chaomao",
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.10.1",
-  "publisher": "agent-accounts",
+  "version": "0.11.0",
+  "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
   "categories": [
@@ -222,11 +222,6 @@
           "default": true,
           "scope": "machine",
           "description": "%share%"
-        },
-        "agentAccounts.claude.usagePolling": {
-          "type": "boolean",
-          "default": true,
-          "description": "%poll%"
         },
         "agentAccounts.codex.usagePolling": {
           "type": "boolean",

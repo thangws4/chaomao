@@ -1,7 +1,7 @@
-import { checkBundles } from './bundles.mjs'
+import { checkBundles, claudeSdk } from './bundles.mjs'
 import { checkProcesses } from './processes.mjs'
 import { runTests, downloadAndUnzipVSCode } from '@vscode/test-electron'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -95,6 +95,12 @@ read -r input
     }
     const data = dir('data')
     await mkdir(dir('data/User'), { recursive: true })
+    // Chaomao asks to download this. Put it in place, so that the tests need no network.
+    const sdk = dir('data/User/globalStorage', process.env.TEST_EXTENSION_ID, 'claude-agent-sdk')
+    if (!original.ASK_FOR_SDK) {
+      await mkdir(sdk, { recursive: true })
+      await symlink(dirname(claudeSdk), resolve(sdk, JSON.parse(await readFile(resolve(dirname(claudeSdk), 'package.json'), 'utf8')).version))
+    }
     await writeFile(dir('data/User/settings.json'), JSON.stringify({
       'security.workspace.trust.startupPrompt': 'never',
       'search.exclude': { '**/hidden-search/**': true, '**/*.{tmp,bak}': true }, 'files.exclude': { '**/hidden-files/**': true },
@@ -103,7 +109,7 @@ read -r input
       'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'editor.minimap.enabled': false,
       'terminal.integrated.profiles.linux': { Test: { path: '/bin/bash', args: ['--noprofile', '--norc'] } },
       'terminal.integrated.defaultProfile.linux': 'Test', 'terminal.integrated.env.linux': { PATH: process.env.PATH, PS1: '$ ' },
-      'agentAccounts.claude.usagePolling': false, 'agentAccounts.codex.usagePolling': false,
+      'agentAccounts.codex.usagePolling': false,
       'agentAccounts.antigravity.usagePolling': false
     }))
     const executable = await downloadAndUnzipVSCode({ version })

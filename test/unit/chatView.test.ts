@@ -43,7 +43,7 @@ vi.mock('../../src/chat/agents', async importOriginal => ({
 function setup(state = new Memory(), others: Account[] = []) {
   host.workspace.workspaceFolders = [{ uri: { fsPath: home, scheme: 'file' } }]
   const a = account()
-  const context = { workspaceState: state, globalState: new Memory(), subscriptions: [] } as unknown as ExtensionContext
+  const context = { workspaceState: state, globalState: new Memory(), globalStorageUri: { fsPath: home }, subscriptions: [] } as unknown as ExtensionContext
   const providers = createProviders(vi.fn(), vi.fn(), () => false,
     { isolatedAccounts: () => false, linkHomeEntries: () => [] }, () => false)
   const terminal = vi.fn()

@@ -28,12 +28,31 @@ const diagramDocument = {
   }
 }
 
+// Anthropic's SDK may not be redistributed. The adapter loads the copy that the user downloaded.
+const claudeSdk = {
+  name: 'claude-sdk',
+  setup(builder) {
+    const names = ['USAGE_LIMIT_ERROR_PREFIXES', 'deleteSession', 'filterEscalatingDefaultMode', 'forkSession', 'getSessionInfo',
+      'getSessionMessages', 'getSubagentMessages', 'importSessionToStore', 'listSessions', 'matchDeniedModels', 'query', 'resolveSettings']
+    builder.onResolve({ filter: /^@anthropic-ai\/claude-agent-sdk$/ }, () => ({ path: 'claude-agent-sdk', namespace: 'claude-sdk' }))
+    builder.onLoad({ filter: /.*/, namespace: 'claude-sdk' }, () => ({ contents: `
+      import { pathToFileURL } from 'node:url'
+      const path = process.env.CHAOMAO_CLAUDE_SDK
+      delete process.env.CHAOMAO_CLAUDE_SDK
+      export const { ${names} } = await import(pathToFileURL(path).href)` }))
+  }
+}
+const release = /version: '([^']+)',\s+integrity: '([^']+)'/.exec(await readFile('src/chat/claudeSdk.ts', 'utf8'))
+if (!(await readFile('pnpm-lock.yaml', 'utf8')).includes(`'@anthropic-ai/claude-agent-sdk@${release[1]}':\n    resolution: {integrity: ${release[2]}}`)) {
+  throw new Error('claudeSdkRelease does not match the version that the adapter depends on')
+}
+
 const watch = process.argv.includes('--watch')
 const entries = [
   ...["claude-agent-acp", "codex-acp"].map(pkg => ({
     entryPoints: [`node_modules/@agentclientprotocol/${pkg}/dist/index.js`],
     outfile: `dist/agents/${pkg.split("-")[0]}.mjs`, platform: "node", target: "node20.18", format: "esm",
-    external: ["@openai/codex", "@anthropic-ai/claude-agent-sdk-*"],
+    external: ["@openai/codex"], plugins: [claudeSdk],
     banner: { js: 'delete process.env.ELECTRON_RUN_AS_NODE;' }
   })),
   { entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs',

@@ -88,6 +88,7 @@ export function AccountRow(props: Props & { provider: ProviderView, account: Acc
       {credits && showCredits && <div class="summary credits"><span>{t.credits}</span>
         <strong>{credits.unlimited ? t.unlimited : credits.balance}</strong></div>}
     </div>}
-    {age > state.intervalMs && <small class="stale">{t.updated} {relativeAge(age, t.relativeLanguage)}</small>}
+    {status === 'ok' && p.id === 'claude' && !limits?.length && <p class="status">{t.afterChat}</p>}
+    {!!(limits?.length || showCredits) && age > state.intervalMs && <small class="stale">{t.updated} {relativeAge(age, t.relativeLanguage)}</small>}
   </article>
 }

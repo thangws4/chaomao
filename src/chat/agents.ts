@@ -77,15 +77,21 @@ export { LaunchError } from './agents/common'
 export { OutdatedClaude } from './agents/claude'
 export { MissingNode } from './agents/codex'
 
-export async function launchSpec(root: string, account: Account, adapter: ProviderAdapter, signal: AbortSignal) {
+export async function launchSpec(root: string, account: Account, adapter: ProviderAdapter, signal: AbortSignal,
+  claudeSdk: () => Promise<string>) {
   if (account.provider !== adapter.id || (!account.isSystemDefault && adapter.isolationWarning?.())) throw Error('isolation')
   if (adapter.id === 'codex') await checkNode(childEnv({}))
   const cli = await adapter.detectCli(signal)
   signal.throwIfAborted()
   if (!cli || !isAbsolute(cli.path)) return
-  if (adapter.id === 'claude') checkClaude(cli.version)
+  const env: Env = {}
+  if (adapter.id === 'claude') {
+    checkClaude(cli.version)
+    env.CHAOMAO_CLAUDE_SDK = await claudeSdk()
+    signal.throwIfAborted()
+  }
   await adapter.prepareHome(account)
   signal.throwIfAborted()
   const bundle = join(root, 'dist', 'agents', adapter.id + '.mjs')
-  return agents[adapter.id](cli.path, bundle, adapter.env(account, 'process'), cli.version)
+  return agents[adapter.id](cli.path, bundle, { ...adapter.env(account, 'process'), ...env }, cli.version)
 }

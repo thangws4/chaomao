@@ -13,6 +13,7 @@ import { createProviders } from '../../src/providers'
 
 vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
 
+const sdk = vi.fn(async () => '/sdk/sdk.mjs')
 const providers = () => createProviders(vi.fn(), vi.fn(), () => false,
   { isolatedAccounts: () => false, linkHomeEntries: () => [] }, () => false)
 
@@ -89,21 +90,25 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
   vi.spyOn(adapter, 'detectCli').mockResolvedValueOnce(null).mockResolvedValue({ path, version: '2.1.327' })
   const prepare = vi.spyOn(adapter, 'prepareHome').mockResolvedValue()
   const signal = new AbortController().signal
-  expect(await launchSpec(home, a, adapter, signal)).toBeUndefined()
+  sdk.mockClear()
+  expect(await launchSpec(home, a, adapter, signal, sdk)).toBeUndefined()
+  expect(sdk).not.toHaveBeenCalled()
   expect(prepare).not.toHaveBeenCalled()
-  const spec = (await launchSpec(home, a, adapter, signal))!
+  const spec = (await launchSpec(home, a, adapter, signal, sdk))!
   const env = childEnv(spec.env)
   if (provider === 'codex') expect(spec.notice).toMatch(/0\.179/)
   for (const name of forbidden) expect(Object.hasOwn(env, name)).toBe(false)
   const own: Record<string, string> = provider === 'antigravity' ? {} :
     { ELECTRON_RUN_AS_NODE: '1', [provider === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : 'CODEX_PATH']: path }
   for (const name of launcher) expect(env[name]).toBe(own[name])
+  expect(env.CHAOMAO_CLAUDE_SDK).toBe(provider === 'claude' ? '/sdk/sdk.mjs' : undefined)
+  expect(sdk).toHaveBeenCalledTimes(provider === 'claude' ? 1 : 0)
   expect(spec.env).toMatchObject({ ...accountEnv(a, 'process'), ...own })
   if (provider === 'antigravity') {
     expect(spec).toMatchObject({ file: path, args: ['acp'] })
     expect(env.CODEX_HOME).toBeUndefined()
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
-    await expect(launchSpec(home, { ...a, isSystemDefault: false }, adapter, signal)).rejects.toThrow()
+    await expect(launchSpec(home, { ...a, isSystemDefault: false }, adapter, signal, sdk)).rejects.toThrow()
   } else {
     expect(spec.file).toBe(process.execPath)
     expect(spec.args).toEqual([join(home, 'dist', 'agents', provider + '.mjs')])
@@ -214,7 +219,7 @@ it.skipIf(process.platform === 'win32')('báo thiếu node trước khi npm shim
   vi.stubEnv('PATH', home)
   const session = new Session(home, vi.fn(), vi.fn())
   try {
-    session.start(launchSpec(home, account('demo', 'codex'), adapter, session.lifetime.signal))
+    session.start(launchSpec(home, account('demo', 'codex'), adapter, session.lifetime.signal, sdk))
     await vi.waitFor(() => expect(session.status).toBe('failed'))
     expect(session.model.items[0]).toMatchObject({ message: expect.stringMatching(/node.*PATH/) })
     expect(detect).not.toHaveBeenCalled()
@@ -225,7 +230,7 @@ it('chặn Claude Code cũ trước khi chuẩn bị home', async () => {
   const adapter = providers().get('claude')!
   vi.spyOn(adapter, 'detectCli').mockResolvedValue({ path: join(home, 'claude'), version: '2.1.326' })
   const prepare = vi.spyOn(adapter, 'prepareHome')
-  await expect(launchSpec(home, account(), adapter, new AbortController().signal)).rejects.toBeInstanceOf(OutdatedClaude)
+  await expect(launchSpec(home, account(), adapter, new AbortController().signal, sdk)).rejects.toBeInstanceOf(OutdatedClaude)
   expect(prepare).not.toHaveBeenCalled()
 })
 

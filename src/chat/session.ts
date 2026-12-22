@@ -357,10 +357,11 @@ export class Session {
     const { signal } = this.lifetime
     const reopen = purpose === 'restore-empty' ? undefined : load
     let boundId = reopen
-    this.timeout = setTimeout(() => this.fail(l10n.t('Timed out opening the session.')), 45000)
     try {
+      // This can wait for an answer from the user.
       const spec = await launch
       if (signal.aborted) return
+      this.timeout = setTimeout(() => this.fail(l10n.t('Timed out opening the session.')), 45000)
       if (!spec) return this.fail(l10n.t('Could not find the CLI in PATH.'))
       if (spec.notice) this.sink.put({ kind: 'notice', text: spec.notice })
       this.spec = spec

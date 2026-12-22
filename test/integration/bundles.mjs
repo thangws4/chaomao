@@ -5,6 +5,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { createRequire } from 'node:module'
+
+const adapter = createRequire(createRequire(import.meta.url).resolve('@agentclientprotocol/claude-agent-acp/package.json'))
+/** The SDK that Chaomao downloads for a user. Tests use the copy from the dependencies. */
+export const claudeSdk = adapter.resolve('@anthropic-ai/claude-agent-sdk')
 
 // Run the shipped ESM entries on the selected Electron, with empty temporary
 // homes and the fake CLI paths. No session or login is requested.
@@ -17,7 +22,7 @@ export async function checkBundles(executable, root, dir) {
     const child = spawn(executable, [entry, '--ozone-platform=x11'], {
       cwd, stdio: ['pipe', 'pipe', 'ignore'], timeout: 12000, killSignal: 'SIGKILL',
       env: { ...process.env, ...homes, CHECK_BUNDLE: provider, ELECTRON_RUN_AS_NODE: '1',
-        CLAUDE_CODE_EXECUTABLE: dir('bin/claude'), CODEX_PATH: dir('bin/codex') }
+        CHAOMAO_CLAUDE_SDK: claudeSdk, CLAUDE_CODE_EXECUTABLE: dir('bin/claude'), CODEX_PATH: dir('bin/codex') }
     })
     const closed = once(child, 'close')
     child.stdin.on('error', () => {})

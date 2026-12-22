@@ -283,16 +283,6 @@ it('xóa chờ dọn request đã abort, ngăn refresh và giữ cache nếu xó
   expect(s.get('a')).toEqual(cached)
 })
 
-it('Retry-After kéo dài backoff mặc định và không vào cache', async () => {
-  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 90000 }))
-  const s = start({ fetch })
-  await advance(89999)
-  expect(fetch).toHaveBeenCalledTimes(1)
-  expect(s.get('a')).not.toHaveProperty('retryAfterMs')
-  await advance(1)
-  expect(fetch).toHaveBeenCalledTimes(2)
-})
-
 it('login xong trong trình duyệt cập nhật ngay khi quay lại dù vừa kiểm tra trước đó', async () => {
   const fetch = vi.fn(async (a: Account) => ok(a))
     .mockResolvedValueOnce({ ...ok(account()), status: 'not_signed_in' })
@@ -311,15 +301,15 @@ it('login xong trong trình duyệt cập nhật ngay khi quay lại dù vừa k
   expect(fetch).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), false)
 })
 
-it('tắt poll vẫn kiểm tra một lần sau login, chờ cả focus và Retry-After', async () => {
+it('tắt poll vẫn kiểm tra một lần sau login, chờ cả focus và backoff', async () => {
   const fetch = vi.fn(async (a: Account) => ok(a))
-    .mockResolvedValueOnce({ ...ok(account()), status: 'error', retryAfterMs: 90000 })
+    .mockResolvedValueOnce({ ...ok(account()), status: 'error' })
   const s = start({ fetch, enabled: () => false, focused: false })
   await s.refresh('a')
   s.afterLogin('a')
-  await advance(minute)
+  await advance(minute / 2)
   s.setFocused(true)
-  await advance(29999)
+  await advance(minute / 2 - 1)
   expect(fetch).toHaveBeenCalledTimes(1)
   await advance(1)
   expect(fetch).toHaveBeenCalledTimes(2)
@@ -340,8 +330,8 @@ it('kết quả của lượt đọc bắt đầu trước login không làm m�
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-it('429 liên tiếp không rút ngắn backoff khi Retry-After chỉ một giây hoặc khi login kết thúc', async () => {
-  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 1000 }))
+it('lỗi liên tiếp không rút ngắn backoff khi login kết thúc', async () => {
+  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const }))
   const s = start({ fetch })
   await advance()
   for (const n of [1, 2]) {
@@ -352,15 +342,6 @@ it('429 liên tiếp không rút ngắn backoff khi Retry-After chỉ một giâ
     expect(fetch).toHaveBeenCalledTimes(n + 1)
     expect(fetch).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), false)
   }
-})
-
-it('giới hạn Retry-After ở sáu giờ', async () => {
-  const fetch = vi.fn(async (a: Account) => ({ ...ok(a), status: 'error' as const, retryAfterMs: 1440 * minute }))
-  start({ fetch })
-  await advance(360 * minute - 1)
-  expect(fetch).toHaveBeenCalledTimes(1)
-  await advance(1)
-  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 it('gộp theo tài khoản, polling và làm mới tay thay lịch sau lượt, không dùng quyền refresh tay', async () => {
@@ -407,4 +388,29 @@ it('lượt kết thúc khi poll đã bắt đầu vẫn được đọc lại s
   expect(fetch).toHaveBeenCalledOnce()
   await advance(1)
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps a measurement from a chat across restarts, and checks again only while the sign-in is unknown', async () => {
+  const state = new Memory()
+  const fetch = vi.fn(async (a: Account) => ok(a)).mockResolvedValueOnce({ ...ok(account()), status: 'not_signed_in' })
+  const options = { state, fetch, enabled: (_: Account, last?: UsageSnapshot) => last?.status !== 'ok' }
+  const s = start(options)
+  await advance()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await advance(10 * minute)
+  expect(s.get('a')?.status).toBe('ok')
+  await advance(60 * minute)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  const measured = { ...ok(account()), windows: [{ key: 'five_hour', label: '', usedPercent: 40 }] }
+  s.record('a', measured)
+  s.record('removed', { ...measured, accountId: 'removed' })
+  s.dispose()
+  await advance()
+  const next = start(options)
+  expect(next.get('a')).toMatchObject(measured)
+  expect(next.get('removed')).toBeUndefined()
+  await advance(60 * minute)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  next.forget('a')
+  expect(next.get('a')).toBeUndefined()
 })

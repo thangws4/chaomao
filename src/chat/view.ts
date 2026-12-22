@@ -1,5 +1,6 @@
 import { Conversation, issue, type Segment, type Job } from './conversation'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { commands, l10n, Uri, window, workspace, type ExtensionContext, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId, type UsageSnapshot } from '../core/types'
@@ -9,6 +10,7 @@ import { AgentMap } from './agentMap'
 import { Attention } from './attention'
 import { Bookmarks } from './bookmarks'
 import { Catalogs, findChoice } from './catalog'
+import { ClaudeSdk } from './claudeSdk'
 import { FollowUps } from './followUps'
 import { allowCommand, configurePlugin } from './pluginOptions'
 import { Plugins } from './plugins'
@@ -63,6 +65,7 @@ export class ChatView implements WebviewViewProvider {
   })
   private readonly plans: Plans
   private readonly bookmarks: Bookmarks
+  private readonly claudeSdk: ClaudeSdk
   private readonly attention = new Attention((c, part) => { void this.show(c, part) })
   private restored = false
   private disposed = false
@@ -77,6 +80,7 @@ export class ChatView implements WebviewViewProvider {
       (m, session) => { if (m.type === 'link' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
     this.catalogs = new Catalogs(context.globalState)
     this.bookmarks = new Bookmarks(context.workspaceState)
+    this.claudeSdk = new ClaudeSdk(join(context.globalStorageUri.fsPath, 'claude-agent-sdk'))
     this.limits = new Limits(usage)
     this.followUps = new FollowUps({
       valid: (c, part) => this.valid(c, part), free: (c, part) => this.free(c, part), changed: () => this.queue.schedule(),
@@ -378,7 +382,8 @@ export class ChatView implements WebviewViewProvider {
   private start(c: Conversation, part: Segment, load?: string, purpose?: SessionPurpose) {
     if (!this.valid(c, part)) return Promise.resolve(false)
     const { account, session } = part
-    const spec = launchSpec(this.context.extensionPath, account, this.providers.get(account.provider)!, session.lifetime.signal)
+    const spec = launchSpec(this.context.extensionPath, account, this.providers.get(account.provider)!, session.lifetime.signal,
+      () => this.claudeSdk.load())
       .then(value => this.valid(c, part) ? value : undefined)
     session.start(spec, load, purpose)
     void session.opened.then(ok => { if (ok) this.catalogs.learn(account.provider, session.header) })

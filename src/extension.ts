@@ -1,4 +1,4 @@
-import { localEmail } from './providers/claude/credentials'
+import { localEmail } from './providers/claude/email'
 import { providerNames, type ProviderId } from './core/types'
 import * as vscode from 'vscode'
 import { AccountStore } from './core/accountStore'
@@ -100,18 +100,20 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     usage = new UsageService({
       state: context.globalState, focused: window.state.focused,
       accounts: () => store.list(), removing: id => removing.has(id),
-      enabled: a => workspace.isTrusted && providers.has(a.provider) && settings().get(a.provider + '.usagePolling', true),
+      // Claude has no usage to poll, so check only until it is known who is signed in.
+      enabled: (a, last) => workspace.isTrusted && providers.has(a.provider) &&
+        (a.provider === 'claude' ? last?.status !== 'ok' : settings().get(a.provider + '.usagePolling', true)),
       intervalMinutes: () => settings().get('usage.refreshIntervalMinutes', 10),
-      fetch: async (a, signal, manual) => {
+      fetch: async (a, signal) => {
         const provider = providers.get(a.provider)
         if (!provider) return { status: 'cli_missing', accountId: a.id, windows: [], fetchedAt: Date.now() }
-        const snapshot = await provider.fetchUsage(a, signal, manual)
-        // Claude đọc HTTP trực tiếp nên kết quả của nó không xác nhận CLI trong PATH.
-        if (!signal.aborted && a.provider !== 'claude' &&
+        const snapshot = await provider.fetchUsage(a, signal)
+        if (!signal.aborted &&
             ['ok', 'not_signed_in', 'not_eligible', 'token_expired', 'cli_missing'].includes(snapshot.status)) {
           recordCli(a.provider, snapshot.status !== 'cli_missing')
         }
-        return snapshot
+        const last = a.provider === 'claude' && snapshot.status === 'ok' ? usage.get(a.id) : undefined
+        return last?.windows.length ? { ...snapshot, windows: last.windows, fetchedAt: last.fetchedAt } : snapshot
       },
       onError: message => log.write(message),
       onCacheError: () => { void window.showWarningMessage(l10n.t('Could not read or save some cached usage data.')) }
@@ -144,6 +146,11 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       if (request.signal.aborted) return
       const identity = await adapter.readIdentity(account, request.signal)
       if (request.signal.aborted || !store.get(id)) return
+      if (account.provider === 'claude' && identity?.email !== emails.get(id)) {
+        // The saved limits belong to the account that was signed in before.
+        live.delete(id)
+        usage.forget(id)
+      }
       setEmail(id, identity?.email)
       await store.update(id, { identity: identity ? { plan: identity.plan } : undefined })
     })().catch(() => log.write('Could not read account information after sign-in'))
@@ -185,6 +192,8 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) },
     (id, value) => {
       live.report(id, value)
+      const snapshot = store.get(id)?.provider === 'claude' && value.windows ? snapshotFor(id) : undefined
+      if (snapshot) usage.record(id, snapshot)
       update()
     }, snapshotFor)
   context.subscriptions.push(chat)

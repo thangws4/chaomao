@@ -1,8 +1,0 @@
-{
-  "type": "error",
-  "error": {
-    "type": "authentication_error",
-    "message": "Invalid bearer token"
-  },
-  "request_id": "<redacted>"
-}

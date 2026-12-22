@@ -18,7 +18,7 @@ export function sidebarStrings() {
     relativeLanguage: l10n.t('en'), noData: l10n.t('No data'),
     duration: { week: l10n.t('Week'), primary: l10n.t('Primary'), secondary: l10n.t('Secondary'),
       hours: l10n.t('hr'), minutes: l10n.t('min') },
-    remaining: l10n.t('remaining'), disabled: l10n.t('Disabled'), pending: l10n.t('Not yet updated'),
+    remaining: l10n.t('remaining'), afterChat: l10n.t('Usage limits appear when you chat with this account.'), disabled: l10n.t('Disabled'), pending: l10n.t('Not yet updated'),
     statuses: {
       ok: l10n.t('Up to date'), loading: l10n.t('Loading…'), not_signed_in: l10n.t('Not signed in'),
       token_expired: l10n.t('Token expired — open a terminal to refresh'), not_eligible: l10n.t('Not eligible'),

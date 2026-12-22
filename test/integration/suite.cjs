@@ -33,12 +33,13 @@ exports.run = async () => {
     const guide = fs.readFileSync(path.join(extension.extensionPath, 'readme.md'), 'utf8')
     assert.match(guide, /Agent Chat/)
     for (const name of ['claude', 'codex']) assert.ok(files.includes('dist/agents/' + name + '.mjs'))
+    assert.doesNotMatch(fs.readFileSync(path.join(extension.extensionPath, 'dist/agents/claude.mjs'), 'utf8'), /Anthropic PBC/)
     assert.ok(files.includes('dist/webview/diagram.html'), 'Missing bundled Mermaid renderer')
     for (const font of ['Geist', 'IoskeleyMono']) assert.ok(files.includes('webview/fonts/' + font + '-OFL.txt'))
     assert.doesNotMatch(guide, /docs\/reviews\//)
     assert.deepEqual(files.filter(file => file.endsWith('.png')), ['media/icon.png'])
     const notices = fs.readFileSync(path.join(extension.extensionPath, 'ThirdPartyNotices.txt'), 'utf8')
-    for (const name of ['@agentclientprotocol/sdk', 'claude-agent-acp', 'codex-acp', 'claude-agent-sdk',
+    for (const name of ['@agentclientprotocol/sdk', 'claude-agent-acp', 'codex-acp',
       'markdown-it', 'highlight.js', 'entities', 'linkify-it', 'mdurl', 'uc.micro', 'punycode.js', '@mermaid-js/tiny']) {
       assert.ok(notices.includes(name), 'Thiếu thông báo giấy phép ' + name)
     }
