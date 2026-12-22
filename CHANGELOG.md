@@ -10,6 +10,8 @@ Versions before 0.10.0 were named Agent Accounts.
 - The row under your message is clearer: the time first, then buttons without boxes. Times use the 24-hour clock.
 - **AI Diff** groups the changes by your request, newest first. Above the files is the reason that the agent gave for the edits.
 - A response shows the changes of each finished edit directly, up to 40 lines per file instead of 10. **Open diff** shows all of it. Commands and their output stay closed until you select the step.
+- Fixed: a Claude or Codex conversation in Auto went back to Manual or Read-only after you reloaded the window or opened it from the history. It now stays in Auto. A conversation in another mode does not change to Auto.
+- Fixed: the time and the buttons under your message could cover the first line of the answer.
 - Fixed: the package did not contain the page for reviewing Claude's plans, so the plan tab stayed empty.
 
 ## 0.13.0

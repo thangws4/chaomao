@@ -489,7 +489,11 @@ export class Session {
         if (signal.aborted) return
         this.modes = result?.modes?.availableModes.map(({ id, name }) => ({ id, name }))
         this.model.mode = result?.modes?.currentModeId ?? this.model.mode
-        await this.initialMode(ctx, sessionId, spec, purpose === 'new-primary' && !load && !this.analysisOnly)
+        // The CLI opens a conversation in its last mode. Keep Auto there, but never give it to one that had another mode.
+        const last = select(this.model.configOptions, 'mode')?.current ?? this.model.mode
+        const auto = restored ? purpose === 'restore-primary' && last === spec.newConversationMode :
+          purpose === 'new-primary' || purpose === 'restore-empty'
+        await this.initialMode(ctx, sessionId, spec, auto && !this.analysisOnly)
         if (signal.aborted) return
         if (reopen && !restored) this.sink.put({ kind: 'notice',
           text: l10n.t('The CLI could not find the previous session. Started a new session in this tab.') })

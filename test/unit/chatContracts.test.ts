@@ -147,6 +147,25 @@ it.each(['claude', 'codex'] as const)('%s không khởi động Auto khi nạp l
 })
 
 it.each([
+  ['claude', 'auto', 'fake-23', 'restore-primary', 'auto'],
+  ['claude', 'default', 'fake-23', 'restore-primary', 'default'],
+  ['claude', 'acceptEdits', 'fake-23', 'restore-primary', 'default'],
+  ['claude', 'auto', 'fake-901', 'restore-primary', 'default'], // The conversation is gone.
+  ['claude', 'default', 'fake-23', 'restore-empty', 'auto'],
+  ['claude', 'auto', 'fake-23', undefined, 'default'], // A finished subagent.
+  ['codex', 'agent', 'fake-23', 'restore-primary', 'agent'],
+  ['codex', 'workspace-write', 'fake-23', 'restore-primary', 'read-only']
+] as const)('reopens a %s conversation in %s (%s, %s) in %s', async (provider, resumed, load, purpose, mode) => {
+  const s = new Session(home, vi.fn(), vi.fn())
+  s.start(Promise.resolve({ ...agents[provider]('', '', {}), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')],
+    env: { FAKE_SETTINGS: provider, FAKE_RESUMED: resumed } }), load, purpose)
+  try {
+    expect(await s.opened).toBe(true)
+    expect(s.header.mode).toBe(mode)
+  } finally { await s.dispose() }
+})
+
+it.each([
   ['claude', 'effort', 'max', 'acceptEdits', ['default', 'acceptEdits', 'plan', 'auto']],
   ['codex', 'reasoning_effort', 'xhigh', 'workspace-write', ['read-only', 'workspace-write', 'agent']],
   ['antigravity', 'thought_level', 'xhigh', 'accept-edits', ['default', 'accept-edits', 'plan']]

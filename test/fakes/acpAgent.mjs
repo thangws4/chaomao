@@ -92,6 +92,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (method === 'session/load') {
       if (!/^fake-\d+$/.test(params.sessionId)) process.exit(4)
       sessionId = params.sessionId
+      if (permission) mode = process.env.FAKE_RESUMED ?? mode
       if (sessionId === 'fake-902') {
         send({ id, error: { code: -32000, message: 'Authentication required' } })
         continue

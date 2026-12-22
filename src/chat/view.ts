@@ -406,7 +406,7 @@ export class ChatView implements WebviewViewProvider {
     const part = this.segment(c, account, id, 'parent')
     c.segments.push(part)
     this.active = id
-    void this.start(c, part, load, load || fork ? undefined : 'new-primary', fork)
+    void this.start(c, part, load, fork ? undefined : load ? 'restore-primary' : 'new-primary', fork)
     this.queue.schedule()
     return part.session
   }

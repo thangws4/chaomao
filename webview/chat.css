@@ -153,8 +153,6 @@ article:has(.reply) + .user { margin-top: 4px }
 .reply button:is(:hover,:focus-visible):enabled { color: var(--vscode-foreground) }
 @media (hover: hover) {
   .user:not(:hover,:focus-within,:has(dialog[open],:popover-open)) .userActions { opacity: 0; pointer-events: none }
-  /* The hidden actions share the line of the work heading instead of leaving a gap below the prompt. */
-  .user:has(.userActions) + :is(.plan,.group,.thinking,.tool,.subagent) { margin-top: -24px }
   .reply button span { display: none }
   body:not(.vscode-high-contrast,.vscode-high-contrast-light) article:not(:hover,:focus-within,:has(.reply [aria-pressed=true])) .reply { opacity: 0 }
 }

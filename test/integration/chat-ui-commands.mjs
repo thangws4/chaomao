@@ -159,7 +159,7 @@ export async function run({ contexts, evaluate, until, send }) {
       const chevron = box('.work > .glyph')
       const hit = document.elementFromPoint(chevron.left + 7, chevron.top + 7)
       return ['.work', '.step .glyph', '.code'].every(selector => Math.abs(box(selector).left - left) < 1) &&
-        box('.group').top - box('.bubble').bottom < 8 && box('.assistant').top - box('.group').bottom === 20 &&
+        box('.group').top >= box('.userActions').bottom && box('.group').top - box('.bubble').bottom < 30 && box('.assistant').top - box('.group').bottom === 20 &&
         document.querySelectorAll('.group .glyph-failed, .group .glyph-loading').length === 0 && !!hit.closest('.work')
     })()`), 'The response is not aligned with the reading column')
     const move = async selector => {

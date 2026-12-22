@@ -76,7 +76,7 @@ Open **Subagents** to see the agents that work for the current conversation, wit
 | Codex | **Auto** when available, **Read-only**, **Workspace access** |
 | Antigravity | **Manual**, **Plan**, **Accept edits** |
 
-> **New Claude and Codex conversations start in Auto when the CLI offers it.** In Auto, the CLI can approve actions by its own rules. Choose another mode next to the message box if you want to confirm each action.
+> **New Claude and Codex conversations start in Auto when the CLI offers it.** A conversation that you open again stays in Auto if it was in Auto. In Auto, the CLI can approve actions by its own rules. Choose another mode next to the message box if you want to confirm each action.
 
 There is no mode that skips all permissions. The CLI runs commands and edits files with your user rights, and VS Code cannot undo all of those changes.
 

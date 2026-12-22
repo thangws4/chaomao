@@ -92,6 +92,10 @@ export async function run({ contexts, evaluate, until, send }) {
   await click('.suggestion')
   await check('document.querySelector("footer textarea").value === ' + JSON.stringify(hint), 'The button did not accept the suggestion')
 
+  assert.deepEqual(await read(`[...document.querySelectorAll('.userActions')].flatMap(row => {
+    const next = row.closest('article').nextElementSibling
+    return next && next.getBoundingClientRect().top < row.getBoundingClientRect().bottom ? [next.className] : []
+  })`), [], 'The buttons below a message cover the answer')
   // The hidden buttons below a message are wider than a short text, but do not stretch its bubble.
   await submit('wait')
   await wait(500)

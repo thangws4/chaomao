@@ -66,7 +66,7 @@ export async function run({ action, until, contexts, evaluate, send }) {
     await click('.tasks .dismiss')
     await click('nav span:nth-child(2) button[aria-pressed]')
     await check(ready + ' && !!document.querySelector("main.welcome h1") && !document.querySelector("main .error")' +
-      ' && document.querySelector("footer .mode-chip").textContent.trim() === "Manual"', 'Empty tab did not reopen safely')
+      ' && document.querySelector("footer .mode-chip").textContent.trim() === "Auto"', 'Empty tab did not reopen in Auto')
     return
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 990, deviceScaleFactor: 1, mobile: false })
