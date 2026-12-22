@@ -2,6 +2,10 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.11.1
+
+- The Marketplace page has screenshots, categories, and links to the source code and issues. The extension itself works as in 0.11.0.
+
 ## 0.11.0
 
 - Anthropic's Claude Agent SDK is no longer part of the package. The first time you chat with Claude, Chaomao asks to download it from npm (about 2 MB) and checks the file before it uses it.

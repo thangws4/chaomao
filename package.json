@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
