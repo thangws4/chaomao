@@ -8,11 +8,13 @@
 !dist/agents/codex.mjs
 !dist/webview/main.js
 !dist/webview/chat.js
+!dist/webview/diagram.html
 !dist/webview/main.css
 !dist/webview/chat.css
 !dist/webview/*.ttf
 !dist/README.md
 !ThirdPartyNotices.txt
+!webview/fonts/*-OFL.txt
 !scripts/verify-agy-isolation.sh
 !dist/webview/claude-*.svg
 !dist/webview/codex-*.svg

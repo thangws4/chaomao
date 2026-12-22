@@ -19,19 +19,19 @@ export async function readCredentials(dir: string | undefined, signal: AbortSign
     const args = ['find-generic-password', '-s', keychainService(dir), '-a', process.env.USER || userInfo().username, '-w']
     const result = await exec('/usr/bin/security', args, { env: {}, signal, timeoutMs: 5000 })
     if (result.code === 44) return
-    if (result.code !== 0) throw new Error('Không đọc được Keychain')
+    if (result.code !== 0) throw new Error('Could not read the Keychain')
     raw = result.stdout
     version = hash(raw)
   } else {
     const file = join(dir || join(homedir(), '.claude'), '.credentials.json')
     try {
       const info = await lstat(file)
-      if (!info.isFile()) throw new Error('Credential không phải tệp thường')
+      if (!info.isFile()) throw new Error('The credentials file is not a regular file')
       version = String(info.mtimeMs)
       raw = await readFile(file, { encoding: 'utf8', signal })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
-      throw new Error('Không đọc được credential Claude')
+      throw new Error('Could not read Claude credentials')
     }
   }
   try {
@@ -41,7 +41,7 @@ export async function readCredentials(dir: string | undefined, signal: AbortSign
     return { accessToken: oauth.accessToken as string, expiresAt: oauth.expiresAt as number,
       plan: safeName(oauth.subscriptionType), version }
   } catch {
-    throw new Error('Credential Claude không hợp lệ')
+    throw new Error('Invalid Claude credentials')
   }
 }
 

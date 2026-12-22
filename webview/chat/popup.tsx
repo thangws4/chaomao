@@ -34,11 +34,14 @@ export function Popup({ id, title, label, children }: {
     document.addEventListener('scroll', position, true)
     document.addEventListener('keydown', escape)
     window.addEventListener('resize', position)
+    const leave = () => set('closed')
+    window.addEventListener('blur', leave)
     return () => {
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('scroll', position, true)
       document.removeEventListener('keydown', escape)
       window.removeEventListener('resize', position)
+      window.removeEventListener('blur', leave)
     }
   }, [visible])
   return <div class="popup" ref={root} onMouseEnter={peek} onMouseLeave={() => {

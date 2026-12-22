@@ -80,7 +80,9 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
   const forbidden = ['ORCA_AGENT_HOOK_TOKEN', 'orca_runtime', 'ASTRA_CODEX_HOME', 'CLAUDECODE',
     'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_SSE_PORT', 'CODEX_THREAD_ID', 'DEFAULT_AUTH_REQUEST',
     'APP_SERVER_LOGS', 'CLAUDE_AGENT_LOGS', 'CODEX_CONFIG', 'INITIAL_AGENT_MODE']
-  for (const name of forbidden) vi.stubEnv(name, 'inherited')
+  // The tests may run inside a session of this extension, which sets these for its own CLI.
+  const launcher = ['ELECTRON_RUN_AS_NODE', 'CLAUDE_CODE_EXECUTABLE', 'CODEX_PATH']
+  for (const name of [...forbidden, ...launcher]) vi.stubEnv(name, 'inherited')
   const adapter = providers().get(provider)!
   const a = { ...account('demo', provider), isSystemDefault: provider === 'antigravity' }
   const path = join(home, 'bin', provider)
@@ -93,18 +95,18 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
   const env = childEnv(spec.env)
   if (provider === 'codex') expect(spec.notice).toMatch(/0\.179/)
   for (const name of forbidden) expect(Object.hasOwn(env, name)).toBe(false)
-  expect(spec.env).toMatchObject(accountEnv(a, 'process'))
+  const own: Record<string, string> = provider === 'antigravity' ? {} :
+    { ELECTRON_RUN_AS_NODE: '1', [provider === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : 'CODEX_PATH']: path }
+  for (const name of launcher) expect(env[name]).toBe(own[name])
+  expect(spec.env).toMatchObject({ ...accountEnv(a, 'process'), ...own })
   if (provider === 'antigravity') {
     expect(spec).toMatchObject({ file: path, args: ['acp'] })
-    expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(env.CODEX_HOME).toBeUndefined()
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
     await expect(launchSpec(home, { ...a, isSystemDefault: false }, adapter, signal)).rejects.toThrow()
   } else {
     expect(spec.file).toBe(process.execPath)
     expect(spec.args).toEqual([join(home, 'dist', 'agents', provider + '.mjs')])
-    expect(env.ELECTRON_RUN_AS_NODE).toBe('1')
-    expect(env[provider === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : 'CODEX_PATH']).toBe(path)
     expect(env[provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME']).toBe(a.homeDir)
   }
 })

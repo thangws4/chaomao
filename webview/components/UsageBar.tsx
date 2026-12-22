@@ -11,6 +11,6 @@ export function UsageBar({ limit, strings: t, language, now }: Pick<Props, 'stri
   return <div class={'limit ' + level} aria-disabled={limit.disabled}>
     <div class="summary"><span>{label}</span><strong>{amount}</strong></div>
     {value !== undefined && <progress aria-label={[label, amount, reset].filter(Boolean).join(', ')} value={value} max={100}/>}
-    {reset && <small>{reset}</small>}
+    {reset && <small class="reset">{reset}</small>}
   </div>
 }

@@ -13,24 +13,24 @@ export function shellKind(path: string): Shell {
 
 export function quoteArgv(argv: readonly string[], shell: Shell) {
   if (!argv[0] || argv.some(arg => /[\p{Cc}\u2028\u2029]/u.test(arg))) {
-    throw new Error('Lệnh terminal không hợp lệ')
+    throw new Error('Invalid terminal command')
   }
   switch (shell) {
-    case 'unknown': throw new Error('Shell này cần bật Shell Integration để chạy lệnh an toàn')
+    case 'unknown': throw new Error('This shell requires Shell Integration to run commands safely')
     case 'fish':
       return argv.map(s => "'" + s.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'").join(' ')
     case 'posix':
       return argv.map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(' ')
     case 'powershell':
-      if (argv.some(s => /[\u2018-\u201b]/.test(s))) throw new Error('Dấu nháy PowerShell không an toàn')
+      if (argv.some(s => /[\u2018-\u201b]/.test(s))) throw new Error('Unsafe quotation marks for PowerShell')
       if (argv.some(s => !s || s.includes('"') || (/\s/.test(s) && s.endsWith('\\')))) {
-        throw new Error('PowerShell cũ không truyền được đối số này')
+        throw new Error('This version of PowerShell cannot pass the argument')
       }
       return '& ' + argv.map(s => "'" + s.replaceAll("'", "''") + "'").join(' ')
     case 'cmd':
       // cmd mở rộng biến kể cả bên trong nháy kép. Không gửi lệnh nếu có thể bị thay đổi.
       if (argv.some(s => /[%!]/.test(s)) || argv[0].includes('"')) {
-        throw new Error('Đối số có thể bị cmd mở rộng')
+        throw new Error('Command Prompt might expand this argument')
       }
       // Đóng nháy cho cmd, escape dấu nháy cho cmd (^) và CRT (\\), rồi mở lại.
       return argv.map(arg => '"' + arg.split('"').map(part =>
@@ -113,10 +113,10 @@ export class TerminalManager<T extends Terminal> {
   }
 
   open(account: Account, adapter: ProviderAdapter, options: { newTab?: boolean, login?: boolean, resume?: Resume } = {}) {
-    if (adapter.id !== account.provider) throw new Error('Sai nhà cung cấp')
+    if (adapter.id !== account.provider) throw new Error('The provider does not match the account')
     const id = account.id
     const resume = options.resume
-    if (resume && (options.login || !canResume(account.provider, resume.sessionId))) throw new Error('Phiên không hợp lệ')
+    if (resume && (options.login || !canResume(account.provider, resume.sessionId))) throw new Error('Invalid session')
     const reuse = !resume && !options.newTab && !options.login && this.host.reuse()
     if (reuse) {
       const existing = this.terminals(id).filter(t => !this.loginTabs.has(t)).at(-1)
@@ -158,7 +158,7 @@ export class TerminalManager<T extends Terminal> {
   }
 
   async create(id: string, name: string, env: Env, argv: string[], login = false, cwd?: string) {
-    if (this.disposed) throw new Error('Terminal manager đã đóng')
+    if (this.disposed) throw new Error('The terminal manager is closed')
     const shell = shellKind(this.host.shell())
     const command = shell === 'unknown' ? undefined : quoteArgv(argv, shell)
     const names = new Set([...this.owners.keys()].map(t => t.name))
@@ -193,7 +193,7 @@ export class TerminalManager<T extends Terminal> {
       }
       const timer = setTimeout(() => {
         cleanup()
-        reject(new Error('Chưa đóng được terminal'))
+        reject(new Error('Could not close the terminal'))
       }, 5000)
       const listener = this.onDidChange(() => {
         if (!this.terminals(id).length) {

@@ -95,14 +95,14 @@ it('thay plan theo toolCallId và không để thẻ tool rỗng sau update_step
   await s.prompt('codex-steps')
   expect(s.model.items).toMatchObject([{ kind: 'user' }, { kind: 'plan', entries: [{ content: 'Check', status: 'completed' }] }])
   await s.prompt('codex-limit')
-  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('tài khoản khác') })
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('another account') })
   expect(JSON.stringify(s.model.items)).not.toContain('private detail')
   await s.prompt('codex-expired')
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'auth' })
 }))
 
 function observer() {
-  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), working: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const spec = factory()
   return { sink, notify: (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink),
     thread: (codex: unknown) => spec.observe!({ type: 'update', update: { sessionUpdate: 'session_info_update', _meta: { codex } } }, sink) }
@@ -126,8 +126,7 @@ it('lọc plan lạ và meter hỏng, không lấy credits hay metadata làm h�
     { key: 'codex:secondary', label: '', usedPercent: 100, resetsAt: 1800000000000, windowMinutes: undefined }
   ] })
   notify('quota/status_update', { pools: [{ poolId: 'codex', state: 'exhausted' }] })
-  expect(sink.put).toHaveBeenCalledTimes(1)
-  expect(sink.put).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error', message: expect.stringContaining('tài khoản khác') }), 'codex-limit')
+  expect(sink.put).not.toHaveBeenCalled()
 })
 
 it('thông báo thread không làm lộ lỗi hay tự cấp quyền, phân biệt willRetry và lỗi quota', () => {
@@ -137,7 +136,7 @@ it('thông báo thread không làm lộ lỗi hay tự cấp quyền, phân bi�
   for (const willRetry of [true, false]) thread({ error: { message: 'private', codexErrorInfo: 'usageLimitExceeded', willRetry } })
   expect(sink.put.mock.calls).toMatchObject([
     [{ kind: 'error', retryable: true }, 'codex-error-0'],
-    [{ kind: 'error', retryable: false, message: expect.stringContaining('tài khoản khác') }, 'codex-error-0']
+    [{ kind: 'error', retryable: false, message: expect.stringContaining('another account') }, 'codex-error-0']
   ])
   thread({ archived: true })
   thread({ closed: true })

@@ -1,4 +1,4 @@
-import { index, item, key, validPreview } from './validation'
+import { validAnswers, validTask, type Answer, type Proposal, type Task, type TaskSettings, index, item, key, setting, validPreview } from './validation'
 import { validateUi, type UiMessage, type UiReply } from './ui/protocol'
 export type { UiMessage } from './ui/protocol'
 import type { ProviderId, UsageWindow } from '../core/types'
@@ -7,43 +7,127 @@ import type { chatStrings } from './strings'
 
 export type Status = 'starting' | 'idle' | 'running' | 'permission' | 'stopping' | 'failed'
 export type Choice = { id: string; name: string }
+export type Catalog = { models: Choice[]; efforts: Choice[] }
 export interface TabUsage { plan?: string; windows?: UsageWindow[] }
-export interface Header extends TabUsage {
+export interface Header {
   account: string
   provider: ProviderId
   model?: string
   modelOption?: string
   models?: Choice[]
+  effort?: { id: string; current: string; choices: Choice[] }
   mode?: string
   modes?: Choice[]
   context?: { used: number; size: number }
   commands?: { name: string; description: string }[]
   image?: boolean
+  /** The running turn accepts another message. */
+  steer?: boolean
+  background?: { id: string; name: string; startedAt: number }[]
+}
+export interface AgentNode {
+  id: string
+  parent?: string
+  kind: 'command' | 'agent'
+  /** A task that the user started in its own session. */
+  job?: boolean
+  inTurn?: boolean
+  waiting?: boolean
+  provider?: ProviderId
+  name: string
+  type?: string
+  model?: string
+  effort?: string
+  account?: string
+  state: 'running' | 'completed' | 'failed' | 'stopped'
+  startedAt?: number
+  endedAt?: number
+  tokens?: number
+  activity?: string
+}
+export interface AgentDetail {
+  command?: string
+  prompt?: string
+  output?: string
+  steps: { kind: 'command' | 'tool' | 'message'; text: string; failed?: boolean }[]
+}
+export interface AccountChoice {
+  id: string; provider: ProviderId; name: string; issue?: 'quota' | 'auth' | 'failed'; current: boolean
+  /** Percent left in the fullest window, and when a full account is usable again. */
+  left?: number; freeAt?: number
+}
+export type JobStatus = Status | 'completed' | 'cancelled' | 'interrupted' | 'quota'
+export interface JobView {
+  id: string; title: string; status: JobStatus; branch: Tab
 }
 export interface Tab {
+  route?: string
+  segments?: { id: string; label: string; lazy?: boolean }[]
+  accounts?: AccountChoice[]
+  proposals?: (Proposal & { id: string })[]
+  /** The known models of each provider, sent only while proposals wait. */
+  catalogs?: Partial<Record<ProviderId, Catalog>>
+  jobs?: JobView[]
+  proposalTool?: boolean
+  worker?: boolean
+  /** Results of tasks go back to the main agent. */
+  report?: boolean
+  /** The fullest usage window of the current account, when it is nearly used up. */
+  near?: { minutes?: number; used: number; resetsAt?: number }
+  /** The limit stopped the last turn. It can continue at this time. */
+  limitEnds?: number
+  /** The time when the chat continues on its own. */
+  continueAt?: number
+  switching?: boolean
+  archived?: boolean
+  issue?: AccountChoice['issue']
+  warning?: string
   id: string; label: string; status: Status; readOnly: boolean; canResume: boolean; queued: boolean
+  /** The start of the first message. */
+  title?: string
+  /** The start of the queued message. */
+  queuedText?: string
   header: Header
 }
 export type FileAttachment = { type: 'file'; path: string; range?: { start: number; end: number } }
 export type Attachment = FileAttachment | { type: 'image'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
-export type HistoryEntry = { id: string; title: string; updatedAt?: string }
+export type HistoryEntry = { id: string; title: string; updatedAt?: string; open?: boolean }
 export type Patch = { tab: string; items: ChatItem[] }
 export type Strings = ReturnType<typeof chatStrings>
 export type HostMessage =
   | { type: 'snapshot'; tabs: Tab[]; active: string; patches: Patch[]; strings: Strings }
   | { type: 'patch'; tabs: Tab[]; active: string; patches: Patch[] }
+  | { type: 'diagram:asset'; request: string; data: string }
   | UiReply
 
 export type ClientMessage =
   | { type: 'focus'; focused: boolean }
+  | { type: 'diagram:load'; request: string }
   | { type: 'ready' | 'new' }
+  | { type: 'switch'; tab: string; account: string }
+  | { type: 'back'; tab: string }
+  | { type: 'openSegment'; tab: string }
+  | { type: 'openJob'; tab: string }
+  | { type: 'createTask'; tab: string }
+  | { type: 'rejectTask'; tab: string; id: string }
+  | { type: 'runTask'; tab: string; id: string; account: string; value: Task; access: 'read' | 'write' } & TaskSettings
+  | { type: 'newSession'; tab: string }
+  /** Opens the CLI again with the same conversation. */
+  | { type: 'restart'; tab: string }
   | { type: 'select'; tab: string }
   | { type: 'close'; tab: string }
   | { type: 'cancel'; tab: string }
   | { type: 'resume'; tab: string }
   | { type: 'login'; tab: string }
-  | { type: 'prompt'; tab: string; text: string; attachments?: Attachment[] }
+  | { type: 'prompt'; tab: string; handoff?: string; text: string; attachments?: Attachment[] }
   | { type: 'enqueue'; tab: string; text: string; attachments?: Attachment[] }
+  /** Sends into the running turn. */
+  | { type: 'interject'; tab: string; text: string; attachments?: Attachment[] }
+  | { type: 'unqueue'; tab: string; now: boolean }
+  /** Without answers, the user skips the question. */
+  | { type: 'answer'; tab: string; id: string; answers?: Answer[] }
+  | { type: 'report'; tab: string; on: boolean }
+  | { type: 'continue'; tab: string; on: boolean }
   | { type: 'permission'; tab: string; id: string; option: number }
   | { type: 'setMode'; tab: string; mode: string }
   | { type: 'setOption'; tab: string; id: string; value: string }
@@ -84,14 +168,28 @@ export function validate(m: unknown): m is ClientMessage {
   if (!object(m)) return false
   const count = Object.keys(m).length
   if (m.type === 'focus') return count === 2 && typeof m.focused === 'boolean'
+  if (m.type === 'diagram:load') return count === 2 && Object.hasOwn(m, 'type') &&
+    Object.hasOwn(m, 'request') && key(m.request)
   if (m.type === 'ready' || m.type === 'new') return count === 1
   if (!key(m.tab)) return false
   switch (m.type) {
-    case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
+    case 'switch': return count === 3 && key(m.account)
+    case 'back': case 'openSegment': case 'openJob': case 'createTask': return count === 2
+    case 'rejectTask': return count === 3 && key(m.id)
+    case 'runTask': return count === 6 + Number('model' in m) + Number('effort' in m) && key(m.id) && key(m.account) && validTask(m.value) &&
+      (m.access === 'read' || m.access === 'write') && (!('model' in m) || setting(m.model)) && (!('effort' in m) || setting(m.effort))
+    case 'newSession': case 'restart': case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
     case 'setMode': return count === 3 && identifier(m.mode)
     case 'setOption': return count === 4 && identifier(m.id) && identifier(m.value)
-    case 'prompt': case 'enqueue': return typeof m.text === 'string' && m.text.length <= 100000 &&
-      ('attachments' in m ? count === 4 && attachments(m.attachments) : count === 3 && !!m.text.trim())
+    case 'unqueue': return count === 3 && typeof m.now === 'boolean'
+    case 'report': case 'continue': return count === 3 && typeof m.on === 'boolean'
+    case 'answer': return item(m.id) && (count === 3 || (count === 4 && validAnswers(m.answers)))
+    case 'prompt': case 'enqueue': case 'interject': {
+      const extra = 'handoff' in m ? 1 : 0
+      if (extra && (m.type !== 'prompt' || typeof m.handoff !== 'string' || !m.handoff.trim() || m.handoff.length > 16000)) return false
+      return typeof m.text === 'string' && m.text.length <= 100000 &&
+        ('attachments' in m ? count === 4 + extra && attachments(m.attachments) : count === 3 + extra && !!m.text.trim())
+    }
     case 'permission': return count === 4 && item(m.id) && index(m.option)
     default: return validateUi(m, count)
   }

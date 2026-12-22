@@ -44,10 +44,10 @@ export function parseResult(accountId: string, result: { code: number | null, st
     const text = result.stderr + '\n' + result.stdout
     if (/eligib|not eligible/i.test(text)) return fail('not_eligible')
     if (/no quota summary/i.test(text)) return fail('unavailable')
-    if (/api[ _-]?key/i.test(text)) return fail('unavailable', 'agy không hỗ trợ xem hạn mức bằng API key.')
+    if (/api[ _-]?key/i.test(text)) return fail('unavailable', 'agy does not support viewing usage with an API key.')
     if (/sign(?:ed)?[ -]?in/i.test(text)) return fail('not_signed_in')
-    return fail('error', 'Không đọc được hạn mức Antigravity.')
+    return fail('error', 'Could not read Antigravity usage.')
   }
   try { return parseUsage(accountId, JSON.parse(result.stdout)) }
-  catch { return fail('unavailable', 'Phản hồi agy không phải JSON hợp lệ.') }
+  catch { return fail('unavailable', 'The agy response was not valid JSON.') }
 }

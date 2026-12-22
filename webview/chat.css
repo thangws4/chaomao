@@ -1,81 +1,97 @@
+@font-face {
+  font-family: Geist; font-weight: 100 900; font-display: swap;
+  src: url('./fonts/GeistVariable.ttf') format('truetype')
+}
+@font-face {
+  font-family: Geist; font-style: italic; font-weight: 100 900; font-display: swap;
+  src: url('./fonts/GeistItalicVariable.ttf') format('truetype')
+}
+@font-face {
+  font-family: 'Ioskeley Mono Term'; font-weight: 400; font-display: swap;
+  src: url('./fonts/IoskeleyMonoTerm-Regular.ttf') format('truetype')
+}
 * { box-sizing: border-box; min-width: 0 }
 [hidden] { display: none !important }
-html { font-size: var(--vscode-font-size, 13px) }
+html { font-size: 13px }
 body {
   --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
   --muted: var(--vscode-descriptionForeground);
+  /* Some themes give descriptions the body color. The transcript needs a quieter tier for its metadata. */
+  --quiet: color-mix(in srgb, var(--vscode-foreground) 75%, var(--paper));
   --focus: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
   --surface: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
   --soft: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vscode-sideBar-background));
-  --gutter: max(12px, (100vw - 820px) / 2);
-  font: 1rem/1.55 var(--vscode-font-family);
-  background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
-  height: 100dvh; margin: 0; padding: 0; display: grid; overflow: hidden; overflow-wrap: anywhere;
-  grid-template: auto auto minmax(0,1fr) auto / minmax(0,1fr);
+  --gutter: max(clamp(21px, 6.3vw, 27px), (100vw - 880px) / 2);
+  --edge: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+  --paper: color-mix(in srgb, var(--vscode-editor-background) 48%, var(--vscode-sideBar-background));
+  --mono: 'Ioskeley Mono Term', var(--vscode-editor-font-family, monospace), monospace;
+  font: 13px/16px Geist, var(--vscode-font-family, system-ui), sans-serif;
+  background: var(--paper); color: var(--vscode-foreground);
+  /* Keep scrollIntoView and focus changes inside the transcript and composer. */
+  position: fixed; inset: 0; margin: 0; padding: 0; display: grid; overflow: clip; overflow-wrap: anywhere;
+  grid-template: auto minmax(0,1fr) auto / minmax(0,1fr);
 }
-button, select, textarea {
+button, input, textarea {
   min-height: 24px; font: inherit; border: 1px solid var(--vscode-contrastBorder, transparent);
   border-radius: 5px; color: inherit; padding: 1px 4px; background: transparent;
 }
-button, select { cursor: pointer }
-button, .toolbar, .tabs, nav, nav span, .actions, .chip, .options, .meter, .work, .step, .counts,
-.userActions, .reply, .result, .folder, .branch, .activity, .tray, .plan li {
+/* A square centred on the first line of its label, so that the focus ring fits it. */
+input:is([type=checkbox],[type=radio]) {
+  flex: none; width: 14px; height: 14px; min-height: 0; margin: calc((1lh - 14px) / 2) 0; padding: 0;
+  accent-color: var(--vscode-button-background); outline-offset: 1px;
+}
+button { cursor: pointer }
+button, .toolbar, .tabs, nav, nav span, .actions, .chip, .options, .work, .step, .counts,
+.userActions, .reply, .branch, .activity, .tray, .plan li {
   display: flex; align-items: center; gap: 5px;
 }
-button { justify-content: center; line-height: 1.4; min-width: 24px; transition: background-color .12s }
+button { justify-content: center; line-height: inherit; min-width: 24px; transition: background-color .12s }
 button:hover:enabled { background: var(--vscode-toolbar-hoverBackground) }
-button:disabled, select:disabled { cursor: default; color: var(--muted) }
+button:disabled { cursor: default; color: var(--muted) }
 button.primary, .options [data-kind=allow_once] {
   background: var(--vscode-button-background); color: var(--vscode-button-foreground); padding: 5px 12px;
 }
 button.primary:enabled:hover, .options [data-kind=allow_once]:hover { background: var(--vscode-button-hoverBackground) }
 :focus-visible, .request:focus { outline: 2px solid var(--focus); outline-offset: -2px }
-small, aside, .notice, .thinking, .empty, .reply, .activity, .tray, .folder, .work, .step, .branch {
-  color: var(--muted); font-size: .92rem; line-height: 1.4;
+small, aside, .notice, .thinking, .empty, .reply, .activity, .tray, .work, .step, .branch {
+  color: var(--muted); font-size: 12px; line-height: 16px;
 }
 .codicon { flex: none; vertical-align: text-bottom }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-.brief, .resume span { display: none }
-nav b, .account strong, .badge, .chip span, .model, .mode, .meter span, .target, .activity span, .code small {
+nav b, .account span, .chip span, .model span, .mode-chip span, .target, .activity span, .code small {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tabs { background: var(--vscode-editorGroupHeader-tabsBackground); gap: 0 }
-.tabs > button { width: 28px; flex: none; margin-inline: 3px }
-nav { flex: 1; overflow-x: auto; gap: 0; scrollbar-width: none }
-nav span { gap: 0; flex: 0 1 180px; min-width: 86px; min-height: 32px; padding: 2px 0 2px 2px; font-size: .92rem;
-  background: var(--vscode-tab-inactiveBackground); color: var(--vscode-tab-inactiveForeground);
-  border-top: 2px solid transparent; border-right: 1px solid var(--line) }
-nav span.active { min-width: 110px; background: var(--vscode-tab-activeBackground); color: var(--vscode-tab-activeForeground);
-  border-top-color: var(--vscode-tab-activeBorderTop, var(--focus)) }
+.tabs { width: 100%; gap: 4px }
+.tabs .new-tab { flex: none; width: 28px; height: 28px; border-radius: 7px; color: var(--muted) }
+.new-tab:hover:enabled { color: var(--vscode-foreground) }
+nav { flex: 1; overflow-x: auto; gap: 3px; scrollbar-width: thin }
+nav span { gap: 0; flex: 0 0 auto; max-width: min(172px,100%); padding: 1px; min-height: 29px;
+  color: var(--muted); border: 1px solid transparent; border-radius: 8px }
+nav span.active { color: var(--vscode-foreground);
+  border-color: var(--vscode-contrastBorder, var(--edge)); background: var(--vscode-editor-background) }
 nav b, .counts b { font-weight: 400 }
-nav span button:first-child { flex: 1; gap: 3px; padding-inline: 2px; justify-content: start }
+nav .active b { font-weight: 600 }
+nav span button:first-child { flex: 1; gap: 5px; padding-inline: 6px 3px; justify-content: start }
 nav span button:last-child { padding-inline: 2px }
-nav span .dot { margin-left: auto }
+nav span .brand { width: 12px; height: 12px }
+nav span .dot { margin-inline: 1px 2px; width: 5px; height: 5px }
 .brand { width: 16px; height: 16px; flex: none; mask: center / contain no-repeat }
 .claude { mask-image: url(../media/claude.svg); background: var(--vscode-charts-orange) }
 .codex { mask-image: url(../media/codex.svg); background: var(--vscode-charts-blue) }
 .antigravity { mask-image: url(../media/antigravity.svg); background: var(--vscode-charts-purple) }
+nav .dot.idle { visibility: hidden }
 .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-left: 4px }
 .dot.idle { background: var(--vscode-testing-iconPassed) }
 .dot.running, .dot.starting { background: var(--vscode-progressBar-background) }
 .dot.failed { background: var(--vscode-errorForeground) }
 .dot.permission, .dot.stopping { background: var(--vscode-editorWarning-foreground) }
 
-header { padding: 3px 6px; border-bottom: 1px solid var(--line); font-size: .92rem }
-header > .toolbar { gap: 3px }
-header button { padding-inline: 3px }
-.account { max-width: 45%; gap: 4px; min-width: 54px }
-.badge, .chip { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground);
+header { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; padding: 6px 10px 5px;
+  border-bottom: 1px solid var(--line, var(--edge)); background: var(--vscode-sideBar-background); color: var(--muted) }
+.chip { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground);
   border-radius: 5px; padding: 1px 5px; font-size: .92rem }
-.badge { max-width: 16%; flex: none; font-weight: 500 }
-.resume, dialog .toolbar button, .actions, .diff button:not(.link), .agent small, .waiting, .branch .counts { margin-left: auto }
-.usage { margin-left: auto; flex: none; max-width: 52%; color: var(--muted) }
-.usage + .resume { margin: 0 }
+dialog .toolbar button, .actions, .diff button:not(.link), .agent small, .waiting, .branch .counts { margin-left: auto }
 .popup > button { max-width: 100%; gap: 6px; white-space: nowrap }
-.meter { gap: 4px; font-variant-numeric: tabular-nums }
-progress { appearance: none; width: clamp(36px, 9vw, 56px); height: 3px; flex: none; border: 0; border-radius: 3px; overflow: hidden }
-progress::-webkit-progress-bar { background: var(--vscode-scrollbarSlider-background) }
-progress::-webkit-progress-value { background: var(--vscode-progressBar-background) }
 dialog, .picker, .flyout, .request {
   background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
   box-shadow: 0 3px 14px var(--vscode-widget-shadow); border: 1px solid var(--line); border-radius: 8px;
@@ -85,54 +101,98 @@ dialog { width: min(440px, 94vw); max-height: 70vh }
 .flyout > div { margin-top: 4px }
 .flyout button { width: 100%; justify-content: start; text-align: left }
 .record, .picker button { text-align: left; justify-content: space-between; width: 100%; padding: 6px 8px }
-.picker button { justify-content: start }
-.picker button small { margin-left: auto }
+
 .record small { flex: none }
 
-main { min-height: 0; overflow: auto; padding: 12px var(--gutter); scrollbar-width: thin }
-article + article { margin-top: 12px }
-article:is(.plan,.group,.thinking,.tool,.subagent,.permission) +
-article:is(.plan,.group,.thinking,.tool,.subagent,.permission) { margin-top: 2px }
-article + .user { margin-top: 20px }
+.sessions { padding: 0; overflow: hidden }
+.sessions[open] { display: flex; flex-direction: column }
+.sessions .toolbar { flex: none; padding: 9px 9px 7px 14px }
+.sessions .toolbar button { border-color: var(--vscode-contrastBorder, transparent) }
+.sessions label { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 0 9px; border-radius: 8px;
+  color: var(--vscode-input-placeholderForeground, var(--muted)); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--edge)) }
+.sessions label:focus-within { border-color: var(--focus) }
+.sessions input { flex: 1; min-height: 30px; padding: 0; border: 0; outline: none; background: transparent; color: var(--vscode-input-foreground) }
+.session-list { overflow: auto; padding: 0 6px 8px; scrollbar-width: thin }
+.session-list > .empty { display: block; padding: 10px 8px }
+.session-list section > small { display: block; position: sticky; top: 0; padding: 8px 8px 4px; font-size: 12px; font-weight: 500;
+  background: var(--vscode-editorWidget-background) }
+.sessions .record { justify-content: start; gap: 10px; min-height: 30px; padding: 5px 8px; border-color: var(--vscode-contrastBorder, transparent); border-radius: 6px }
+.sessions .record span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sessions .record :is(time,.chip) { flex: none; font-size: 12px }
+.sessions .record time { color: var(--muted); font-variant-numeric: tabular-nums }
+.sessions .record .chip { font-weight: 500 }
+.sessions .record:is(:hover,:focus-visible) { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground, inherit) }
+
+/* Latest overlays the transcript; both must explicitly occupy the same grid cell. */
+main { --muted: var(--quiet); grid-area: 2 / 1; font-size: 14px; line-height: 20px; min-height: 0; overflow: auto; padding: 12px var(--gutter); scrollbar-width: thin }
+article + article { margin-top: 20px }
+article:is(.plan,.group,.thinking,.tool,.subagent,.permission,.question) +
+article:is(.plan,.group,.thinking,.tool,.subagent,.permission,.question) { margin-top: 0 }
+article + .user { margin-top: 24px }
+article:has(.reply) + .user { margin-top: 4px }
 .user { width: fit-content; max-width: 94%; margin-left: auto }
-.bubble { background: var(--soft); border-radius: 12px 12px 4px 12px; padding: 8px 12px }
+.bubble { background: var(--soft); border-radius: 20px 20px 6px 20px; padding: 10px 16px }
 .plain { white-space: pre-wrap }
 .user .chip { margin: 4px 5px 0 0; display: inline-flex }
-.userActions { min-height: 24px; color: var(--muted); gap: 2px; transition: opacity .15s }
+.userActions { position: relative; z-index: 1; height: 24px; width: fit-content; margin-left: auto; padding-left: 6px;
+  background: var(--paper); color: var(--muted); gap: 2px; transition: opacity .15s }
 .userActions button { padding-inline: 2px }
-@media (hover: hover) {
-  .user:not(:hover,:focus-within,:has(dialog[open])) .userActions { opacity: 0 }
-}
 .user + article { margin-top: 2px }
-.reply { margin-top: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums }
-.reply button { padding-left: 0 }
-.empty { display: grid; place-items: center; align-content: center; height: 100%; gap: 6px; text-align: center }
-.empty .brand { width: 36px; height: 36px }
-.empty strong { font-size: 1.55rem; font-weight: 600; letter-spacing: -.035em; color: var(--vscode-foreground) }
-.tips { margin-top: 10px; line-height: 1.85 }
+.reply { height: 24px; margin-top: 2px; gap: 6px; font-variant-numeric: tabular-nums; transition: opacity .15s }
+.reply button { border-color: transparent; gap: 6px; padding-inline: 4px; margin-inline-start: -5px }
+.reply button:is(:hover,:focus-visible):enabled { color: var(--vscode-foreground) }
+@media (hover: hover) {
+  .user:not(:hover,:focus-within,:has(dialog[open])) .userActions { opacity: 0; pointer-events: none }
+  /* The hidden actions share the line of the work heading instead of leaving a gap below the prompt. */
+  .user:has(.userActions) + :is(.plan,.group,.thinking,.tool,.subagent) { margin-top: -24px }
+  .reply button span { display: none }
+  body:not(.vscode-high-contrast,.vscode-high-contrast-light) article:not(:hover,:focus-within,:has(.reply [aria-pressed=true])) .reply { opacity: 0 }
+}
+.empty { margin: auto; grid-row: 2 }
+.intro { display: grid; justify-items: center; gap: 7px; text-align: center; margin-bottom: clamp(14px, 3vh, 28px) }
+.intro .brand { width: clamp(26px, 7vw, 34px); aspect-ratio: 1; height: auto }
+.intro h1 { margin: 0; font-size: clamp(1.55rem, 6vw, 2rem); line-height: 1.2; letter-spacing: -.03em; font-weight: 600 }
+.intro small { display: flex; align-items: center; gap: 6px; min-height: 1.5em }
+.intro .codicon-loading { color: var(--vscode-progressBar-background); font-size: 14px }
+.account { max-width: 100%; gap: 3px; padding: 0; color: var(--muted) }
+.account .codicon { font-size: 12px }
+body:has(main.welcome) { grid-template-rows: auto minmax(0,1fr) auto auto minmax(0,1fr) }
+main.welcome { grid-row: 3; max-height: 30vh; padding-block: 0 }
+body:has(main.welcome) footer { grid-row: 4; max-height: calc(70dvh - 42px) }
+body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .page { margin: auto; color: var(--vscode-textLink-foreground) }
-.jump { grid-column: 1; grid-row: 3; height: 0; position: relative; align-self: end; justify-self: center; z-index: 1 }
+.jump { grid-column: 1; grid-row: 2; height: 0; position: relative; align-self: end; justify-self: center; z-index: 1 }
 .jump button { transform: translateY(calc(-100% - 8px)); box-shadow: 0 1px 8px var(--vscode-widget-shadow) }
 
-.work { min-height: 28px; font-weight: 500; gap: 4px }
-.work button { padding-inline: 1px }
-.steps, .plan ul { border-left: 1px solid var(--line); margin: 2px 0 2px 6px; padding-left: 8px }
-.step { width: 100%; text-align: left; min-height: 26px; padding-inline: 1px; justify-content: start; gap: 6px }
-.step > .codicon:last-child { margin-left: auto; font-size: 14px }
-.tool .step > .codicon:last-child { margin: 0 }
-.step:hover, .step[aria-expanded=true] { color: var(--vscode-foreground) }
-.target { flex: 1; font-family: var(--vscode-editor-font-family) }
+.glyph { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9;
+  stroke-linecap: round; stroke-linejoin: round }
+.glyph-failed { color: var(--vscode-errorForeground) }
+.glyph-loading { color: var(--vscode-progressBar-background) }
+.work, .step { font-size: 13px; line-height: 18px }
+.work { min-height: 26px; font-weight: 500; gap: 8px }
+.work button { padding-inline: 0 }
+.plan ul { border-left: 1px solid var(--line, var(--edge)); margin: 2px 0 2px 6px; padding-left: 15px }
+/* The highlight reaches past the reading column, so glyphs stay aligned with the prose. */
+.step { position: relative; width: calc(100% + 12px); margin-inline: -6px; padding-inline: 5px; text-align: left;
+  min-height: 26px; justify-content: start; gap: 8px; border: 1px solid transparent }
+.step:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--vscode-foreground) }
+.verb { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap }
+.step small { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap }
+.extra { gap: 5px; font-variant-numeric: tabular-nums }
+.target, .thought-preview { flex: 1 }
+.target { font-family: var(--mono) }
 .path { direction: rtl; text-align: left; unicode-bidi: plaintext }
 .counts { gap: 4px; font-variant-numeric: tabular-nums; flex: none }
-.result { flex: none; gap: 3px }
-.detail { padding: 3px 0 5px 8px; font-size: .92rem }
+.work .summary, .work .popup > button { border-color: transparent; margin-inline-start: -1px }
+.thought-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px }
+.detail, .thinking > .plain { margin: 2px 0 6px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--line, var(--edge)); font-size: 12px }
 .detail pre { max-height: min(240px, 32vh); white-space: pre-wrap; background: var(--surface); border-radius: 6px }
 .diff .toolbar { flex-wrap: wrap; margin-bottom: 3px }
 .diff { margin: 5px 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
   padding-block: 3px; border-radius: 7px; overflow: hidden }
 .diff .link { margin-left: 6px }
 .line { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
-  font: var(--vscode-editor-font-size)/1.45 var(--vscode-editor-font-family); padding-right: 5px }
+  font: 13px/20px var(--mono); padding-right: 5px }
 .diff { display: grid; grid-template-columns: max-content 14px 1fr }
 .diff > :is(.toolbar,small) { grid-column: 1 / -1 }
 .line span:first-child { text-align: right; padding-inline: 6px; color: var(--muted) }
@@ -141,7 +201,7 @@ article + .user { margin-top: 20px }
 .line.remove { background: color-mix(in srgb, var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground)) 45%, transparent) }
 .line.add > span:nth-child(2) { color: var(--vscode-gitDecoration-addedResourceForeground) }
 .line.remove > span:nth-child(2) { color: var(--vscode-gitDecoration-deletedResourceForeground) }
-.thinking .plain { margin-left: 16px; font-style: italic; line-height: 1.6 }
+.thinking > .plain { font-style: italic; line-height: 1.6 }
 .plan ul { list-style: none }
 .plan li { min-height: 24px }
 .plan .completed { color: var(--muted); text-decoration: line-through }
@@ -151,31 +211,80 @@ article + .user { margin-top: 20px }
 .error strong, .failed, .removed { color: var(--vscode-errorForeground) }
 .error [role=alert], .auth { padding: 8px 12px; border-radius: 10px; background: var(--soft) }
 .notice { margin-block: 6px }
-button.link { display: inline; color: var(--vscode-textLink-foreground); text-decoration: underline; text-align: left;
-  padding: 0; min-height: 0; max-width: 100%; overflow-wrap: anywhere }
-.markdown :is(h1,h2,h3,h4,h5,h6) { font-size: 1.12rem; font-weight: 600; line-height: 1.4; margin: 12px 0 6px }
-.markdown :is(h1,h2) { font-size: 1.23rem }
-.markdown ul, .markdown ol { padding-left: 18px }
+.link { display: inline; color: var(--vscode-textLink-foreground); text-decoration: underline; text-align: left; cursor: pointer;
+  padding: 0; border: 0; min-height: 0; max-width: 100%; overflow-wrap: anywhere }
+.link:hover { color: var(--vscode-textLink-activeForeground) }
+.markdown :is(h1,h2,h3,h4,h5,h6) { font-size: 1em; font-weight: 650; line-height: 20px; margin: 20px 0 6px }
+.markdown h1 { font-size: 1.29em; line-height: 24px }
+.markdown h2 { font-size: 1.15em; line-height: 22px }
+.markdown ul, .markdown ol { padding-left: 20px }
+.markdown li::marker { color: var(--muted) }
+.markdown hr { border: 0; border-top: 1px solid var(--line, var(--edge)); margin: 18px 0 }
+.assistant { position: relative }
+.assistant[data-streaming]::before { content: ''; position: absolute; inset-inline-start: -13px; top: .6em;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-progressBar-background) }
+/* Marks the live end of the conversation, also between steps. */
+main[data-running]::after { content: ''; display: block; width: 26px; height: 6px; margin: 16px 0 4px;
+  --dot: radial-gradient(circle closest-side, var(--vscode-progressBar-background) 88%, transparent);
+  background: var(--dot) 0 50% / 5px 5px no-repeat, var(--dot) 50% 50% / 5px 5px no-repeat, var(--dot) 100% 50% / 5px 5px no-repeat }
+.activity .time { flex: none }
+.assistant + .assistant { margin-top: 10px }
+.assistant + :is(.group,.plan,.thinking,.tool,.subagent) { margin-top: 14px }
+:is(.group,.plan,.thinking,.tool,.subagent) + .assistant { margin-top: 20px }
+.markdown :is(p,ul,ol,blockquote) { margin: 10px 0 }
+.markdown li > :is(ul,ol) { margin: 4px 0 }
+.markdown li + li { margin-top: 4px }
+.markdown strong { font-weight: 650 }
+.markdown blockquote { padding-inline: 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, var(--edge)); color: var(--muted) }
+.table { overflow: auto; scrollbar-width: thin; margin-block: 14px }
+/* `anywhere` lets a column shrink to one letter. Words stay whole here, and a wide table scrolls. */
+.markdown table { border-collapse: collapse; min-width: 100%; overflow-wrap: break-word }
+.markdown table .link { overflow-wrap: inherit }
+.markdown .long { min-width: 170px }
+.markdown :is(td,th) { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line, var(--edge)); text-align: start; vertical-align: top; }
+.markdown th { font-size: 12px; font-weight: 500; color: var(--muted) }
+.markdown tbody tr:last-child td { border-bottom: 0; }
+.response-image { display: inline-block; vertical-align: middle; max-width: 100%; }
+article.image, .detail .response-image { display: block; }
+.detail .response-image + .response-image { margin-block-start: 8px; }
+.picture { display: block; }
+.picture-open, .preview-image { max-width: 100%; border: 1px solid var(--edge); border-radius: 8px; }
+.picture-open { padding: 4px; cursor: zoom-in; background: var(--surface); }
+.picture-open img { display: block; max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 4px; }
+.preview-image { display: inline-flex; padding: 4px 8px; text-align: start; flex-wrap: wrap; justify-content: start; }
+.preview-image span, .image-status, .diagram-status { color: var(--muted); font-size: .9em; }
+.picture-viewer { width: min(880px, 94vw); max-height: 90vh; padding: 10px; overflow: auto; }
+.picture-viewer::backdrop { background: color-mix(in srgb, var(--vscode-editor-background) 73%, transparent); }
+.picture-viewer img { display: block; margin-inline: auto; max-width: 100%; }
+.picture-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
+.chart { margin-block: 16px 12px }
+.chart .picture-open { padding: 0; border: 0; background: transparent; margin-inline: auto }
+.chart .picture-open img { max-height: 50vh }
+.chart .picture-viewer img { max-width: none }
+.chart .picture-caption { position: sticky; left: 0 }
+.chart summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-block-start: 5px; }
+.chart .code { margin: 6px 0 0; }
+.code { background: color-mix(in srgb, var(--surface) 70%, var(--paper)); border-radius: 10px;
+  border: 1px solid var(--vscode-contrastBorder, var(--edge)); overflow: hidden; margin: 16px 0 12px }
+.code .toolbar { padding: 3px 8px 3px 13px; gap: 2px; font-size: 12px; line-height: 16px; color: var(--muted);
+  border-bottom: 1px solid var(--vscode-contrastBorder, var(--edge)) }
+.code .toolbar button { flex: none; border-color: transparent }
+.code .toolbar button:is(:hover,:focus-visible):enabled { color: var(--vscode-foreground) }
+.code small { margin-inline-end: auto }
+.code pre { padding: 12px 13px; scrollbar-width: thin }
+@media (hover: hover) {
+  body:not(.vscode-high-contrast,.vscode-high-contrast-light) .code:not(:hover,:focus-within) .insert { opacity: 0 }
+}
 .markdown > :first-child { margin-top: 0 }
 .markdown > :last-child { margin-bottom: 0 }
-.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .code { margin: 8px 0 }
-.markdown strong { display: inline }
-.markdown blockquote { padding: 1px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background) }
-.table { overflow: auto }
-table { border-collapse: collapse }
-td, th { border: 1px solid var(--line); padding: 4px 8px }
-.code { background: color-mix(in srgb, var(--vscode-foreground) 5%, var(--surface)); border-radius: 8px; border: 1px solid var(--line); overflow: hidden }
-.code .toolbar { border-bottom: 1px solid var(--line); padding: 3px 8px; font-size: .95em }
-.code small { margin-right: auto }
-pre, code { font: var(--vscode-editor-font-size)/1.5 var(--vscode-editor-font-family) }
-pre { padding: 10px; margin: 0; overflow: auto; tab-size: 4 }
+pre, code { font: 13px/20px var(--mono) }
+pre { padding: 12px; margin: 0; overflow: auto; tab-size: 4 }
 .tool pre { max-height: 36vh; white-space: pre-wrap }
-:not(pre) > code { background: var(--soft); color: var(--vscode-textPreformat-foreground); padding: 1px 4px; border-radius: 3px }
+:not(pre) > code { box-decoration-break: clone; -webkit-box-decoration-break: clone; background: var(--soft); color: var(--vscode-editor-foreground); padding: 2px 5px; border-radius: 5px }
 .code pre code { background: transparent; color: var(--vscode-editor-foreground); padding: 0 }
 body.vscode-high-contrast :not(pre) > code, body.vscode-high-contrast-light :not(pre) > code {
   color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border: 1px solid var(--line);
 }
-.options kbd { background: transparent; color: inherit; box-shadow: none }
 .hljs-keyword, .hljs-tag, .hljs-literal { color: var(--vscode-charts-blue) }
 .hljs-title, .hljs-name, .hljs-built_in { color: var(--vscode-symbolIcon-functionForeground, var(--vscode-charts-blue)) }
 .hljs-string, .hljs-attr, .hljs-addition { color: var(--vscode-debugTokenExpression-string, var(--vscode-charts-orange)) }
@@ -183,80 +292,317 @@ body.vscode-high-contrast :not(pre) > code, body.vscode-high-contrast-light :not
 .hljs-comment { color: var(--muted); font-style: italic }
 .hljs-deletion { color: var(--vscode-errorForeground) }
 
-footer { grid-row: 4; padding: 4px calc(var(--gutter) - 2px) 8px; max-height: calc(100dvh - 76px); overflow: auto; scrollbar-width: thin }
+footer { --dock-inset: max(clamp(13px,4.6vw,22px), (100vw - 740px) / 2);
+  grid-row: 3; padding: 10px var(--dock-inset) 7px; max-height: calc(100dvh - 76px); overflow: auto; scrollbar-width: thin }
 .activity { min-height: 24px; padding-inline: 4px; white-space: nowrap }
+.background { list-style: none; margin: 0 0 6px; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--muted) }
+.background li { display: flex; align-items: center; gap: 2px; margin-inline: -6px }
+.background-task { flex: 1; justify-content: start; gap: 8px; min-height: 26px; padding: 2px 6px; border-color: var(--vscode-contrastBorder, transparent); color: inherit; font-size: inherit }
+.background :is(b,small) { flex: none; font-weight: 500 }
+.stop-task { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0; border-color: var(--vscode-contrastBorder, transparent) }
+.stop-task:hover:enabled { color: var(--vscode-errorForeground) }
+
+.routing.tasks { width: min(780px, 96vw); max-height: 88vh; padding: 12px 14px }
+.routing.tasks:focus, .agent-window:focus { outline: none }
+.map-summary { display: block; margin: 2px 0 10px; font-variant-numeric: tabular-nums }
+.map-graph { position: relative }
+.map-graph > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none }
+.map-graph > svg path { fill: none; stroke: color-mix(in srgb, var(--vscode-foreground) 26%, transparent); stroke-width: 1.5 }
+.map-graph > svg path.running { stroke: var(--vscode-progressBar-background); stroke-dasharray: 4 5; stroke-linecap: round }
+/* The left margin and the row gap hold the lines. */
+.map-graph ul { list-style: none; margin: 0 0 0 28px; padding: 20px 0 0; display: grid; gap: 20px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)) }
+.map-graph li:not(.group) { display: grid }
+.map-graph .group { grid-column: 1 / -1 }
+.map-graph .group > .node-card { width: min(100%, 260px) }
+.node-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; width: 100%; padding: 9px 11px; border-radius: 10px; text-align: left; white-space: nowrap;
+  color: var(--vscode-foreground); background: var(--soft); border: 1px solid var(--vscode-contrastBorder, var(--edge)) }
+button.node-card:hover { background: color-mix(in srgb, var(--vscode-foreground) 13%, transparent) }
+.node-card.running { border-color: color-mix(in srgb, var(--vscode-progressBar-background) 60%, transparent) }
+.node-card.failed { border-color: color-mix(in srgb, var(--vscode-errorForeground) 55%, transparent) }
+.node-card:is(.completed,.stopped) { background: transparent }
+.node-card.root { width: min(100%, 260px) }
+.node-head, .node-tags, .node-foot { display: flex; align-items: center; gap: 7px; min-width: 0 }
+.node-title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+.node-state { flex: none; display: inline-flex; align-items: center; color: var(--muted) }
+.node-state.completed { color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-testing-iconPassed)) }
+.node-tags { font-size: 12px; color: var(--muted) }
+.node-tags > :first-child { overflow: hidden; text-overflow: ellipsis }
+.node-tags b { font-weight: 500; color: var(--vscode-foreground) }
+.node-effort { flex: none; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 500;
+  color: var(--vscode-badge-foreground); background: var(--vscode-badge-background) }
+.node-foot { justify-content: space-between; font-size: 12px; color: var(--muted) }
+.node-foot > :is(span,code) { overflow: hidden; text-overflow: ellipsis }
+.node-foot > code { padding: 0; background: none; border: 0; color: inherit; font: 11px/16px var(--mono) }
+.node-foot > span .codicon { font-size: 12px; margin-right: 5px; vertical-align: -2px; color: inherit }
+.node-foot time { flex: none; font-variant-numeric: tabular-nums }
+.map-tasks { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--edge) }
+.map-tasks small { flex: 1 }
+.map-tasks .manual { flex: none }
+.agent-window { width: min(460px, 92vw); max-height: 82vh; padding: 12px 14px; border-radius: 12px }
+.agent-window[open] { display: flex; flex-direction: column; gap: 10px }
+.agent-window::backdrop { background: #0004 }
+.agent-window .toolbar { flex: none; gap: 8px }
+.agent-window .toolbar strong { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.agent-window .toolbar button { margin-left: 0 }
+/* Two quiet lines below the title: who runs, then for whom and how much. */
+.agent-window dl { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 14px; margin: -4px 0 0; padding: 0 0 10px;
+  border-bottom: 1px solid var(--edge); font-size: 12px; line-height: 17px; color: var(--muted) }
+.agent-window dl > div { display: flex; align-items: center; min-width: 0 }
+.agent-window dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.agent-window dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.agent-window dd .codicon { font-size: 13px; margin-right: 5px; vertical-align: -2px }
+.agent-window .facts-model { flex: 1 0 100%; gap: 7px }
+.facts-model > dd:first-of-type { font-size: 13px; font-weight: 500; color: var(--vscode-foreground) }
+.facts-model > .facts-type { flex: 1 }
+.facts-usage { font-variant-numeric: tabular-nums }
+.facts-usage dd + dt + dd::before { content: '·'; margin-inline: 6px }
+.agent-window :is(ol,pre) { margin: 0; padding: 0; flex: 0 1 auto; min-height: 60px; max-height: 40vh; overflow: auto; scrollbar-width: thin; background: none }
+.agent-window pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px var(--mono) }
+/* The turning glyph reaches below its line, which would add a scrollbar. */
+.agent-window ol { list-style: none; display: flex; flex-direction: column; gap: 5px; padding-bottom: 4px }
+.agent-window li { flex: none; display: flex; gap: 8px; color: var(--muted); font: 12px/18px var(--mono) }
+.agent-window li .glyph { margin-top: 2px }
+.agent-window li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.agent-window li.message { margin-block: 4px; color: var(--vscode-foreground); font-family: inherit; font-size: 13px; line-height: 19px }
+.agent-window li.message span { white-space: pre-wrap; overflow-wrap: anywhere }
+.agent-window li.failed .glyph { color: var(--vscode-errorForeground) }
+.agent-window li.now { font-family: inherit }
+.agent-window details { flex: none; font-size: 12px }
+.agent-window summary { color: var(--muted); cursor: pointer }
+.agent-window details pre { min-height: 0; max-height: 18vh; margin-top: 6px; padding: 7px 9px; border-radius: 6px; background: var(--soft) }
+.agent-window form { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center }
+.agent-window input { min-height: 32px; padding: 5px 10px; border-radius: 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--edge)) }
+.agent-window form button { width: 32px; height: 32px; padding: 0; border-radius: 50% }
+.agent-window form small { grid-column: 1 / -1 }
+.limit, .queue { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 6px; padding: 0 4px; font-size: 12px; line-height: 17px; color: var(--muted) }
+.limit { flex-wrap: wrap; row-gap: 0 }
+.limit > span { flex: 1 1 170px }
+.queue > span { flex: 1; min-width: 0 }
+.queue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.queue > b { flex: none; font-weight: 500 }
+.limit button, .queue button { flex: none; min-height: 24px; padding: 2px 7px; color: var(--vscode-textLink-foreground); white-space: nowrap }
+.limit .dismiss, .queue button { width: 26px; padding: 0; color: inherit }
+.routing .report { align-items: start; gap: 8px; margin-top: 14px; font-size: 13px; cursor: pointer }
+.report small { display: block; margin-top: 2px }
+.background small { font-size: 12px; font-variant-numeric: tabular-nums }
+.background span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tray { gap: 6px; margin-bottom: 4px; flex-wrap: wrap }
 .tray > button { margin-left: auto }
 .tray > .expanded { text-align: left; justify-content: start; background: var(--soft); border-radius: 7px; padding: 6px 8px; flex: 1 1 200px; min-height: 44px; max-height: 12vh; overflow: auto }
 .agent { display: block; width: 100% }
 .agent > span + span { display: block; color: var(--muted); margin-left: 21px }
-.request { margin-bottom: 6px; padding: 10px; border-radius: 10px; border-color: var(--vscode-editorWarning-foreground); box-shadow: none }
-.request .codicon { color: var(--vscode-editorWarning-foreground) }
-.request:has(.long) .options { grid-template-columns: 1fr }
-.question { margin-block: 6px; max-height: 25vh; overflow: auto }
-.question small { display: block; margin-top: 4px }
+.request { margin-bottom: 6px; padding: 12px; border-radius: 12px; border-color: color-mix(in srgb, var(--focus) 55%, var(--edge)); box-shadow: none }
+.request > .toolbar { flex-wrap: wrap; row-gap: 0; gap: 8px }
+.request > .toolbar strong { font-size: 14px; line-height: 20px }
+.request-body { margin-block: 8px; max-height: 32vh; overflow: auto; scrollbar-width: thin }
+.request-body .about { margin-bottom: 6px }
+.command, .output { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px var(--mono) }
+.request .command { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--vscode-contrastBorder, var(--edge)); background: var(--vscode-editor-background); color: var(--vscode-editor-foreground) }
+.command::before { content: '$ '; color: var(--muted); user-select: none }
+.permission .options { grid-template-columns: minmax(0,1fr); gap: 4px; padding-top: 0; border-top: 0 }
+.permission .options > :is(button,.instead) { display: flex; align-items: center; justify-content: start; gap: 9px; width: 100%; min-height: 32px; padding: 5px 9px; border-radius: 8px; text-align: left }
+.permission .options > button { background: var(--soft); color: var(--vscode-foreground); border-color: var(--vscode-contrastBorder, transparent) }
+.permission .options > button:hover { background: color-mix(in srgb, var(--vscode-foreground) 15%, transparent) }
+.permission .options > button.first { background: var(--vscode-button-background); color: var(--vscode-button-foreground) }
+.permission .options > button.first:hover { background: var(--vscode-button-hoverBackground) }
+.permission .options kbd { flex: none; min-width: 18px; text-align: center; border-color: color-mix(in srgb, currentColor 45%, transparent) }
+.permission .options span { flex: 1; overflow-wrap: anywhere }
+.permission .options span small { display: block; color: inherit; opacity: .8 }
+.permission .options > .instead { padding: 0 5px 0 9px; border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, var(--edge))); background: var(--vscode-input-background) }
+.instead:focus-within { border-color: var(--focus) }
+.instead input { flex: 1; min-height: 30px; padding: 0; border: 0; outline: none; color: var(--vscode-input-foreground) }
+.instead .primary { flex: none; width: 24px; min-height: 24px; padding: 0; border-radius: 7px }
+.open-plan { width: 100%; justify-content: start; gap: 8px; padding: 8px 10px; text-align: left; border: 1px solid var(--vscode-contrastBorder, var(--edge)); border-radius: 8px }
+.open-plan span { flex: 1; font-weight: 600; overflow-wrap: anywhere }
+.open-plan small { flex: none; color: var(--vscode-textLink-foreground) }
+.request-body .open-plan small { margin: 0 }
+.comments { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none }
+.comments li { display: flex; align-items: start; gap: 6px }
+.comments li > div { flex: 1; display: grid; gap: 2px }
+.comments button { flex: none; color: var(--muted) }
+q { quotes: none; padding-left: 8px; border-left: 2px solid var(--focus); color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.comments q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.terminal { margin: 4px 0; border: 1px solid var(--vscode-contrastBorder, var(--edge)); border-radius: 8px; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground) }
+.detail .terminal pre { max-height: none; padding: 8px 11px; background: transparent; border-radius: 0 }
+.detail .terminal pre.output { padding-block: 0 6px; max-height: 50vh }
+.terminal .toolbar { padding: 0 6px }
+.terminal .toolbar button { min-height: 22px; font-size: 12px; color: var(--muted) }
+.terminal .toolbar button:hover { color: var(--vscode-foreground) }
+.terminal-foot { justify-content: end }
+.terminal-foot .failed { margin-inline: 5px auto }
+.terminal-foot .open-output { text-decoration: underline }
+.target.about { font-family: inherit }
+.plan-step .target { font-family: inherit; font-weight: 500 }
+.session-changes { flex: none }
+.routes .bookmarks { flex: none; gap: 5px }
+@media (max-width: 379px) { .routes .bookmarks.unused { display: none } }
+[aria-pressed=true] > .glyph-bookmark, .bookmark-list .glyph-bookmark { fill: currentColor }
+.reply .bookmark[aria-pressed=true] { opacity: 1; color: var(--vscode-textLink-foreground) }
+.bookmark-list:focus { outline: none }
+.bookmark-list ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+.bookmark-list li { display: flex; align-items: start; gap: 4px; border: 1px solid var(--vscode-contrastBorder, var(--edge)); border-radius: 8px; padding: 3px }
+.bookmark-list li > button:last-child { flex: none; color: var(--vscode-textLink-foreground) }
+.bookmark-go { flex: 1; padding: 5px 7px; justify-content: start; text-align: left; line-height: 18px }
+.bookmark-go span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+.session-changes .popup > button { padding-inline: 6px; border-radius: 6px; border: 1px solid var(--vscode-contrastBorder, transparent) }
+.request-body.changes { max-height: 42vh }
+.request-body .diff { margin-top: 8px }
+.request-body small { display: block; margin-top: 4px }
+.question-card .codicon { color: var(--vscode-textLink-foreground) }
+.question-card .request-body { max-height: 46vh }
+.question-card .plain { font-weight: 500 }
+.field { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0 }
+.field :is(legend,b) { font-weight: 600; padding: 0 }
+.field > small, .field span > small { margin: 0; color: var(--muted) }
+fieldset.field > label { display: flex; align-items: start; gap: 8px; padding: 6px 8px; border: 1px solid var(--vscode-contrastBorder, var(--edge)); border-radius: 8px; cursor: pointer }
+fieldset.field > label:hover { background: var(--soft) }
+fieldset.field > label:has(:checked) { border-color: var(--focus); background: var(--soft) }
+.question-card input[type=text] { width: 100%; min-height: 30px; margin-top: 6px; padding: 5px 9px; border-radius: 7px; color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--edge)) }
+.options button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background) }
+.options button.primary:hover:enabled { background: var(--vscode-button-hoverBackground) }
 .options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding-top: 8px; border-top: 1px solid var(--line) }
-.options button, .enqueue { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); padding: 3px; min-height: 30px }
-.options button:hover:enabled, .enqueue:hover:enabled { background: var(--vscode-button-secondaryHoverBackground) }
+.options button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); padding: 3px; min-height: 30px }
+.options button:hover:enabled { background: var(--vscode-button-secondaryHoverBackground) }
 .options button[data-kind] { padding: 3px }
 .options kbd { background: transparent; color: inherit; box-shadow: none; font: inherit; font-size: .9em; border: 1px solid currentColor; border-radius: 3px; padding-inline: 4px }
-.composer { border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 14px;
-  background: var(--vscode-input-background); color: var(--vscode-input-foreground); padding: 8px; position: relative }
-.composer:focus-within { border-color: var(--focus) }
-textarea { display: block; border: none; width: 100%; resize: none; max-height: 40vh; background: transparent; padding: 4px; margin-bottom: 4px }
+.composer { border: 1px solid var(--edge); border-radius: 24px; box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+  background: color-mix(in srgb, var(--vscode-foreground) 3%, var(--paper)); padding: 10px 10px 9px; position: relative }
+.composer:focus-within { border-color: color-mix(in srgb, var(--focus) 50%, var(--edge)) }
+textarea { display: block; field-sizing: content; min-height: 32px; border: none; width: 100%; resize: none; max-height: 34vh; background: transparent;
+  font-size: 14px; line-height: 20px; padding: 4px 7px; margin-bottom: 6px }
 textarea:focus { outline: none }
 textarea::placeholder { color: var(--vscode-input-placeholderForeground) }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 16vh; overflow: auto; scrollbar-width: thin }
 .chip { max-width: 100%; flex: none }
-.chip.editor { color: var(--muted); background: transparent; border: 1px dashed var(--vscode-contrastBorder, var(--muted)) }
-.chip:not(.editor):enabled:hover { background: var(--vscode-button-secondaryHoverBackground); color: var(--vscode-button-secondaryForeground) }
-.composer .toolbar { font-size: .92rem; gap: 4px }
-.composer .toolbar > button { padding-inline: 2px }
+.chip:enabled:hover { background: var(--vscode-button-secondaryHoverBackground); color: var(--vscode-button-secondaryForeground) }
+.composer .toolbar { font-size: 13px; gap: 4px }
+.composer .toolbar > button { flex: none; padding-inline: 2px }
+.slash { font-size: 1.16rem; font-weight: 500 }
 .choices { display: flex; align-items: center; gap: 4px }
-.mode, .model { max-width: 140px }
-select.model { border: 1px solid var(--line); border-radius: 16px; padding: 4px 6px }
-select option { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground) }
-.folder, .actions { flex: none }
-.composer .context { white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: auto }
-.actions .primary { padding: 0; width: 32px; height: 32px; border-radius: 50% }
+.model, .mode-chip { max-width: 168px; min-width: 0; white-space: nowrap }
+.model { border: 1px solid var(--edge); border-radius: 16px; padding: 4px 8px; gap: 4px; font-weight: 500; max-width: 230px }
+.model .model-effort { flex: 0 0 auto; max-width: 6.5em; border-radius: 999px; padding: 0 5px; font-size: .85em; line-height: 1.45;
+  color: var(--vscode-badge-foreground); background: var(--vscode-badge-background);
+  box-shadow: inset 0 0 0 1px var(--vscode-contrastBorder, transparent) }
+.model .codicon { font-size: 13px }
+.model .brand { width: 13px; height: 13px }
+.mode-chip .codicon { font-size: 13px }
+.effort-control { display: flex; align-items: center; gap: 8px; flex: none; padding: 5px 11px;
+  border-bottom: 1px solid var(--edge); color: var(--muted); font-size: 11px }
+.effort-rail { position: relative; isolation: isolate; overflow: hidden; flex: 1; display: grid; place-items: center;
+  min-height: 28px; padding: 2px 9px 7px; border: 1px solid var(--vscode-contrastBorder, var(--edge));
+  border-radius: 999px; background: var(--vscode-input-background, var(--vscode-quickInput-background)) }
+.effort-rail::before { content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1;
+  width: var(--effort-fill); border-radius: inherit;
+  background: color-mix(in srgb, var(--vscode-progressBar-background) 55%, transparent) }
+.effort-reading { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); border-radius: 999px; padding: 1px 7px; line-height: 1.3 }
+.effort-ticks { position: absolute; display: flex; justify-content: space-between; align-items: center;
+  inset: auto 7px 2px; height: 5px }
+.effort-ticks i { width: 3px; height: 3px; border-radius: 50%; background: currentColor }
+.effort-ticks .current { width: 5px; height: 5px; color: var(--vscode-foreground) }
+.effort-rail input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 0;
+  appearance: none; opacity: 0; cursor: pointer }
+.effort-rail input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px }
+.effort-rail:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }
+.effort-rail:has([aria-disabled=true]) input { cursor: default }
+.mode-chip { padding-inline: 5px; gap: 3px }
+.mode-chip[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground) }
+.actions { flex: none }
+small.context { display: block; text-align: right; margin: 0 14px 3px 0; font-size: 11px;
+  white-space: nowrap; font-variant-numeric: tabular-nums }
+.actions { gap: 6px }
+.actions button { padding: 0; width: 32px; height: 32px; border-radius: 50% }
 .actions .primary:disabled { color: var(--muted); background: var(--soft) }
-aside { display: flex; gap: 6px; margin: 5px 2px 0; font-size: .85rem }
+.actions .enqueue { color: var(--vscode-foreground); background: var(--soft); border-color: transparent }
+.actions .enqueue .glyph { width: 16px; height: 16px }
+.actions .enqueue:hover { background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent) }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) .actions .enqueue { border-color: var(--vscode-contrastBorder) }
+aside { display: flex; justify-content: center; align-items: center; gap: 4px; margin: 6px 0 0; font-size: 11px }
+aside .codicon { font-size: 12px }
 aside span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.picker { position: fixed; z-index: 2; inset-inline: var(--gutter); padding: 4px; max-height: 32vh; overflow: auto }
-.picker button[aria-selected=true] { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground) }
-.picker button[aria-selected=true] small { color: inherit }
-@media (max-width: 600px) {
-  .code button span { display: none }
+.picker { position: fixed; z-index: 4; inset-inline: max(8px,(100vw - 760px) / 2); border-radius: 16px;
+  display: flex; flex-direction: column; overflow: hidden; padding: 6px; border-color: var(--edge); font-size: 1rem }
+.picker [role=listbox] { overflow: auto; scrollbar-width: thin }
+.picker .source, .picker [role=listbox] > small { display: block; color: var(--muted); padding: 4px 8px; font-size: .9rem }
+.picker label { display: flex; align-items: center; gap: 8px; padding: 0 8px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--edge) }
+.picker input { width: 100%; outline: none; border: none; padding: 0 }
+.picker button { justify-content: start; border-radius: 8px; gap: 10px; padding-block: 5px }
+.picker button span { font-weight: 500 }
+#suggestions button:has(small) span { flex: none; max-width: 44% }
+.picker .codicon-check { margin-left: auto; color: var(--vscode-testing-iconPassed) }
+.catalog { inset-inline: var(--dock-inset); padding: 0; overflow: auto; scrollbar-width: thin;
+  background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-quickInput-foreground, var(--vscode-editorWidget-foreground, var(--vscode-foreground)));
+  border-color: var(--vscode-contrastBorder, var(--vscode-widget-border, var(--edge))) }
+.catalog-head, .catalog-foot { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 11px }
+.catalog-head { border-bottom: 1px solid var(--edge); background: var(--vscode-quickInputTitle-background, transparent) }
+.catalog-head small, .catalog-foot span { margin-inline-start: auto; flex: none }
+.catalog label { flex: none; margin: 0; padding: 5px 11px }
+.catalog [role=listbox] { min-height: 38px; padding: 4px 6px }
+.catalog [role=group] > small { display: block; padding: 4px 8px }
+.catalog [role=group] + [role=group] { border-top: 1px solid var(--edge); margin-top: 4px }
+.catalog button { min-height: 29px; border-color: transparent }
+.catalog button:not(.highlight):hover:enabled { background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-list-hoverForeground, inherit) }
+.catalog .codicon-check { color: inherit }
+.catalog button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.catalog button .brand { width: 14px; height: 14px }
+.catalog-foot { padding-block: 5px; border-top: 1px solid var(--edge) }
+@media (max-height: 400px) {
+  .catalog-head { padding-block: 4px }
+  .catalog-foot { display: none }
 }
+:is(.catalog-foot,.mode-head) kbd { font: inherit; font-size: .82em; color: var(--muted); border: 1px solid var(--edge);
+  border-radius: 4px; padding: 0 3px }
+.picker button.highlight { color: var(--vscode-list-activeSelectionForeground); background: var(--vscode-list-activeSelectionBackground) }
+.picker button.highlight small { color: inherit }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) .picker button.highlight { outline: 2px solid var(--focus); outline-offset: -2px }
+.catalog button.highlight { background: var(--vscode-quickInputList-focusBackground, var(--vscode-list-activeSelectionBackground));
+  color: var(--vscode-quickInputList-focusForeground, var(--vscode-list-activeSelectionForeground)) }
+.mode-picker { inset-inline: var(--dock-inset) auto; width: min(308px,calc(100vw - 2 * var(--dock-inset)));
+  border-radius: 10px; padding: 0; font-size: .95rem }
+.mode-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px }
+.mode-head strong { font-size: .92em; color: var(--muted); font-weight: 500 }
+.mode-picker [role=listbox] { padding: 0 4px 4px }
+.mode-picker [role=listbox]:focus-visible { outline: none }
+.mode-picker [role=option] { border-radius: 5px; padding: 5px 7px; gap: 8px }
+.mode-caption { display: grid; flex: 1; line-height: 1.25 }
+.mode-caption small { font-size: .88em; font-weight: 400; line-height: inherit }
+.mode-picker [role=option] .codicon { font-size: 15px }
+.mode-picker button[aria-selected=true] .codicon-check { color: inherit }
+.mode-picker [role=listbox]:focus-visible button.highlight { outline: 1px solid var(--focus); outline-offset: -1px }
 @media (max-width: 430px) {
   .code pre { white-space: pre-wrap; overflow-wrap: anywhere }
-  .full, .meter + .meter, .result.completed span, .tool .step small { display: none }
-  .brief { display: inline }
-  .composer .toolbar { display: grid; grid-template-columns: auto auto auto minmax(0,1fr) auto }
-  .choices { grid-row: 2; grid-column: 1 / 5 }
-  .choices > * { max-width: 50% }
-  .actions { grid-row: 1 / 3; grid-column: 5; align-self: end }
-  .composer .context { grid-column: 4; overflow: hidden; text-overflow: ellipsis }
-  .composer .toolbar:has(.enqueue) .context span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden }
-}
-@media (max-width: 359px) {
-  body { --gutter: 10px }
-  .meter { gap: 3px }
-  .usage button { gap: 4px; padding-inline: 1px }
-  .user { max-width: 100% }
-  .tabs > button { margin-inline: 1px }
-  .usage { max-width: 44% }
-  .work { gap: 2px }
+  .composer .toolbar, .choices { gap: 2px }
+  .choices { flex-wrap: wrap }
+  .choices .model { max-width: 145px }
+  .mode-chip { max-width: 110px }
+  .model { padding-inline: 5px }
+  .user { max-width: 96% }
+  header { padding-inline: 6px }
+  .work { gap: 6px }
   .options button { font-size: .92rem }
+}
+@media (max-width: 360px) {
+  .model .brand, .mode-chip .codicon-chevron-down { display: none }
+  .model, .mode-chip { font-size: 12px; padding-inline: 4px; gap: 3px }
+  /* Both can be typed, and Send later needs the space. */
+  .toolbar:has(.enqueue) > :is(.slash,.attach), .toolbar:has(.send-now) .mode-chip { display: none }
+  .background b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 }
 @media (max-height: 560px) {
   textarea { max-height: 16vh }
+  .welcome .intro { gap: 4px; margin-bottom: 12px }
   .tray > .expanded { min-height: 26px; padding-block: 2px }
   .tray > .expanded .agent > span + span { display: none }
   aside { max-height: 32px; overflow: auto }
 }
 body:is(.vscode-high-contrast,.vscode-high-contrast-light) {
-  --muted: var(--vscode-foreground); --soft: var(--vscode-sideBar-background);
+  --muted: var(--vscode-foreground); --quiet: var(--vscode-foreground); --soft: var(--vscode-sideBar-background);
 }
 body:is(.vscode-high-contrast,.vscode-high-contrast-light) :is(.bubble,.composer,.chip,.code,.flyout,.picker,.error [role=alert],.diff,.request,dialog) {
   box-shadow: none; border: 1px solid var(--vscode-contrastBorder);
@@ -269,20 +615,117 @@ body:is(.vscode-high-contrast,.vscode-high-contrast-light) :is(button.step,.work
   border: 1px dashed var(--focus);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .codicon-loading { animation: spin 1.5s linear infinite }
+  .enter { animation: arrive .18s ease-out }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px) } }
+  .codicon-loading, .glyph-loading { animation: spin 1.5s linear infinite }
+  body:not(.vscode-reduce-motion) .map-graph > svg path.running { animation: flow .9s linear infinite }
+  @keyframes flow { to { stroke-dashoffset: -9 } }
+  body:not(.vscode-reduce-motion) main[data-running]::after { animation: working 1.2s ease-in-out infinite }
+  @keyframes working {
+    0%, 75%, 100% { background-size: 3px 3px, 3px 3px, 3px 3px }
+    20% { background-size: 6px 6px, 3px 3px, 3px 3px }
+    40% { background-size: 3px 3px, 6px 6px, 3px 3px }
+    60% { background-size: 3px 3px, 3px 3px, 6px 6px }
+  }
+  body:not(.vscode-high-contrast,.vscode-high-contrast-light,.vscode-reduce-motion) .live { color: transparent;
+    background: linear-gradient(100deg, var(--muted) 35%, var(--vscode-foreground) 50%, var(--muted) 65%) 0 0 / 250% 100%;
+    background-clip: text; -webkit-background-clip: text; animation: shimmer 1.8s linear infinite }
+  @keyframes shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }
   .steps, .detail, .flyout, .picker { animation: reveal .14s ease-out }
   @keyframes reveal { from { opacity: .25 } }
   @keyframes spin { to { transform: rotate(360deg) } }
 }
+body.vscode-reduce-motion * { transition: none !important; animation: none !important }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important }
 }
 .work { width: fit-content; max-width: 100%; position: relative }
 .work .summary::after { content: ''; position: absolute; inset: 0 }
 .work .popup { position: relative }
-.work > .codicon { pointer-events: none; font-size: 14px }
+.work > .glyph { pointer-events: none }
 .work .failed { flex: none }
-.step .target { font-size: .94em }
+.step .target { font-size: 12px }
+/* Opacity keeps the time and chevron in the layout, so revealing them moves nothing. */
 @media (hover: hover) {
-  body:not(.vscode-high-contrast,.vscode-high-contrast-light) .step:not(:hover,:focus-visible,[aria-expanded=true]) > .codicon:last-child { opacity: 0 }
+  body:not(.vscode-high-contrast,.vscode-high-contrast-light) button.step:not(.extra,:hover,:focus-visible,[aria-expanded=true]) > .glyph,
+  body:not(.vscode-high-contrast,.vscode-high-contrast-light) button.step:not(:hover,:focus-visible,[aria-expanded=true],:has(.in_progress,.failed)) > small { opacity: 0 }
 }
+
+.routes { position: relative; color: var(--vscode-foreground); gap: 3px; white-space: nowrap }
+.routes > button { padding-inline: 6px; min-height: 28px; border-radius: 7px; border-color: transparent }
+.routes .account { margin-inline-end: auto; justify-content: start; gap: 5px; color: inherit }
+.routes .account small, .workers { flex: none }
+.routes .brand { width: 14px; height: 14px }
+.routes .more[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground) }
+.worker-count { padding-inline: 5px; border-radius: 999px; background: var(--soft); color: var(--muted);
+  font-size: .9em; font-variant-numeric: tabular-nums; font-weight: 500 }
+.workers.attention .worker-count { color: var(--vscode-badge-foreground); background: var(--vscode-badge-background);
+  outline: 1px solid var(--vscode-contrastBorder, transparent) }
+.menu { max-height: 60vh; overflow: auto }
+.routing { padding: 14px; font-size: 1rem; max-height: 85vh }
+.routing::backdrop { background: #0005 }
+.routing[open], .routing section { display: grid; gap: 9px }
+.routing section { border-top: 1px solid var(--edge); padding-top: 10px; gap: 5px }
+.routing strong { display: flex; align-items: center; gap: 6px }
+.routing input:not([type=checkbox]), .routing textarea, .routing select {
+  width: 100%; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--edge); border-radius: 4px; padding: 6px; font: inherit
+}
+.routing textarea { min-height: 62px; max-height: 26vh; overflow: auto; resize: vertical }
+.routing textarea:focus { border-color: var(--focus) }
+.routing label { display: flex; align-items: center; gap: 6px; font-size: .94rem }
+.plugins { width: min(520px, 94vw) }
+.plugins[open] { grid-template-rows: auto; align-content: start }
+.plugins :is(ul,p) { margin: 0; padding: 0; list-style: none }
+.plugins > .plugin-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px }
+.plugin-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--edge) }
+.plugins:focus { outline: none }
+@media (max-width: 379px) { .plugin-tabs .worker-count { display: none } }
+.plugin-tabs button { white-space: nowrap; padding: 5px 8px 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted) }
+.plugin-tabs [aria-pressed=true] { color: var(--vscode-foreground); border-bottom-color: var(--focus) }
+.plugin-section { margin-top: 4px; font-weight: 600 }
+.plugin { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--vscode-contrastBorder, var(--edge)); border-radius: 8px }
+.plugin + .plugin { margin-top: 6px }
+.plugin-head { display: flex; align-items: center; gap: 6px; min-height: 24px }
+.plugin-head b { flex: 1; font-weight: 600; overflow-wrap: anywhere }
+.plugin-head > .glyph { flex: none }
+.plugin p { color: var(--muted); font-size: 12px; line-height: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
+.plugin-foot { display: flex; align-items: center; gap: 2px; min-height: 24px }
+.plugin-foot small { flex: 1 }
+.plugin :is(.plugin-foot,.plugin-head) button { flex: none; color: var(--muted) }
+.plugin :is(.plugin-foot,.plugin-head) button:hover:enabled { color: var(--vscode-foreground) }
+.plugin-head .install { padding: 2px 10px; border: 1px solid var(--vscode-contrastBorder, var(--edge)); color: var(--vscode-foreground) }
+.plugin-ask { display: grid; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--edge) }
+.plugin-ask .scope { justify-content: start; text-align: left; padding: 5px 9px; border: 1px solid var(--vscode-contrastBorder, var(--edge)) }
+.plugin-state { display: flex; align-items: center; gap: 6px }
+.note { overflow-wrap: anywhere; white-space: pre-line; color: var(--vscode-foreground) }
+.note.failed { color: var(--vscode-errorForeground) }
+.plugin-add { display: flex; gap: 6px }
+.plugin-add input { flex: 1 }
+.plugin-restart { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; background: var(--soft); border: 1px solid var(--vscode-contrastBorder, transparent) }
+.plugin-restart span { flex: 1 }
+.plugins > .plugin-body > .link { justify-self: start; color: var(--vscode-textLink-foreground) }
+input.switch { appearance: none; position: relative; width: 28px; height: 16px; margin: 0; border-radius: 999px; cursor: pointer;
+  background: var(--vscode-input-background); border: 1px solid var(--vscode-contrastBorder, var(--muted)); transition: background-color .12s }
+input.switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; aspect-ratio: 1; border-radius: 50%; background: var(--muted); transition: translate .12s }
+input.switch:checked { background: var(--vscode-button-background); border-color: var(--vscode-contrastBorder, transparent) }
+input.switch:checked::after { background: var(--vscode-button-foreground); translate: 12px }
+input.switch:disabled { opacity: .5; cursor: default }
+.task-settings { display: flex; gap: 6px }
+.task-settings select { flex: 1; min-width: 0 }
+.routing .toolbar button:first-of-type { margin-left: auto }
+.routing .toolbar button + button { margin-left: 0 }
+.routing .record { flex-wrap: wrap; text-align: left }
+.routing .record:disabled { color: var(--muted); background: var(--soft) }
+.routing .record small { max-width: 100% }
+.transfer { color: var(--vscode-textLink-foreground); font-size: .92rem; justify-content: start }
+.excerpts { max-height: 21vh; overflow-y: auto }
+.excerpts button { width: 100%; justify-content: start }
+.excerpts span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+button.primary:disabled { opacity: .62 }
+.dot.completed { background: var(--vscode-testing-iconPassed) }
+.dot.quota { background: var(--vscode-errorForeground) }
+@media (max-width: 390px) { .workers span { display: none } }
+
+.boundary { display: flex; align-items: center; gap: 10px; color: var(--vscode-foreground) }
+.boundary::after { content: ''; height: 1px; background: var(--edge); flex: 1 }

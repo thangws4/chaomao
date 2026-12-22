@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { home } from './helpers'
 import { checkClaude, claude, OutdatedClaude } from '../../src/chat/agents/claude'
 import { Session } from '../../src/chat/session'
-import type { AgentSink } from '../../src/chat/agents'
+import type { AgentSink, LaunchSpec } from '../../src/chat/agents'
 import type { TabUsage } from '../../src/chat/protocol'
 
 vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks())
 
 function hooks() {
   const spec = claude('', '', {})
-  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), working: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const notification = (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink)
   const rate = (info: unknown) => spec.observe!({ type: 'update', update: {
     sessionUpdate: 'usage_update', used: 123, size: 1000, _meta: { '_claude/rateLimit': info }
@@ -89,9 +89,7 @@ it('không coi overage bị khóa là hết quota và không nhân đôi lỗi J
   rate({ status: 'rejected' })
   finish()
   finish()
-  expect(sink.put).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-    kind: 'error', message: expect.stringContaining('tài khoản khác')
-  }))
+  expect(sink.put).not.toHaveBeenCalled()
 })
 
 it('dừng nếu nguồn API key ghi đè đăng nhập bằng gói Claude', () => {
@@ -103,11 +101,12 @@ it('dừng nếu nguồn API key ghi đè đăng nhập bằng gói Claude', () 
   expect(JSON.stringify(sink.put.mock.calls)).not.toContain('private')
 })
 
-async function withClaude(run: (s: Session, reports: TabUsage[], trace: string[]) => Promise<void>, load?: string) {
+async function withClaude(run: (s: Session, reports: TabUsage[], trace: string[]) => Promise<void>, load?: string,
+  env: LaunchSpec['env'] = {}) {
   const reports: TabUsage[] = [], trace: string[] = []
   const session = new Session(home, vi.fn(), line => trace.push(line), value => reports.push(value))
   const agent = claude('', '', {})
-  session.start(Promise.resolve({ ...agent, args: [resolve('test/fakes/acpAgent.mjs')], env: {} }), load)
+  session.start(Promise.resolve({ ...agent, args: [resolve('test/fakes/acpAgent.mjs')], env }), load)
   try {
     await vi.waitFor(() => expect(session.status).toBe('idle'), { timeout: 5000 })
     await run(session, reports, trace)
@@ -120,7 +119,7 @@ it('mở, chọn đúng model và mode quảng bá, hủy rồi load phiên ở 
   await withClaude(async (s, reports, trace) => {
     id = s.sessionId
     expect(s.header.mode).toBe('default')
-    expect(s.header.modes?.map(o => o.id)).toEqual(['default', 'plan'])
+    expect(s.header.modes?.map(o => o.id)).toEqual(['default', 'auto', 'plan'])
     for (const mode of ['auto', 'acceptEdits', 'bypassPermissions']) await s.configure({ mode })
     await s.configure({ id: 'model', value: 'unlisted' })
     expect(trace.filter(t => t.includes('session/set'))).toEqual(['→ session/set_mode'])
@@ -142,6 +141,43 @@ it('mở, chọn đúng model và mode quảng bá, hủy rồi load phiên ở 
     expect(s.model.items).toContainEqual(expect.objectContaining({ kind: 'assistant', markdown: 'blue boat' }))
   }, id)
 })
+
+it.each(['acceptEdits', 'default'])('giữ cùng phiên và về Hỏi trước khi model mới báo fallback %s', fallback =>
+  withClaude(async (s, _reports, trace) => {
+    const id = s.sessionId
+    await s.configure({ mode: 'auto' }, async () => true)
+    await s.prompt('claude-main')
+    expect(s.header.mode).toBe('auto')
+    await s.configure({ id: 'model', value: 'compatible' })
+    expect(s.header).toMatchObject({ mode: 'auto', model: 'compatible' })
+    await s.configure({ id: 'model', value: 'large' })
+    expect(s.header).toMatchObject({ mode: 'default', model: 'large' })
+    expect(s.sessionId).toBe(id)
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'notice', text: expect.stringContaining('Switched to Manual') })
+    expect(JSON.stringify(s.model.items)).not.toMatch(/Auto mode unavailable|using Accept edits instead/)
+    if (fallback === 'acceptEdits') expect(s.model.items).toContainEqual(expect.objectContaining({
+      kind: 'notice', text: 'Model settings refreshed'
+    }))
+    expect(trace.filter(t => t === '→ session/set_mode')).toHaveLength(3)
+    await s.prompt('claude-main')
+    expect(s.model.items.filter(i => i.kind === 'user')).toHaveLength(2)
+    expect(s.model.items.filter(i => i.kind === 'assistant').map(i => i.markdown)).toEqual(['blue boat', 'blue boat'])
+    expect(s.status).toBe('idle')
+  }, undefined, { FAKE_SETTINGS: 'claude', FAKE_AUTO_FALLBACK: fallback }))
+
+it('vẫn dừng khi thay mode ngoài lượt đổi model', () => withClaude(async s => {
+  await s.configure({ mode: 'auto' }, async () => true)
+  await s.prompt('claude-auto-outside-switch')
+  expect(s.status).toBe('failed')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('permission mode') })
+}, undefined, { FAKE_SETTINGS: 'claude' }))
+
+it('không nới cửa kiểm mode với thông báo lạ trong lúc đổi model', () => withClaude(async s => {
+  await s.configure({ mode: 'auto' }, async () => true)
+  await s.configure({ id: 'model', value: 'large' })
+  expect(s.status).toBe('failed')
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('permission mode') })
+}, undefined, { FAKE_SETTINGS: 'claude', FAKE_AUTO_FALLBACK: 'plan' }))
 
 it.each([
   ['claude-once', 'allow_once', 'completed'], ['claude-always', 'allow_always', 'completed'],
@@ -176,7 +212,7 @@ it('gộp Agent và lifecycle con theo ID, giữ task khi chỉ đổi trạng t
 it('phân loại quota từ mã và data kể cả khi message không nói tới quota', () => withClaude(async (s, reports) => {
   for (const prompt of ['claude-limit', 'claude-quota']) {
     await s.prompt(prompt)
-    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('tài khoản khác') })
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('another account') })
   }
   expect(reports.at(-1)?.windows).toMatchObject([{ key: 'five_hour', usedPercent: 100 }])
 }))
@@ -193,13 +229,39 @@ it('chỉ cho vào plan và trở về default khi người dùng chọn đúng 
     await vi.waitFor(() => expect(s.status).toBe('permission'))
     const item = s.model.items.at(-1)!
     if (item.kind !== 'permission') throw Error()
-    expect(item.options.map(o => o.optionId)).toEqual([choice, 'reject'])
-    await s.choose(item.id, 0)
+    // A plan names the mode that follows. Skipping all permissions is never an option.
+    expect(item.options.map(o => o.optionId)).toEqual(prompt === 'claude-exit' ? ['exit-plan-auto', 'exit-plan-accept-edits', choice, 'reject'] : [choice, 'reject'])
+    await s.choose(item.id, item.options.findIndex(o => o.optionId === choice))
     await turn
     expect(s.model.items[Number(item.id)]).toMatchObject({ resolved: choice })
     expect(s.header.mode).toBe(target)
     expect(s.status).toBe('idle')
   }
+}))
+
+it('shows a plan, continues in the chosen mode, and sends the feedback after the refused turn has ended', () => withClaude(async s => {
+  const open = async () => {
+    const turn = s.prompt('claude-plan')
+    await vi.waitFor(() => expect(s.status).toBe('permission'))
+    const item = s.model.items.at(-1)!
+    if (item.kind !== 'permission') throw Error()
+    return { turn, item }
+  }
+  const first = await open()
+  expect(first.item).toMatchObject({ plan: 'Gift card support', toolKind: 'switch_mode' })
+  expect(s.model.plans.get(Number(first.item.id))).toContain('never below zero')
+  expect(await s.redirect(first.item.id, 'Keep the leftover balance')).toBe(true)
+  await first.turn
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  expect(s.model.items[Number(first.item.id)]).toMatchObject({ resolved: 'reject' })
+  expect(s.model.items.filter(i => i.kind === 'user').at(-1)).toMatchObject({ text: 'Keep the leftover balance' })
+  const second = await open()
+  const confirm = vi.fn(async () => false)
+  await s.choose(second.item.id, 0, confirm)
+  await second.turn
+  // The answer already says Auto, so no second question follows.
+  expect(confirm).not.toHaveBeenCalled()
+  expect(s.header.mode).toBe('auto')
 }))
 
 it('ẩn quyền ghi lâu dài có thể bật acceptEdits cho NotebookEdit không mang tên tool', () => withClaude(async s => {
@@ -221,8 +283,102 @@ it.each([['claude-enter', 1], ['claude-mismatch', 0]] as const)('ngắt phiên n
     await s.choose(s.model.items.at(-1)!.id, option)
     await turn
     expect(s.status).toBe('failed')
-    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('Chế độ quyền') })
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('permission mode') })
   }))
+
+it('follows turns that Claude Code starts, also while its state stays running', () => {
+  const { notification, sink } = hooks()
+  const message = (value: object) => notification('_claude/sdkMessage', { sessionId: 'x', message: value })
+  message({ type: 'system', subtype: 'init' })
+  expect(sink.working).not.toHaveBeenCalled()
+  message({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+  message({ type: 'result', num_turns: 0 })
+  expect(sink.working.mock.calls).toEqual([[true]])
+  sink.working.mockClear()
+  message({ type: 'result', num_turns: 2 })
+  message({ type: 'system', subtype: 'init' })
+  message({ type: 'result', num_turns: 0, is_error: true })
+  message({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  expect(sink.working.mock.calls).toEqual([[false, false], [true], [false, true], [false]])
+})
+
+it('drops the queued prompt when a turn that Claude Code started fails', () => withClaude(async s => {
+  await s.prompt('own-turn-fail')
+  await vi.waitFor(() => expect(s.status).toBe('running'))
+  s.enqueue('ui-header')
+  await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 3000 })
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'notice', text: 'Queued request canceled.' })
+}))
+
+it('lists live background commands without subagents and ambient tasks', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(5000)
+  const { spec, notification, sink } = hooks()
+  const tasks = (...value: object[]) => notification('_claude/sdkMessage', { message: { type: 'system', subtype: 'background_tasks_changed', tasks: value } })
+  const review = { task_id: 'a', task_type: 'local_bash', description: 'Run Codex review' }
+  tasks({ ...review, start_time: 1000 }, { task_id: 'b', task_type: 'local_agent', description: 'agent' },
+    { task_id: 'c', task_type: 'monitor', description: 'watch', ambient: true })
+  expect(sink.header).toHaveBeenLastCalledWith({ background: [{ id: 'a', name: 'Run Codex review', startedAt: 1000 }] })
+  // An entry without a start time keeps the one that is already known.
+  tasks(review, { task_id: 'd', task_type: 'local_bash', description: 'Build' })
+  expect(sink.header).toHaveBeenLastCalledWith({ background: [
+    { id: 'a', name: 'Run Codex review', startedAt: 1000 }, { id: 'd', name: 'Build', startedAt: 5000 }] })
+  const update = (value: object) => spec.observe!({ type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId: 'x', ...value } }, sink)
+  update({ rawInput: { command: 'codex exec "review"', run_in_background: true } })
+  update({ _meta: { claudeCode: { toolResponse: { backgroundTaskId: 'a', backgroundOutputPath: '/tmp/tasks/a.output' } } } })
+  update({ status: 'completed' })
+  expect(spec.tasks!().map(({ id, state }) => [id, state])).toEqual([['a', 'running'], ['b', 'completed'], ['d', 'running']])
+  expect(spec.tasks!()[0]).toMatchObject({ command: 'codex exec "review"', output: '/tmp/tasks/a.output' })
+  tasks()
+  expect(sink.header).toHaveBeenLastCalledWith({ background: [] })
+  expect(spec.tasks!().every(task => task.state === 'completed' && task.endedAt === 5000)).toBe(true)
+})
+
+it('follows a subagent and an agent CLI inside the turn, with the state that the CLI reports', () => {
+  const { spec, notification, sink } = hooks()
+  const system = (subtype: string, value: object) => notification('_claude/sdkMessage', { message: { type: 'system', subtype, ...value } })
+  const update = (toolCallId: string, value: object) => spec.observe!({ type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId, ...value } }, sink)
+  // Message order recorded from Claude Code 2.1.354.
+  system('background_tasks_changed', { tasks: [{ task_id: 'abe2', task_type: 'local_agent', subagent_type: 'general-purpose', description: 'Review auth', start_time: 7 }] })
+  system('task_started', { task_id: 'abe2', task_type: 'local_agent', description: 'Review auth', subagent_type: 'general-purpose', prompt: 'Review it' })
+  update('t1', { _meta: { claudeCode: { toolResponse: { agentId: 'abe2', resolvedModel: 'claude-sonnet-5-6' } } } })
+  system('task_progress', { task_id: 'abe2', usage: { total_tokens: 13 } })
+  expect(spec.tasks!()).toEqual([expect.objectContaining({ id: 'abe2', kind: 'agent', type: 'general-purpose', model: 'claude-sonnet-5-6', prompt: 'Review it', tokens: 13, startedAt: 7, state: 'running' })])
+  // A foreground subagent is never in the list of background tasks.
+  system('task_started', { task_id: 'fore', task_type: 'local_agent', description: 'Look up' })
+  system('background_tasks_changed', { tasks: [] })
+  expect(spec.tasks!().map(task => task.state)).toEqual(['completed', 'running'])
+  system('task_notification', { task_id: 'fore', status: 'stopped' })
+  expect(spec.tasks!()[1].state).toBe('stopped')
+  update('t2', { rawInput: { command: 'ls' } })
+  update('t3', { rawInput: { command: 'codex exec "check"', description: 'Ask Codex' } })
+  expect(spec.tasks!()[2]).toMatchObject({ id: 't3', name: 'Ask Codex', inTurn: true, state: 'running' })
+  update('t3', { status: 'failed' })
+  expect(spec.tasks!()).toHaveLength(3)
+  expect(spec.tasks!()[2].state).toBe('failed')
+})
+
+it('stays busy during a turn that Claude Code starts, then sends the queued prompt', () => withClaude(async s => {
+  await s.prompt('own-turn')
+  expect(s.status).toBe('idle')
+  await vi.waitFor(() => expect(s.status).toBe('running'))
+  await vi.waitFor(() => expect(s.model.items.at(-1)).toMatchObject({ kind: 'tool', status: 'in_progress' }))
+  await s.prompt('refused while running')
+  s.enqueue('ui-header')
+  await vi.waitFor(() => expect(s.header.context?.used).toBe(25), { timeout: 3000 })
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  expect(s.model.items.flatMap(i => i.kind === 'user' ? [i.text] : [])).toEqual(['own-turn', 'ui-header'])
+}))
+
+it('stops a turn that Claude Code started and drops the queued prompt', () => withClaude(async s => {
+  await s.prompt('own-turn-stop')
+  await vi.waitFor(() => expect(s.status).toBe('running'))
+  s.enqueue('ui-header')
+  await s.cancel()
+  expect(s.status).toBe('stopping')
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  expect(s.hasQueuedPrompt).toBe(false)
+  expect(s.model.items.at(-1)).toMatchObject({ kind: 'notice', text: 'Queued request canceled.' })
+}))
 
 it('nhận Claude Max và gộp dùng thêm theo khóa v1, bỏ cửa sổ đã reset', () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000)

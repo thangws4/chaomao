@@ -28,5 +28,5 @@ export function parseUsage(accountId: string, data: unknown): UsageSnapshot {
     }
   }
   return { accountId, fetchedAt: Date.now(), windows, status: windows.length ? 'ok' : 'unavailable',
-    message: windows.length ? undefined : 'Không nhận ra cấu trúc hạn mức Claude.' }
+    message: windows.length ? undefined : 'Unrecognized Claude usage response.' }
 }

@@ -11,7 +11,7 @@ import { canResume } from '../../src/core/terminalManager'
 vi.mock('vscode', () => ({ l10n: { t: (s: string, value: string) => s.replace('{0}', value) } }))
 
 const spec = () => agents.antigravity('', '', {})
-const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn() })
+const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn(), working: vi.fn() })
 
 async function withAgent(run: (session: Session) => Promise<void>, load?: string) {
   const session = new Session(home, vi.fn(), vi.fn())
@@ -99,8 +99,8 @@ it('gộp update_steps từng phần và subagent patch, không nhầm hoàn t�
     expect(s.model.items).toMatchObject([
       { kind: 'user' },
       { kind: 'plan', entries: [
-        { content: 'Check', status: 'completed' }, { content: 'Đã bỏ qua · Lint', status: 'pending' },
-        { content: 'Thất bại · Build', status: 'pending' }, { content: 'Test', status: 'in_progress' }
+        { content: 'Check', status: 'completed' }, { content: 'Skipped · Lint', status: 'pending' },
+        { content: 'Failed · Build', status: 'pending' }, { content: 'Test', status: 'in_progress' }
       ] },
       { kind: 'subagent', name: 'Reviewer', task: 'Review tests', state: 'idle' }
     ])
@@ -122,7 +122,7 @@ it('lỗi eligibility khi load không kèm lỗi khôi phục chung', async () =
   try {
     await vi.waitFor(() => expect(s.status).toBe('failed'))
     expect(s.model.items.filter(i => i.kind === 'error')).toMatchObject([
-      { message: expect.stringContaining('chưa đủ điều kiện'), retryable: false }
+      { message: expect.stringContaining('not eligible'), retryable: false }
     ])
   } finally { await s.dispose() }
 })
@@ -132,8 +132,8 @@ it.each(['agy-eligibility', 'agy-notice'])('phân biệt eligibility với login
     await s.prompt(scenario)
     expect(s.model.items.filter(i => i.kind === 'error')).toHaveLength(1)
     expect(s.model.items).toContainEqual(expect.objectContaining({ kind: 'error', retryable: false,
-      message: expect.stringContaining('chưa đủ điều kiện') }))
-    expect(JSON.stringify(s.model.items)).not.toMatch(/https|sign in|eligible|auth|Verify your account/)
+      message: expect.stringContaining('not eligible') }))
+    expect(JSON.stringify(s.model.items)).not.toMatch(/https|sign in|Eligibility check failed|Your current account is not eligible|auth|Verify your account/)
   }))
 
 it('agy chỉ nhận mode plan đã duyệt trên thẻ switch_mode', () => withAgent(async s => {

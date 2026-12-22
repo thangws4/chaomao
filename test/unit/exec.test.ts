@@ -1,3 +1,6 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import type * as childProcess from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -5,6 +8,11 @@ import { expect, it, vi } from 'vitest'
 import { exec, windowsCommand, resolveCli } from '../../src/core/exec'
 import { Log, redact } from '../../src/core/log'
 import { home } from './helpers'
+
+vi.mock('node:child_process', async original => {
+  const real = await original<typeof childProcess>()
+  return { ...real, spawn: vi.fn(real.spawn) }
+})
 
 const options = { cwd: home, env: { HOME: home, USERPROFILE: home, NODE_OPTIONS: null } }
 const sleep = ['-e', 'setInterval(()=>{},1000)']
@@ -14,6 +22,14 @@ it('spawn giữ nguyên argv, mã thoát và stderr', async () => {
   const result = await exec(process.execPath, ['-e',
     'process.stdout.write(process.argv[1]);process.stderr.write("warning");process.exitCode=7', arg], options)
   expect(result).toEqual({ code: 7, stdout: arg, stderr: 'warning' })
+})
+
+it('reports a process that Node could not give pipes, without an uncaught error', async () => {
+  const child = new EventEmitter()
+  vi.mocked(spawn).mockReturnValueOnce(child as ChildProcess)
+  await expect(exec(process.execPath, [], options)).rejects.toThrow('Could not start the process')
+  // Node emits this on the next tick. Without a listener it would stop the extension host.
+  expect(() => child.emit('error', Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' }))).not.toThrow()
 })
 
 it('timeout và abort cả trước và sau spawn', async () => {

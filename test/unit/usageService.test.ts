@@ -239,6 +239,25 @@ it('bỏ cache sai shape và chỉ giữ từng snapshot còn hợp lệ', async
   expect(onCacheError).toHaveBeenCalledTimes(2)
 })
 
+it('displays current-locale status for restored errors until the next refresh', async () => {
+  const state = new Memory()
+  const key = 'agentAccounts.usage.v1'
+  const saved = { ...ok(account()), status: 'unavailable', message: 'Không đọc được hạn mức Antigravity.',
+    windows: [{ key: 'weekly', label: 'Week', usedPercent: 50 }] }
+  await state.update(key, [{ checkedAt: Date.now(), snapshot: saved }])
+  const s = start({
+    state, focused: false, accounts: () => [account(), account('b')],
+    fetch: async a => ({ ...ok(a), status: 'unavailable', message: 'Could not read usage.' })
+  })
+
+  expect(s.get('a')).toMatchObject({ status: 'unavailable', windows: saved.windows })
+  expect(s.get('a')?.message).toBeUndefined()
+  await s.refresh('b')
+  expect(state.get(key)).toContainEqual(expect.objectContaining({ snapshot: expect.objectContaining(saved) }))
+  await s.refresh('a')
+  expect(s.get('a')?.message).toBe('Could not read usage.')
+})
+
 it('xóa chờ dọn request đã abort, ngăn refresh và giữ cache nếu xóa thất bại', async () => {
   let removing = false
   let stopped = false

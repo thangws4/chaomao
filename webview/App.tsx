@@ -14,8 +14,8 @@ export interface Props extends Model {
 export function App(props: Props) {
   const { state, strings: t, send } = props
   return <main>
-    <header>
-      <button class="sort" aria-label={t.sort + ' · ' + t[state.sort]} title={t.sort} onClick={() => send({ type: 'sort' })}>
+    <header class="toolbar">
+      <button type="button" class="sort" aria-label={t.sort + ' · ' + t[state.sort]} title={t.sort} onClick={() => send({ type: 'sort' })}>
         <Icon name="list-ordered"/>{t[state.sort]}<Icon name="chevron-down"/>
       </button>
       <Button icon="refresh" label={t.refreshAll} run={() => send({ type: 'refresh' })}/>
@@ -24,6 +24,8 @@ export function App(props: Props) {
     {!state.accounts.length && <div class="empty"><p>{t.empty}</p>
       <button class="primary" onClick={() => send({ type: 'addAccount' })}><Icon name="add"/>{t.add}</button>
     </div>}
-    {state.providers.map(p => <ProviderGroup key={p.id} {...props} provider={p}/>)}
+    <div class="providers">
+      {state.providers.map(p => <ProviderGroup key={p.id} {...props} provider={p}/>)}
+    </div>
   </main>
 }

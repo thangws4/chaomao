@@ -32,7 +32,7 @@ export function accountCommands(context: CommandContext) {
   async function blocked(provider: ProviderId) {
     const warning = providers.get(provider)?.isolationWarning?.()
     if (!warning) return false
-    const guide = l10n.t('Mở hướng dẫn')
+    const guide = l10n.t('Open guide')
     if (await window.showWarningMessage(l10n.t(warning), guide) === guide) await showGuide()
     return true
   }
@@ -46,7 +46,7 @@ export function accountCommands(context: CommandContext) {
       const cli = await adapter.detectCli(signal)
       context.onCliDetected(account.provider, !!cli)
       if (!cli) {
-        void window.showErrorMessage(l10n.t('Không tìm thấy CLI {0} trong PATH.', account.provider))
+        void window.showErrorMessage(l10n.t('Could not find the {0} CLI on PATH.', account.provider))
         return
       }
       if (!signal.aborted) await manager.open(account, adapter, { login, newTab, resume })
@@ -54,8 +54,8 @@ export function accountCommands(context: CommandContext) {
   }
 
   const inputLabel = (value: string) => window.showInputBox({
-    title: l10n.t('Tên tài khoản'), value,
-    validateInput: label => !label.trim() || /\p{Cc}/u.test(label) ? l10n.t('Nhập tên hợp lệ') : undefined
+    title: l10n.t('Account name'), value,
+    validateInput: label => !label.trim() || /\p{Cc}/u.test(label) ? l10n.t('Enter a valid name') : undefined
   })
 
   async function add() {
@@ -67,11 +67,11 @@ export function accountCommands(context: CommandContext) {
       }
       return options
     })
-    const selected = await window.showQuickPick(choices, { title: l10n.t('Chọn nhà cung cấp') })
+    const selected = await window.showQuickPick(choices, { title: l10n.t('Select a provider') })
     if (!selected || (!selected.system && await blocked(selected.provider))) return
     if (!selected.system && selected.provider === 'antigravity') {
-      const proceed = l10n.t('Tiếp tục')
-      if (await window.showWarningMessage(l10n.t('Chế độ thử nghiệm. agy và công cụ con dùng HOME riêng cho Git, SSH, cấu hình agy và MCP. Git được liên kết mặc định, SSH chỉ khi bật .ssh. Chỉ tiếp tục sau khi kiểm chứng cô lập.'),
+      const proceed = l10n.t('Continue')
+      if (await window.showWarningMessage(l10n.t('This mode is experimental. agy and its child tools use an isolated HOME for Git, SSH, agy configuration, and MCP. Git is linked by default; SSH is linked only if .ssh is enabled. Continue only after verifying isolation.'),
         { modal: true }, proceed) !== proceed) return
     }
     const label = await inputLabel(selected.system ? 'System default' : '')
@@ -83,15 +83,15 @@ export function accountCommands(context: CommandContext) {
   }
 
   async function remove(account: Account) {
-    const keep = l10n.t('Chỉ xóa khỏi danh sách')
-    const wipe = l10n.t('Xóa cả thư mục home (đăng xuất vĩnh viễn)')
+    const keep = l10n.t('Remove from list only')
+    const wipe = l10n.t('Also delete home folder (permanently sign out)')
     const action = await window.showWarningMessage(
-      l10n.t('Đóng các phiên chat, terminal và xóa tài khoản “{0}”?', account.label),
+      l10n.t('Close chats and terminals and remove the account “{0}”?', account.label),
       { modal: true }, keep, ...(account.isSystemDefault ? [] : [wipe]))
     const id = account.id
     if (!action || !store.get(id) || removing.has(id)) return
     if (opening.has(id)) {
-      void window.showWarningMessage(l10n.t('Terminal đang mở. Hãy thử lại khi lệnh đã khởi chạy.'))
+      void window.showWarningMessage(l10n.t('The terminal is still opening. Try again once the command has started.'))
       return
     }
     removing.add(id)
@@ -103,7 +103,7 @@ export function accountCommands(context: CommandContext) {
         await Promise.race([
           Promise.all([cancelIdentity(id), usage.cancel(id)]),
           new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(Object.assign(new Error('CLI chưa thoát'), { code: 'EBUSY' })), 3000)
+            timer = setTimeout(() => reject(Object.assign(new Error('CLI has not exited'), { code: 'EBUSY' })), 3000)
           })
         ])
       } finally { clearTimeout(timer) }
@@ -113,11 +113,11 @@ export function accountCommands(context: CommandContext) {
         if (signal.aborted) return
         if (account.provider !== 'antigravity') throw error
         if (!(error instanceof Error && error.message === 'ENOENT')) {
-          void window.showErrorMessage(l10n.t('Không dừng được máy chủ agy. Kiểm tra thư mục home và chạy lại agy server stop trong môi trường tài khoản.'))
+          void window.showErrorMessage(l10n.t('Could not stop the agy server. Check the home folder and run agy server stop again in the account environment.'))
           return
         }
-        const proceed = l10n.t('Vẫn xóa')
-        if (await window.showWarningMessage(l10n.t('Không tìm thấy agy để dừng máy chủ. Hãy chắc chắn máy chủ đã dừng trước khi xóa.'),
+        const proceed = l10n.t('Remove anyway')
+        if (await window.showWarningMessage(l10n.t('Could not find agy to stop the server. Make sure the server has stopped before removing the account.'),
           { modal: true }, proceed) !== proceed) return
       }
       if (action === wipe && !account.isSystemDefault) await removeAccountHome(root, account)
@@ -138,7 +138,7 @@ export function accountCommands(context: CommandContext) {
       }
       const choices = store.list().filter(a => action === 'remove' || providers.has(a.provider))
       if (!choices.length && !id) {
-        void window.showInformationMessage(l10n.t('Chưa có tài khoản. Dùng nút + để thêm tài khoản.'))
+        void window.showInformationMessage(l10n.t('No accounts yet. Use the + button to add one.'))
         return
       }
       const selected = id ? store.get(id) : await window.showQuickPick(choices.map(a => ({ ...a, description: providerNames[a.provider] })))
@@ -157,14 +157,14 @@ export function accountCommands(context: CommandContext) {
       } else await open(selected, action === 'login', newTab, resume)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
-      log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Lỗi thực hiện lệnh')))
+      log.write(action + ' — ' + (code ?? (error instanceof Error ? error.message : 'Command failed')))
       if (action === 'remove' && (code === 'EBUSY' || code === 'EPERM')) {
-        void window.showErrorMessage(l10n.t('Thư mục home đang bị khóa. Hãy đóng CLI và thử xóa lại.'))
+        void window.showErrorMessage(l10n.t('The home folder is locked. Close the CLI and try again.'))
         return
       }
       if (!signal.aborted) void window.showErrorMessage(action === 'remove' ?
-        l10n.t('Không thể xóa tài khoản. Kiểm tra terminal, quyền và đường dẫn homeRoot.') :
-        l10n.t('Không thể thực hiện lệnh. Kiểm tra CLI, thư mục home và Shell Integration.'))
+        l10n.t('Could not remove the account. Check the terminal, permissions, and homeRoot path.') :
+        l10n.t('Could not run the command. Check the CLI, home folder, and Shell Integration.'))
     }
   }
   return run

@@ -1,5 +1,5 @@
 import { l10n } from 'vscode'
-import { classifyQuota, record } from '../common'
+import { record } from '../common'
 
 export function noticeAccess(title: string, description?: string | null) {
   const text = title + '\n' + (description ?? '')
@@ -15,10 +15,9 @@ export function errorAccess(error: unknown) {
     typeof detail === 'string' ? detail : undefined)
   if (reason) return reason
   if (error.code === 401) return 'auth'
-  if (error.code === 429) return 'quota'
-  return classifyQuota(error)
+  if (error.code === -32003 || (record(error.data) && error.data.errorKind === 'quota_exhausted')) return 'quota'
 }
 
 export function eligibility() {
-  return l10n.t('Tài khoản chưa đủ điều kiện dùng Antigravity. Hãy kiểm tra quyền truy cập với Google hoặc mở phiên bằng tài khoản khác.')
+  return l10n.t('This account is not eligible for Antigravity. Check your access with Google or open a session with another account.')
 }

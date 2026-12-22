@@ -23,9 +23,9 @@ export class AntigravityAdapter implements ProviderAdapter {
   constructor(private readonly settings: AntigravitySettings) {}
 
   isolationWarning() {
-    if (process.platform === 'win32') return 'Tài khoản agy cô lập cần lệnh env trên POSIX. Hãy chọn Antigravity · System default.'
+    if (process.platform === 'win32') return 'Isolated agy accounts require the POSIX env command. Choose Antigravity · System default.'
     if (this.settings.isolatedAccounts() !== true) {
-      return 'Chưa xác minh agy lưu phiên riêng khi có keyring. Tài khoản cô lập đang tắt để bảo vệ phiên hiện tại. Hãy chọn Antigravity · System default hoặc xem hướng dẫn kiểm chứng.'
+      return 'agy session isolation with a keyring has not been verified. Isolated accounts are disabled to protect your current session. Choose Antigravity · System default or open the verification guide.'
     }
   }
 
@@ -80,13 +80,13 @@ export class AntigravityAdapter implements ProviderAdapter {
       signal.throwIfAborted()
       const missing = error instanceof Error && error.message === 'ENOENT'
       return { accountId, status: missing ? 'cli_missing' : 'error', windows: [], fetchedAt: Date.now(),
-        message: missing ? 'Không tìm thấy agy.' : 'Không kết nối được agy.' }
+        message: missing ? 'Could not find agy.' : 'Could not connect to agy.' }
     }
   }
 
   async beforeRemove(account: Account, signal: AbortSignal) {
     if (account.isSystemDefault) return
-    if (!account.homeDir) throw new Error('Thiếu home agy')
+    if (!account.homeDir) throw new Error('Missing agy home folder')
     try { await lstat(account.homeDir) }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
@@ -96,7 +96,7 @@ export class AntigravityAdapter implements ProviderAdapter {
     await ensureHome(account)
     const result = await exec('agy', ['server', 'stop'], { env: this.env(account, 'process'), signal })
     if (result.code !== 0 && !/no (?:running )?server|server is not running/i.test(result.stderr + '\n' + result.stdout)) {
-      throw new Error('Không dừng được máy chủ agy')
+      throw new Error('Could not stop the agy server')
     }
   }
 }

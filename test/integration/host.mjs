@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { responseImage } from '../fakes/responseImage.mjs'
 
 export const versions = process.env.VSCODE_VERSION ? [process.env.VSCODE_VERSION] : ['1.106.0', 'stable']
 
@@ -29,6 +30,10 @@ fi
 if [ "$1" = "--version" ] && [ "${cli}" = codex ] && [ -f "$HOME/version-failure" ]; then
   unlink "$HOME/version-failure"
   exit 1
+fi
+if [ -n "$FAKE_ROUTING" ] && [ "$1" = "--version" ]; then
+  case "${cli}" in claude) echo 2.1.330 ;; codex) echo 0.179.0 ;; *) echo 1.0.0 ;; esac
+  exit 0
 fi
 if [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi
 if [ "$1" = login ] && [ "${cli}" = codex ]; then
@@ -68,6 +73,7 @@ if [ "${cli}" = agy ] && [ "$1" = acp ]; then
   echo $$ >> "$HOME/agents"
   exec "$NODE_EXECUTABLE" "$FAKE_AGENT"
 fi
+if [ "${cli}" = claude ] && [ "$1" = plugin ] && [ -n "$FAKE_ROUTING" ]; then exec "$NODE_EXECUTABLE" "$(dirname "$FAKE_AGENT")/pluginCli.mjs" "$@"; fi
 if [ "$#" -ne 0 ]; then exit 1; fi
 if [ "\${CODEX_HOME+x}\${CLAUDE_CONFIG_DIR+x}" = "" ]; then echo PASS >> "$HOME/launch"; fi
 printf '\\033[36;1m  >_  ${cli}  \\033[0m  ·  Demo\\n\\n'
@@ -107,8 +113,11 @@ read -r input
     const development = await prepare(dir, executable)
     if (suite === 'suite.cjs') {
       await mkdir(dir('work'))
-      if (!process.env.INSTALLED_TEST) await checkBundles(executable, development, dir)
+      if (!process.env.INSTALLED_TEST && !process.env.READER_CAPTURE && !process.env.FAKE_ROUTING) await checkBundles(executable, development, dir)
       await writeFile(dir('work/sample.txt'), 'first\nsecond\nthird')
+      const png = Buffer.from(responseImage, 'base64')
+      await writeFile(dir('work/sample chart.png'), png)
+      await writeFile(dir('outside.png'), png)
       await writeFile(dir('work/sample.tmp'), '')
       for (const sub of ['node_modules/x', 'hidden-search', 'hidden-files', 'src/ChatPanel']) {
         await mkdir(dir('work', sub), { recursive: true })
@@ -130,13 +139,21 @@ read -r input
         const child = spawn(executable, [...launchArgs, '--no-sandbox', '--disable-updates', '--skip-welcome',
           '--skip-release-notes', ...(restricted ? [] : ['--disable-workspace-trust']), ...paths.map(p => '--extensionDevelopmentPath=' + p)],
         { stdio: 'ignore', detached: true, env: { ...process.env, RESTRICTED: restricted ? '1' : '' } })
-        const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 150000)
+        const timer = setTimeout(() => { if (child.pid) process.kill(-child.pid, 'SIGKILL') }, 240000)
         try {
           await once(child, 'close')
           const result = await readFile(dir('result'), 'utf8').catch(() => 'Không có kết quả từ Extension Host')
           if (!result.startsWith('PASS ')) throw new Error(result)
           if (restricted) {
             console.log(result + ' · Restricted Mode')
+            continue
+          }
+          if (process.env.FAKE_ROUTING || process.env.ROUTING_SMOKE) {
+            console.log(result + (process.env.INSTALLED_TEST ? ' VSIX smoke' : ' routing · fake ACP · 320/480'))
+            continue
+          }
+          if (process.env.READER_CAPTURE) {
+            console.log(result + ' · Reader · slash commands · model · 320/480 · dark/light/contrast/custom · reduced motion')
             continue
           }
           console.log(result + (process.env.INSTALLED_TEST ? ' VSIX' : ' source') +

@@ -12,8 +12,8 @@ function steps(input: unknown) {
   for (const step of input.steps) {
     if (!record(step) || typeof step.title !== 'string') return
     const status = step.status === 'done' ? 'completed' : step.status === 'in_progress' ? 'in_progress' : 'pending'
-    const content = step.status === 'failed' ? l10n.t('Thất bại · {0}', step.title) :
-      step.status === 'skipped' ? l10n.t('Đã bỏ qua · {0}', step.title) : step.title
+    const content = step.status === 'failed' ? l10n.t('Failed · {0}', step.title) :
+      step.status === 'skipped' ? l10n.t('Skipped · {0}', step.title) : step.title
     entries.push({ content, priority: 'medium', status })
   }
   return entries
@@ -22,13 +22,13 @@ function steps(input: unknown) {
 export const antigravity: Agent = (cli, _bundle, env) => {
   // The v1 terminal opt-in does not establish isolation for ACP (M2).
   if (env.HOME != null || env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE != null) {
-    throw new LaunchError(l10n.t('Chat Antigravity chỉ hỗ trợ System default.'))
+    throw new LaunchError(l10n.t('Antigravity chat only supports System default.'))
   }
   const subagents = new Subagents()
   const stepTools = new Set<string>()
   return {
     file: cli, args: ['acp'], mode: 'default', env,
-    allowedModes: ['default', 'plan'],
+    allowedModes: ['default', 'accept-edits', 'plan'],
     permissionMode(tool, option) {
       if (tool.kind !== 'switch_mode') return
       if (option.kind !== 'allow_once') return null

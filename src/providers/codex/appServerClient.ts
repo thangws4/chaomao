@@ -17,7 +17,18 @@ interface Result {
   limits?: GetAccountRateLimitsResponse
 }
 
-export async function readCodex(env: Env, signal: AbortSignal, mode: 'identity' | 'usage'): Promise<Result> {
+type Setting = { keyPath: string; value: boolean }
+
+export function readCodex(env: Env, signal: AbortSignal, mode: 'identity' | 'usage') {
+  return open(env, signal, mode)
+}
+
+/** Codex edits its own config.toml, so comments and other settings stay. */
+export async function writeCodexConfig(env: Env, signal: AbortSignal, keyPath: string, value: boolean) {
+  await open(env, signal, { keyPath, value })
+}
+
+async function open(env: Env, signal: AbortSignal, mode: 'identity' | 'usage' | Setting): Promise<Result> {
   signal.throwIfAborted()
   const session = new AbortController()
   const abort = () => session.abort(new Error('Aborted'))
@@ -37,7 +48,7 @@ export async function readCodex(env: Env, signal: AbortSignal, mode: 'identity' 
   }
 }
 
-function exchange(env: Env, signal: AbortSignal, mode: 'identity' | 'usage') {
+function exchange(env: Env, signal: AbortSignal, mode: 'identity' | 'usage' | Setting) {
   const child = spawnCli('codex', ['app-server'], env)
   return new Promise<Result>((resolve, reject) => {
     let finished = false
@@ -45,8 +56,8 @@ function exchange(env: Env, signal: AbortSignal, mode: 'identity' | 'usage') {
     let account: Result['account'] = null
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
     const abort = () => finish(signal.reason)
-    const disconnected = () => finish(new Error('Codex đã đóng kết nối'))
-    const invalid = () => finish(new CodexError('unavailable', 'Phản hồi Codex không hợp lệ'))
+    const disconnected = () => finish(new Error('Codex closed the connection'))
+    const invalid = () => finish(new CodexError('unavailable', 'Invalid Codex response'))
 
     function finish(error?: Error, limits?: Result['limits']) {
       if (finished) return
@@ -85,9 +96,14 @@ function exchange(env: Env, signal: AbortSignal, mode: 'identity' | 'usage') {
         switch (expected++) {
           case 1:
             send({ method: 'initialized' } satisfies ClientNotification)
+            if (typeof mode === 'object') {
+              send({ method: 'config/value/write', id: 2, params: { ...mode, mergeStrategy: 'upsert' } })
+              break
+            }
             send({ method: 'account/read', id: 2, params: { refreshToken: false } satisfies GetAccountParams })
             break
           case 2:
+            if (typeof mode === 'object') return finish()
             account = (result as GetAccountResponse).account
             if (account !== null && typeof account?.type !== 'string') return invalid()
             if (mode === 'identity' || !account || account.type !== 'chatgpt') return finish()

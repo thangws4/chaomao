@@ -41,14 +41,14 @@ export class ClaudeAdapter implements ProviderAdapter {
       if (code !== 0 || status?.loggedIn !== true) throw new Error()
       return { email: typeof status.email === 'string' ? status.email : undefined,
         plan: safeName(status.planTier) ?? safeName(status.subscriptionType) }
-    } catch { throw new Error('Không đọc được trạng thái đăng nhập Claude') }
+    } catch { throw new Error('Could not read Claude sign-in status') }
   }
 
   async fetchUsage(account: Account, signal: AbortSignal, manual = false): Promise<UsageSnapshot> {
     const accountId = account.id
     const status = (status: UsageStatus, message?: string): UsageSnapshot =>
       ({ accountId, fetchedAt: Date.now(), windows: [], status, message })
-    const expired = () => status('token_expired', 'Phiên Claude hết hạn. Hãy mở terminal để làm mới.')
+    const expired = () => status('token_expired', 'Your Claude session expired. Open a terminal to refresh it.')
     try {
       const dir = await ensureHome(account)
       const credential = await readCredentials(dir, signal)
@@ -79,7 +79,7 @@ export class ClaudeAdapter implements ProviderAdapter {
       return { ...parseUsage(accountId, body), plan }
     } catch {
       signal.throwIfAborted()
-      return status('error', 'Không đọc được hạn mức Claude. Kiểm tra credential và kết nối mạng.')
+      return status('error', 'Could not read Claude usage. Check your credentials and network connection.')
     }
   }
 }

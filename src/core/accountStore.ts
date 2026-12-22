@@ -19,15 +19,15 @@ function normalize(accounts: Account[], root: string, invalid?: (a: Account) => 
   function accept({ id, provider, label, isSystemDefault, homeDir, identity, createdAt }: Account) {
     if (typeof id !== 'string' || typeof label !== 'string' || /\p{Cc}/u.test(label) ||
         (identity?.plan !== undefined && typeof identity.plan !== 'string') ||
-        (identity?.email !== undefined && typeof identity.email !== 'string')) throw new Error('Metadata không hợp lệ')
+        (identity?.email !== undefined && typeof identity.email !== 'string')) throw new Error('Invalid metadata')
     const path = accountPath(root, provider, id)
     if (ids.has(id) || (isSystemDefault && defaults.has(provider)) || !label.trim() ||
         typeof isSystemDefault !== 'boolean' || !Number.isFinite(createdAt)) {
-      throw new Error('Dữ liệu tài khoản không hợp lệ')
+      throw new Error('Invalid account data')
     }
     if (!isSystemDefault && homeDir !== undefined &&
         (!isAbsolute(homeDir) || basename(homeDir) !== id || basename(dirname(homeDir)) !== provider)) {
-      throw new Error('Sai đường dẫn home tài khoản')
+      throw new Error('Invalid account home path')
     }
     ids.add(id)
     if (isSystemDefault) defaults.add(provider)
@@ -59,7 +59,7 @@ export class AccountStore {
     const raw = state.get<Saved | Account[]>(key)
     const data = Array.isArray(raw) ? { version: 0, accounts: raw } : raw
     if (data !== undefined && (!data || ![0, 1].includes(data.version) || !Array.isArray(data.accounts))) {
-      throw new Error('Kho tài khoản hỏng hoặc phiên bản chưa hỗ trợ. Dữ liệu được giữ nguyên.')
+      throw new Error('The account store is corrupt or uses an unsupported version. Existing data was kept.')
     }
     const sorted = (data?.accounts ?? []).map((item, index) =>
       ({ item, order: Number.isFinite(item?.order) ? item.order : index }))
@@ -112,7 +112,7 @@ export class AccountStore {
   update(id: string, patch: Partial<Pick<Account, 'label' | 'identity'>>) {
     return this.change(items => {
       const item = items.find(a => a.id === id)
-      if (!item) throw new Error('Không tìm thấy tài khoản')
+      if (!item) throw new Error('Account not found')
       if (patch.label !== undefined) item.label = patch.label
       if ('identity' in patch) item.identity = patch.identity
       return items
@@ -125,7 +125,7 @@ export class AccountStore {
     return this.change(items => {
       const byId = new Map(items.map(a => [a.id, a]))
       if (ids.length !== items.length || new Set(ids).size !== items.length ||
-          ids.some(id => !byId.has(id))) throw new Error('Thứ tự không hợp lệ')
+          ids.some(id => !byId.has(id))) throw new Error('Invalid account order')
       return ids.map(id => byId.get(id)!)
     })
   }

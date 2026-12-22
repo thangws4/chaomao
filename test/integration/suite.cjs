@@ -14,7 +14,9 @@ async function until(read, message = 'Thiếu terminal ở cột hai hoặc bi�
   assert.fail(message)
 }
 const interact = action => promisify(execFile)(process.env.NODE_EXECUTABLE,
-  [path.join(__dirname, 'interact.mjs'), action], { timeout: 16000 })
+  [path.join(__dirname, 'interact.mjs'), action], {
+    timeout: process.env.FAKE_ROUTING ? 60000 : action === 'chat-ui-commands.mjs' ? 60000 : 16000
+  })
 const command = vscode.commands.executeCommand
 async function choose(name, action) {
   await Promise.all([command('agentAccounts.' + name), interact(action)])
@@ -31,11 +33,13 @@ exports.run = async () => {
     const guide = fs.readFileSync(path.join(extension.extensionPath, 'readme.md'), 'utf8')
     assert.match(guide, /Agent Chat/)
     for (const name of ['claude', 'codex']) assert.ok(files.includes('dist/agents/' + name + '.mjs'))
+    assert.ok(files.includes('dist/webview/diagram.html'), 'Missing bundled Mermaid renderer')
+    for (const font of ['Geist', 'IoskeleyMono']) assert.ok(files.includes('webview/fonts/' + font + '-OFL.txt'))
     assert.doesNotMatch(guide, /docs\/reviews\//)
     assert.deepEqual(files.filter(file => file.endsWith('.png')), ['media/icon.png'])
     const notices = fs.readFileSync(path.join(extension.extensionPath, 'ThirdPartyNotices.txt'), 'utf8')
     for (const name of ['@agentclientprotocol/sdk', 'claude-agent-acp', 'codex-acp', 'claude-agent-sdk',
-      'markdown-it', 'highlight.js', 'entities', 'linkify-it', 'mdurl', 'uc.micro', 'punycode.js']) {
+      'markdown-it', 'highlight.js', 'entities', 'linkify-it', 'mdurl', 'uc.micro', 'punycode.js', '@mermaid-js/tiny']) {
       assert.ok(notices.includes(name), 'Thiếu thông báo giấy phép ' + name)
     }
     assert.ok(extension.extensionPath.startsWith(path.join(process.env.HOME, 'extensions') + path.sep))
@@ -47,11 +51,51 @@ exports.run = async () => {
     await command('agentAccounts.chatView.focus')
     await interact('restricted')
     assert.equal(fs.existsSync(path.join(process.env.HOME, 'cli-called')), false)
+    if (process.env.FAKE_ROUTING || process.env.ROUTING_SMOKE) return
     await command('workbench.trust.manage')
     await interact('grant-trust')
     await until(() => vscode.workspace.isTrusted, 'Workspace chưa được tin cậy')
     await command('agentAccounts.chatView.focus')
     await interact('removed')
+    return
+  }
+  if (process.env.FAKE_ROUTING) {
+    const marker = path.join(process.env.HOME, 'reload-routing')
+    if (fs.existsSync(marker)) {
+      await command('agentAccounts.chatView.focus')
+      await interact('routing-reload')
+      await command('agentAccounts.openChat', process.env.ROUTING_FIRST)
+      await interact('chat-claude-review.mjs')
+      return
+    }
+    await command('agentAccounts.openChat', process.env.ROUTING_FIRST)
+    await command('notifications.clearAll')
+    await interact('routing')
+    await command('agentAccounts.openChat', process.env.ROUTING_FIRST)
+    await interact('routing-empty')
+    fs.writeFileSync(marker, '')
+    void command('workbench.action.reloadWindow')
+    await new Promise((_, reject) => setTimeout(() => reject(new Error('Reload timeout')), 20000))
+  }
+  if (process.env.ROUTING_SMOKE) {
+    await command('agentAccounts.sidebar.focus')
+    await choose('addAccount', 'agy')
+    await choose('openChat', 'pick-chat')
+    await interact('chat')
+    await until(() => vscode.window.activeTextEditor?.document.uri.fsPath === path.join(process.env.HOME, 'work/sample.txt') &&
+      vscode.window.activeTextEditor.selection.active.line === 1, 'Sai liên kết tệp và dòng')
+    await command('agentAccounts.sidebar.focus')
+    await choose('remove', 'remove')
+    await interact('removed')
+    return
+  }
+  if (process.env.READER_CAPTURE) {
+    await choose('addAccount', 'agy')
+    await choose('openChat', 'pick-chat')
+    await require('./chat-ui-commands.cjs').run({ vscode, interact, command })
+    await interact('chat-ui-commands.mjs')
+    assert.equal(await vscode.env.clipboard.readText(), 'First, read **the timer**.\n\nThen run `pnpm test`.')
+    await choose('remove', 'remove-chat')
     return
   }
   const chat = require('./chat.cjs')

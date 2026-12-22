@@ -7,25 +7,25 @@ import { notification, quota } from './usage'
 import type { Agent } from '../../agents'
 
 export class MissingNode extends LaunchError {
-  constructor() { super(l10n.t('Codex cài bằng npm cần node trong PATH của VS Code.')) }
+  constructor() { super(l10n.t('Codex installed via npm requires node in the VS Code PATH.')) }
 }
 
 export const codex: Agent = (cli, bundle, env, version) => {
   const steps = new Set<string>()
   let turn = 0
-  let exhausted = false
   return {
     file: process.execPath, args: [bundle], mode: 'read-only',
+    allowedModes: ['read-only', 'workspace-write', 'agent'],
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CODEX_PATH: cli },
-    notice: version && version !== '0.179.0' ? l10n.t('Bản Codex này khác bản 0.179.0 đã kiểm thử với adapter.') : undefined,
+    notice: version && version !== '0.179.0' ? l10n.t('This Codex version differs from version 0.179.0, which was tested with the adapter.') : undefined,
     classify: error => quota(error) ? 'quota' : undefined,
     // 2.16.1 can report read-only but omit sandbox and reviewer at turn/start
     // until set_mode clears restoredPermissions, including after session/load.
-    confirmMode: true,
+    confirmMode: true, questions: true, newConversationMode: 'agent',
     mapUpdate: update => mapUpdate(update, steps),
     observe(event, sink) {
       if (event.type === 'notification') {
-        exhausted = notification(event.method, event.params, sink, exhausted) ?? exhausted
+        notification(event.method, event.params, sink)
       }
       if (event.type === 'update' && event.update.sessionUpdate === 'session_info_update') {
         thread(event.update._meta?.codex, sink, 'codex-error-' + turn)

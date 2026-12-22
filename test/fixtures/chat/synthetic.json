@@ -7,7 +7,7 @@
     "content": [{ "type": "diff", "path": "sample.txt", "oldText": "one", "newText": "two" }] },
   "auth": { "method": "auth/status_update", "params": { "state": "authenticated", "accounts": [{ "label": "private-label", "active": true, "email": "private-mail", "organization": "private-org", "_meta": { "claudeCode": { "kind": "account", "plan": "pro" } } }] } },
   "legacy": { "method": "_auth/status_update", "params": { "authStatus": { "kind": "account", "label": "private-label", "account": { "email": "private-mail", "organization": "private-org", "plan": "pro" } } } },
-  "quota": { "code": -32001, "message": "quota exceeded (private detail)" },
+  "quota": { "code": -32003, "message": "quota exceeded (private detail)" },
   "login": { "code": -32000, "message": "Authentication required" },
   "retry": { "sessionUpdate": "session_info_update", "_meta": { "codex": { "error": { "message": "private detail", "willRetry": true } } } }
 }

@@ -8,8 +8,8 @@ export async function run({ contexts, evaluate, until }) {
   }
   assert.ok(chat && sidebar, 'Thiếu chat hoặc sidebar Codex')
   const body = 'document.body.innerText'
-  const ready = body + '.includes("Sẵn sàng")'
-  await until(ready + ' && ' + body + '.includes("Chỉ đọc")', 'Codex chưa ở chế độ chỉ đọc', chat)
+  const ready = body + '.includes("Ready")'
+  await until(ready + ' && ' + body + '.includes("Read-only")', 'Codex chưa ở chế độ chỉ đọc', chat)
   const submit = text => evaluate(`(() => {
     const input = document.querySelector('textarea')
     input.value = ${JSON.stringify(text)}
@@ -22,7 +22,7 @@ export async function run({ contexts, evaluate, until }) {
   await evaluate('document.querySelector(".plan .step[aria-expanded=false]")?.click()', chat)
   await until(body + '.includes("Codex C3") && !!' + always, 'Không nhận plan và quyền từ adapter', chat)
   await evaluate(always + '.click()', chat)
-  const confirm = `[...document.querySelectorAll('[role="button"],button')].find(b => b.textContent.includes('Luôn cho phép'))`
+  const confirm = `[...document.querySelectorAll('[role="button"],button')].find(b => b.textContent.includes('Always allow'))`
   await until('!!' + confirm, 'Thiếu xác nhận của VS Code cho execpolicy')
   await evaluate(confirm + '.click()')
   await until(ready, 'Không trả đúng quyết định execpolicy', chat)

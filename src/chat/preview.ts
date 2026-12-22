@@ -8,6 +8,10 @@ export function displayText(text: string) {
 
 // Filter both complete versions before selecting lines. Preserve line breaks
 // so that redactions never shift the coordinates supplied by diffLines.
+export function excerpt(text: string) {
+  return safeLines(text).join('\n')
+}
+
 function safeLines(text: string) {
   return displayText(text)
     .replace(/-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\r\n]*PRIVATE KEY-----|$)/g,

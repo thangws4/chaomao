@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { commands, env, Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { commands, Uri, l10n, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { validate, type ClientMessage, type HostMessage, type StateMessage } from './protocol'
 import { sidebarStrings } from './strings'
 
@@ -27,7 +27,8 @@ export class SidebarProvider implements WebviewViewProvider {
       if (!this.state || !validate(message, this.state())) return
       if (message.type === 'focus') return focus(view.visible && message.focused)
       if (message.type === 'ready') {
-        void webview.postMessage({ type: 'init', strings: sidebarStrings(), language: env.language } satisfies HostMessage)
+        const strings = sidebarStrings()
+        void webview.postMessage({ type: 'init', strings, language: strings.relativeLanguage } satisfies HostMessage)
         this.update()
       } else this.action?.(message)
     })
@@ -43,13 +44,13 @@ export class SidebarProvider implements WebviewViewProvider {
     const nonce = randomBytes(24).toString('base64')
     const source = webview.cspSource
     const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-    const empty = escape(this.failure ?? l10n.t('Đang tải…'))
+    const empty = escape(this.failure ?? l10n.t('Loading…'))
     webview.html = `<!doctype html>
-<html lang="vi"><head>
+<html lang="en"><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${source}; style-src ${source}; font-src ${source}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${resource('main.css')}">
-</head><body>${this.warnings.length ? `<p role="status">${l10n.t("Phát hiện biến môi trường kế thừa")} — ${escape(this.warnings.join(", "))}</p>` : ""}<div id="root">${empty}</div>
+</head><body>${this.warnings.length ? `<p role="status">${l10n.t("Inherited environment variables detected")} — ${escape(this.warnings.join(", "))}</p>` : ""}<div id="root">${empty}</div>
 ${this.failure ? '' : `<script nonce="${nonce}" src="${resource('main.js')}"></script>`}</body></html>`
   }
 }

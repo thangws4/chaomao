@@ -27,7 +27,7 @@ it('xếp theo mức cao nhất, loại bucket tắt, phân biệt 0% và thiế
   expect(move(accounts, accounts[0], -1)).toBeUndefined()
 })
 it('tick theo độ lệch đồng hồ host, đổi nhóm được giữ qua snapshot mới, xóa dữ liệu cũ', () => {
-  const initial: Model = { language: 'vi', collapsed: [], offset: 0, now: 0 }
+  const initial: Model = { language: 'en', collapsed: [], offset: 0, now: 0 }
   const first = reduce(initial, { type: 'receive', at: 42, message: state })
   const folded = reduce(first, { type: 'toggle', provider: 'claude' })
   expect(reduce(folded, { type: 'tick', at: 30042 }).now).toBe(31234)
@@ -38,10 +38,10 @@ it('tick theo độ lệch đồng hồ host, đổi nhóm được giữ qua sn
   expect(first.collapsed).toEqual([])
 })
 it('đếm ngược làm tròn lên, giữ giờ địa phương và không báo cạn sớm', () => {
-  const units = { day: 'n', hour: 'g', minute: 'p' }
-  expect([1, -1, 3900000, 7980000].map(ms => countdown(ms, units))).toEqual(['1p','0p','1g 05p','2g 13p'])
-  expect(countdown(24 * 3600000, units)).toBe('1n 00g')
-  expect(countdown(123 * 3600000, units)).toBe('5n 03g')
+  const units = { day: 'd', hour: 'h', minute: 'm' }
+  expect([1, -1, 3900000, 7980000].map(ms => countdown(ms, units))).toEqual(['1m','0m','1h 05m','2h 13m'])
+  expect(countdown(24 * 3600000, units)).toBe('1d 00h')
+  expect(countdown(123 * 3600000, units)).toBe('5d 03h')
   expect([0, 33.8, 99.99, 104].map(percent)).toEqual(['0%', '34%', '99%', '100%'])
 })
 it('qua nửa đêm thêm ngày địa phương ngay cả khi chỉ còn vài phút', () => {
@@ -52,8 +52,8 @@ it('qua nửa đêm thêm ngày địa phương ngay cả khi chỉ còn vài ph
   expect(localTime(next, now, 'invalid_locale')).not.toBe('00:05')
 })
 it('đổi đơn vị tuổi dữ liệu theo số phút, giờ và ngày đã qua', () => {
-  expect([59, 60, 1439, 4320].map(m => relativeAge(m * 60_000, 'vi'))).toEqual([
-    '59 phút trước', '1 giờ trước', '23 giờ trước', '3 ngày trước'
+  expect([59, 60, 1439, 4320].map(m => relativeAge(m * 60_000, 'en'))).toEqual([
+    '59 minutes ago', '1 hour ago', '23 hours ago', '3 days ago'
   ])
 })
 it('chỉ báo đang tải ở lần đầu và giữ cả trạng thái lỗi trong lúc cập nhật', () => {

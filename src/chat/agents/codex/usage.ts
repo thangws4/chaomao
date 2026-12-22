@@ -28,7 +28,7 @@ function reset(value: unknown) {
   return ms > 0 && ms <= 8.64e15 ? ms : undefined
 }
 
-export function notification(method: string, params: unknown, sink: AgentSink, exhausted: boolean) {
+export function notification(method: string, params: unknown, sink: AgentSink) {
   if (!record(params)) return
   if (method === '_auth/status_update') {
     const status = params.authStatus
@@ -55,11 +55,9 @@ export function notification(method: string, params: unknown, sink: AgentSink, e
     }
     if (windows.length) sink.usage({ windows })
   }
-  if (!exhausted && pool.state === 'exhausted') sink.put({ kind: 'error', retryable: false, message: quotaMessage() }, 'codex-limit')
-  if (typeof pool.state === 'string') return pool.state === 'exhausted'
 }
 
-export const quotaMessage = () => l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.')
+export const quotaMessage = () => l10n.t('Usage limit reached. You can choose another account.')
 
 export function quota(error: unknown) {
   if (!record(error)) return false

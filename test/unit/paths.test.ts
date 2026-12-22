@@ -66,8 +66,8 @@ it('từ chối hard link credential mang tên cấu hình hợp lệ của cả
     await writeFile(join(source, file), '{}')
     await link(join(source, file), join(source, alias))
   }
-  await expect(mirrorCodexConfig(source, dest)).rejects.toThrow(/liên kết cứng/)
-  await expect(linkConfig('claude', source, dest, 'settings.json')).rejects.toThrow(/liên kết cứng/)
+  await expect(mirrorCodexConfig(source, dest)).rejects.toThrow(/hard link/)
+  await expect(linkConfig('claude', source, dest, 'settings.json')).rejects.toThrow(/hard link/)
   await expect(lstat(dest)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
@@ -78,7 +78,7 @@ it.skipIf(process.platform === 'win32')('không sao chép config.toml trỏ vào
     await mkdir(join(dir, path, '..'), { recursive: true })
     await writeFile(join(dir, path), '{}')
     await symlink(path, join(dir, 'config.toml'))
-    await expect(mirrorCodexConfig(dir, dest)).rejects.toThrow(/dữ liệu riêng/)
+    await expect(mirrorCodexConfig(dir, dest)).rejects.toThrow(/private data/)
     await expect(lstat(dest)).rejects.toMatchObject({ code: 'ENOENT' })
   }
 })

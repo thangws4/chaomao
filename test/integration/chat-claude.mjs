@@ -16,7 +16,7 @@ export async function run({ until, picker, enter, send, contexts, evaluate }) {
       await enter()
     } else if (stage === 'remove') {
       const button = `[...document.querySelectorAll('[role="button"],button')]
-        .find(b => b.textContent.includes('Chỉ xóa khỏi danh sách'))`
+        .find(b => b.textContent.includes('Remove from list only'))`
       await until('!!' + button, 'Thiếu xác nhận xóa Claude')
       await evaluate(button + '.click()')
     }
@@ -34,7 +34,7 @@ export async function run({ until, picker, enter, send, contexts, evaluate }) {
     return
   }
   assert.ok(sidebar, 'Không thấy sidebar')
-  await until('[...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.startsWith("Claude · C2")) && document.body.innerText.includes("Sẵn sàng")',
+  await until('[...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.startsWith("Claude · C2")) && document.body.innerText.includes("Ready")',
     'Không mở được adapter Claude', frame)
   await evaluate(`(() => {
     const input = document.querySelector('textarea')
@@ -42,9 +42,11 @@ export async function run({ until, picker, enter, send, contexts, evaluate }) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })()`, frame)
   await evaluate(`document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))`, frame)
-  await until('document.body.innerText.includes("Claude ready") && document.body.innerText.includes("Sẵn sàng")',
+  await until('document.body.innerText.includes("Claude ready") && document.body.innerText.includes("Ready")',
     'Không nhận được phản hồi từ adapter Claude', frame)
   await until(`[...document.querySelectorAll("article")].some(a => a.innerText.includes('C2') &&
     a.querySelector('.plan')?.textContent === 'pro' && a.querySelector('progress')?.value === 83)`,
   'Hạn mức Claude chưa cập nhật ở sidebar', sidebar)
+  assert.equal(await evaluate('document.querySelectorAll("header progress").length', frame), 0,
+    'Hạn mức bị lặp lại ở thanh chat')
 }

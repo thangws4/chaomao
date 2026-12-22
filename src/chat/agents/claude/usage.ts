@@ -22,7 +22,7 @@ function auth(params: Record<string, unknown>, sink: AgentSink) {
   if (params.state === 'unauthenticated' || kind === 'none') return sink.login()
   // A configured apiKeyHelper can override an existing subscription login.
   if (kind === 'api_key' || kind === 'gateway' || kind === 'external') {
-    return sink.fail(l10n.t('Chat cần gói Claude. Hãy kiểm tra cấu hình API key hoặc nguồn đăng nhập bên ngoài của CLI.'))
+    return sink.fail(l10n.t('Chat requires a Claude subscription. Check the API key configuration or external credentials used by the CLI.'))
   }
   if (kind !== 'account') return
   const account = record(legacy) ? legacy.account : meta
@@ -44,7 +44,6 @@ export class ClaudeUsage {
   private readonly windows = new Map<string, UsageWindow>()
   private size = 0
   private measured = false
-  private rejected = false
 
   private meter(source: unknown, percent: unknown, time: unknown) {
     const key = source === 'overage' ? 'extra_usage' : source
@@ -104,7 +103,6 @@ export class ClaudeUsage {
   update(update: Extract<SessionUpdate, { sessionUpdate: 'usage_update' }>, sink: AgentSink) {
     const rate = update._meta?.['_claude/rateLimit']
     if (record(rate)) {
-      this.rejected = rate.status === 'rejected' && rate.isUsingOverage !== true
       this.rateLimit(rate, sink)
     }
     if (!tokens(update.used) || !tokens(update.size) || !update.size) return
@@ -114,12 +112,7 @@ export class ClaudeUsage {
   }
 
   endTurn(result: PromptResponse | undefined, sink: AgentSink) {
-    // A JSON-RPC error is rendered by Session.classify. Only add an item
-    // here when a rejection arrived on an otherwise successful response.
-    if (this.rejected && result?.stopReason === 'end_turn') {
-      sink.put({ kind: 'error', retryable: true, message: l10n.t('Đã đạt hạn mức. Mở phiên mới bằng tài khoản khác.') })
-    }
-    this.rejected = false
+    // Usage snapshots never turn a successful prompt into an error.
     // A tool loop can bill multiple inputs. Prefer the last context snapshot
     // over the turn total, and never add model_usage (includes child agents).
     if (!this.measured && result?.stopReason === 'end_turn') {

@@ -1,4 +1,4 @@
-import { env, window, StatusBarAlignment, type Disposable } from 'vscode'
+import { window, StatusBarAlignment, type Disposable } from 'vscode'
 import { providerNames, type UsageSnapshot } from '../core/types'
 import { percent, countdown, windowLabel, detail, resetLabel } from '../../webview/format'
 import type { StateMessage } from './protocol'
@@ -27,7 +27,7 @@ export function statusBar(state: () => StateMessage, active: () => string | unde
     item.text = '$(pulse) ' + title + ' ' + amount + remaining
     item.tooltip = [title, ...(s.status === 'ok' ? [] : [text.statuses[s.status]]), ...s.windows.map(limit =>
       [windowLabel(limit, text.duration), detail(limit, text),
-        limit.resetsAt && resetLabel(limit.resetsAt, now, env.language, text)].filter(Boolean).join(' · '))].join('\n')
+        limit.resetsAt && resetLabel(limit.resetsAt, now, text.relativeLanguage, text)].filter(Boolean).join(' · '))].join('\n')
     item.show()
   }
   const tick = setInterval(update, 30000)

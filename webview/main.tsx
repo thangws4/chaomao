@@ -7,6 +7,7 @@ import { App } from './App'
 import { reduce } from './state'
 import '@vscode/codicons/dist/codicon.css'
 import './styles.css'
+import './action-menu.css'
 
 declare function acquireVsCodeApi(): {
   postMessage(message: ClientMessage): void
@@ -18,7 +19,7 @@ const send = (message: ClientMessage) => api.postMessage(message)
 
 function Sidebar() {
   const [model, dispatch] = useReducer(reduce, {
-    language: 'vi', collapsed: api.getState() ?? [], now: 0, offset: 0
+    language: 'en', collapsed: api.getState() ?? [], now: 0, offset: 0
   })
   useEffect(() => {
     const receive = ({ data }: MessageEvent<HostMessage>) => {

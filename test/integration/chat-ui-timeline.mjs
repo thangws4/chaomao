@@ -21,24 +21,29 @@ export async function run({ contexts, evaluate, until }) {
     await check('!!document.querySelector(".send:enabled")', 'Không gửi được ' + text)
     await click('.send')
   }
-  await check('document.querySelector(".editor")?.textContent.includes("sample.txt:2")', 'Sai chip vùng chọn')
+  await check(idle, 'Chat has not opened')
+  assert.ok(await run(`![...document.querySelectorAll('footer .toolbar button')].some(
+    button => button.getAttribute('aria-label')?.includes('sample.txt'))`), 'The active file still appears in the composer')
+  await click('.more')
   await click('.history')
   await check('document.querySelector("dialog[open] .record")?.textContent.includes("History")', 'Thiếu phiên trong lịch sử')
   assert.equal(await run('document.querySelectorAll(".record").length'), 1, 'Lộ phiên ngoài thư mục')
   await click('.record')
   await check('!document.querySelector("dialog[open]")', 'Chưa đóng lịch sử')
-  await run(`(() => {
-    const el = document.querySelector('footer .mode')
-    el.value = 'plan'
-    el.dispatchEvent(new Event('change', { bubbles: true }))
-  })()`)
-  await check('document.querySelector("footer .mode").title.includes("Kế hoạch") && document.querySelector("footer .mode").value === "plan"', 'Sai chế độ')
-  assert.equal(await run('document.querySelectorAll("footer .mode option").length'), 2, 'Lộ chế độ auto')
-  await run(`(() => {
-    const el = document.querySelector('.model')
-    el.value = 'large'
-    el.dispatchEvent(new Event('change', { bubbles: true }))
-  })()`)
+  const openMode = async () => {
+    await type('/mode')
+    await key('Enter')
+    await check('document.querySelectorAll("#settings-list button").length === 2', 'Lộ chế độ auto')
+  }
+  await openMode()
+  await click('#settings-list button:last-child')
+  await check('document.querySelector(".mode-chip:enabled span")?.textContent === "Plan"', 'CLI chưa xác nhận chế độ Kế hoạch')
+  await openMode()
+  await check('document.querySelector("#settings-list [aria-selected=true] .mode-caption > span")?.textContent === "Plan"', 'Sai chế độ')
+  await key('Escape')
+  await click('.model')
+  await check('document.querySelector("#settings-list button[title=Large]")?.textContent === "Large"', 'Thiếu mô hình')
+  await click('#settings-list button[title=Large]')
   await run(`window.addEventListener('message', e => {
     if (e.data.type === 'patch') {
       window.lastPatch = e.data
@@ -49,18 +54,24 @@ export async function run({ contexts, evaluate, until }) {
     }
     if (e.data.type === 'submitted') window.lastSubmitted = e.data
   })`)
-  await check('document.querySelector(".model").title === "Large"', "Host chưa đổi mô hình")
+  await check('document.querySelector(".model-name").textContent === "Large"', "Host chưa đổi mô hình")
   await prompt('ui-header')
-  await check('document.querySelector(".context")?.textContent.includes("25%") && document.querySelector(".model").value === "large"', 'Sai mô hình hoặc ngữ cảnh')
-  // Simulate a malformed file chip reaching the host. Rejection must release the draft.
+  await check('document.querySelector(".context")?.textContent.includes("25%") && document.querySelector(".model-name").textContent === "Large"', 'Sai mô hình hoặc ngữ cảnh')
+  await type('')
+  await click('.attach')
+  await check('document.querySelector("textarea").value === "@"', 'The attachment button did not open the file picker')
+  await type('@sam')
+  await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
+  // Simulate a stale picker result for a file that no longer exists.
   await run(`window.dispatchEvent(new MessageEvent('message', { data: {
-    type: 'editor', tab: window.lastPatch.active, file: { type: 'file', path: '../outside' }
+    type: 'files', tab: window.lastPatch.active, query: 'sam', files: [{ type: 'file', path: 'sample-deleted.txt' }]
   } }))`)
-  await click('.chip.editor')
+  await check('document.querySelector(".picker button")?.textContent.includes("sample-deleted.txt")', 'Missing stale file result')
+  await key('Enter')
   await prompt('keep draft')
   await check('window.lastSubmitted?.accepted === false && !document.querySelector("textarea").readOnly && ' +
     'document.querySelector("textarea").value === "keep draft"', 'Nháp bị khóa sau khi host từ chối')
-  await click('.chip:not(.editor)')
+  await click('.chips .chip')
   await type('/he')
   await check('document.querySelector(".picker button")?.textContent.includes("/help")', 'Thiếu lệnh')
   await key('Tab')
@@ -71,13 +82,13 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
   assert.equal(await run('document.querySelectorAll(".picker button").length'), 1, 'Lộ tệp đã loại trừ')
   await key('Enter')
-  await check('!!document.querySelector(".chips .chip:not(.editor)") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
+  await check('!!document.querySelector(".chips .chip") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
   await run(`(() => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array([137,80,78,71])], 'test.png', { type: 'image/png' }))
     document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
   })()`)
-  await check('document.querySelectorAll(".chips .chip:not(.editor)").length === 2', 'Thiếu ảnh')
+  await check('document.querySelectorAll(".chips .chip").length === 2', 'Thiếu ảnh')
   await prompt('ui-files')
   await check('document.body.textContent.includes("Tệp và ảnh đã đến.")', 'Sai resource_link hoặc ảnh')
   await type('giữ nháp')
@@ -102,20 +113,20 @@ export async function run({ contexts, evaluate, until }) {
   await check('!document.querySelector(".request") && ' + idle, 'Phím từ chối không hoạt động')
   await check('document.activeElement.matches("textarea")', 'Không trả focus sau khi hết quyền')
   const settings = enabled => run(`window.dispatchEvent(new MessageEvent('message', { data: {
-    type: 'settings', enterToSend: ${enabled}, editorContext: ${enabled}
+    type: 'settings', enterToSend: ${enabled}
   } }))`)
   await settings(false)
   await type('wait')
   await key('Enter')
-  await check('!document.querySelector(".editor") && document.querySelector("textarea").value === "wait"', 'Sai cấu hình vùng chọn hoặc Enter')
+  await check('document.querySelector("textarea").value === "wait"', 'Sai cấu hình Enter')
   await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`)
   await check('!!document.querySelector(".stop")', 'Ctrl+Enter không gửi')
   await settings(true)
   await type('đợi')
   await click('.enqueue')
-  await check('document.querySelector("footer").textContent.includes("chờ gửi") && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
+  await check('document.querySelector("footer").textContent.includes("One message queued") && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
   await click('.stop')
-  await check('document.body.textContent.includes("Đã hủy yêu cầu đang chờ gửi") && ' + idle, 'Không hủy lượt chờ')
+  await check('document.body.textContent.includes("The queued message was not sent.") && document.querySelector("textarea").value === "đợi" && ' + idle, 'Mất tin đang chờ')
   await prompt('ui-markdown')
   await check('document.querySelector(".code .hljs-keyword")?.textContent === "const"', 'Thiếu highlight')
   assert.ok(await run('!document.querySelector("article img, article a, article script, .code b")'), 'HTML không an toàn')
@@ -132,8 +143,8 @@ export async function run({ contexts, evaluate, until }) {
     'Tin mới không xuất hiện trên trang ngắn')
   await run('document.querySelector("main").scrollTop = document.querySelector("main").scrollHeight')
   await check('!document.querySelector(".jump")', 'Cuộn tay tới cuối không bật lại tự cuộn')
-  await click('.code button:first-of-type')
-  await click('.code button:last-of-type')
+  await click('.code .copy')
+  await click('.code .insert')
   await prompt('ui-long')
   await check('document.activeElement.matches(".request") && !!document.querySelector(".work .counts")', 'Không gộp công việc')
   await click('.work .counts')
@@ -147,16 +158,4 @@ export async function run({ contexts, evaluate, until }) {
     'Thẻ quyền phụ thuộc trang tin hoặc giành lại focus')
   await click('.jump button')
   await check('!!document.querySelector(".diff") && !document.querySelector(".jump")', 'Không trở về cuối được')
-  await run(`(() => {
-    const patch = window.lastPatch
-    // Synthetic header for a provider that has no account windows in this fake.
-    const tabs = patch.tabs.map(tab => tab.id !== patch.active ? tab : { ...tab,
-      header: { ...tab.header, plan: 'Pro', windows: [
-        { key: 'short', label: '', windowMinutes: 300, usedPercent: 72, resetsAt: Date.now() + 7980000 },
-        { key: 'long', label: '', windowMinutes: 10080, usedPercent: 40, resetsAt: Date.now() + 270000000 }
-      ] } })
-    window.dispatchEvent(new MessageEvent('message', { data: { ...patch, tabs, patches: [] } }))
-    document.querySelector('.request').focus()
-  })()`)
-  await check('document.querySelector("progress")?.value === 72 && document.querySelector(".usage").textContent.includes("2g 13p")', 'Sai hạn mức tài khoản')
 }

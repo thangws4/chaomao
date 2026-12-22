@@ -1,8 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useImperativeHandle } from 'preact/hooks'
+import type { Ref } from 'preact'
 import type { Tab } from '../../src/chat/protocol'
-import { countdown, localTime, percent, windowLabel } from '../format'
-import { Popup } from './popup'
+import { liveAgent } from './agents'
 import { Icon, send, t } from './common'
+import { Menu } from '../menu'
+import { Bookmarks, bookmarked } from './bookmarks'
+import { Glyph } from './glyph'
+import { History } from './history'
+import { Plugins } from './plugins'
+import { Routing } from './routing'
+import type { Item } from './reader'
+import { Files } from './work'
 import type { Conversation } from './state'
 
 export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
@@ -16,8 +24,12 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     return () => observer.disconnect()
   }, [active])
   return <div class="tabs"><nav aria-label={t.tabs} ref={bar}>
-    {tabs.map(({ id, label, status, header }, index) => <span key={id} class={id === active ? 'active' : ''}>
-      <button aria-pressed={id === active} aria-label={label + ' · ' + t.status[status]} title={label + ' · ' + t.status[status]}
+    {tabs.map(({ id, label, title, status, header }, index) => {
+      const name = title || t.conversation + ' ' + (index + 1)
+      const background = status === 'idle' && !!header.background?.length
+      const state = background ? t.background : t.status[status]
+      return <span key={id} class={id === active ? 'active' : ''}>
+      <button aria-pressed={id === active} aria-label={name + ' · ' + label + ' · ' + state} title={name + ' · ' + label + ' · ' + state}
         onClick={() => send({ type: 'select', tab: id })} onKeyDown={e => {
           if (e.key === 'Delete') return send({ type: 'close', tab: id })
           const next = e.key === 'ArrowLeft' ? index - 1 : e.key === 'ArrowRight' ? index + 1 :
@@ -28,99 +40,87 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
           bar.current?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[position]?.focus()
           send({ type: 'select', tab: tabs[position].id })
         }}>
-        <i class={'brand ' + header.provider} aria-hidden="true"/><b>{header.account}</b>
-        <i class={'dot ' + status} role="img" aria-label={t.status[status]}/>
+        <i class={'brand ' + header.provider} aria-hidden="true"/><b>{name}</b>
+        <i class={'dot ' + (background ? 'running' : status)} role="img" aria-label={state}/>
       </button>
       <button aria-label={t.close + ' · ' + label} title={t.close} onClick={() => send({ type: 'close', tab: id })}>
         <Icon name="close"/></button>
-    </span>)}
+    </span>
+    })}
   </nav>
-    <button aria-label={t.newTab} title={t.newTab} onClick={() => send({ type: 'new' })}><Icon name="add"/></button>
+    <button class="new-tab icon-tip" aria-label={t.newTab} onClick={() => send({ type: 'new' })}><Icon name="add"/></button>
   </div>
 }
 
-function Usage({ windows }: Pick<Tab['header'], 'windows'>) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000)
-    return () => clearInterval(timer)
-  }, [])
-  const u = t.usage
-  const live = windows?.filter(w => !w.resetsAt || w.resetsAt > now) ?? []
-  if (!live.length) return null
-  const summary = live.slice(0, 2).map(w => <span class="meter">
-    <span>{windowLabel(w, u.duration)}</span>
-    {w.usedPercent != null ? <><progress max={100} value={w.usedPercent}/>{percent(w.usedPercent)}</> :
-      <span>{w.remainingAmount != null ? w.remainingAmount + ' ' + u.remaining : u.noData}</span>}
-  </span>)
-  return <div class="usage"><Popup id="limits" title={t.usageLabel} label={<>
-    {summary}
-    {live.length > 1 && <span class="brief">+{live.length - 1}</span>}
-    {live.length > 2 && <span class="full">+{live.length - 2}</span>}
-  </>}>{live.map(w => {
-    const { usedPercent: value, resetsAt: at, remainingAmount } = w
-    const label = windowLabel(w, u.duration)
-    const amount = value != null ? percent(value) + ' ' + u.used :
-      remainingAmount != null ? remainingAmount + ' ' + u.remaining : u.noData
-    const reset = at && at > now ? countdown(at - now, u) : u.elapsed
-    const title = [label, w.disabled && u.disabled, amount, at && (at > now ? u.reset + ' ' : '') + reset,
-      at && localTime(at, now, 'vi')].filter(Boolean).join(' · ')
-    return <div key={w.key}>{title}</div>
-  })}</Popup></div>
-}
-
-export function Mode({ current }: { current: Tab }) {
-  const { id: tab, header: { modes, mode } } = current
-  const label = (id: string) => id === 'default' ? t.manual : id === 'plan' ? t.plan : id === 'read-only' ? t.readOnly : id
-  if (!mode) return null
-  return modes && modes.length > 1 ?
-    <select class="mode" aria-label={t.mode} title={t.mode + ' · ' + label(mode)} disabled={current.status !== 'idle'} value={mode}
-      onChange={e => send({ type: 'setMode', tab, mode: e.currentTarget.value })}>
-      {modes.map(m => <option key={m.id} value={m.id}>{label(m.id)}</option>)}
-    </select> : <span class="mode">{label(mode)}</span>
-}
-
-export function Header({ current, session }: { current: Tab; session: Conversation }) {
-  const { id: tab, header: h } = current
+export function Header({ current, session, redraw, historyRef }: {
+  current: Tab; session: Conversation; redraw: () => void; historyRef: Ref<() => void>
+}) {
+  const { id: tab, header: h, jobs = [], proposals = [], issue } = current
+  const count = jobs.length + proposals.length + (h.background?.length ?? 0) +
+    session.items.filter(i => i.kind === 'subagent' && liveAgent(i)).length
+  const waiting = jobs.some(job => job.status === 'permission')
+  const edits = session.items.filter((i): i is Item<'tool'> => i.kind === 'tool' && !!i.diffs?.length && i.status !== 'failed')
+  // A list of steps starts after the last item that is not a step.
+  const group = (id: string) => {
+    let start = Number(id)
+    while (start && ['tool', 'thinking'].includes(session.items[start - 1].kind)) start--
+    return 'group-' + start
+  }
+  const marks = bookmarked(session).length
   const dialog = useRef<HTMLDialogElement>(null)
-  const [showing, setShowing] = useState(false)
   const idle = current.status === 'idle'
   useLayoutEffect(() => { if (!idle) dialog.current?.close() }, [idle])
-  return <header>
-    <div class="toolbar">
-      <button class="account" title={h.account + ' · ' + t.change} aria-label={h.account + ' · ' + t.change} onClick={() => send({ type: 'new' })}>
-        <Icon name="account"/><strong>{h.account}</strong><Icon name="chevron-down"/>
-      </button>
-      {h.plan && <b class="badge" title={h.plan}>{h.plan}</b>}
-      {!!h.windows?.length && <Usage windows={h.windows}/>}
-      <button class="resume" disabled={!current.canResume} title={h.provider === 'antigravity' ? t.noResume : t.resume}
-        aria-label={t.resume} onClick={() => send({ type: 'resume', tab })}><Icon name="terminal"/><span>{t.resume}</span></button>
-      <button class="history" disabled={!idle} title={t.history} aria-label={t.history} onClick={() => {
-        session.entries = undefined
-        setShowing(true)
-        dialog.current?.showModal()
-        send({ type: 'history', tab })
-      }}><Icon name="history"/></button>
+  const panel = (name?: Conversation['panel']) => {
+    session.panel = name
+    session.truncated = false
+    session.preview = session.handoff
+    redraw()
+  }
+  const history = () => {
+    session.entries = undefined
+    panel()
+    dialog.current?.showModal()
+    // VS Code runs the webview in a cross-origin frame, where autofocus is blocked.
+    dialog.current?.querySelector('input')?.focus()
+    send({ type: 'history', tab })
+  }
+  useImperativeHandle(historyRef, () => history, [tab])
+  return <>
+    <div class="toolbar routes">
+      <button class="account" title={t.primary + ' · ' + current.label} aria-label={t.primary + ' · ' + current.label}
+        aria-haspopup="dialog" onClick={() => panel('accounts')}><i class={'brand ' + h.provider} aria-hidden="true"/>
+        <span>{current.archived ? t.selectAccount : h.account}</span>
+        {issue && !current.archived && <small class="failed">{t[issue]}</small>}<Icon name="chevron-down"/></button>
+      {!!edits.length && <span class="session-changes" title={t.changedFiles}><Files {...{ session, redraw, group }} id="session" steps={edits}/></span>}
+      <button class={'workers' + (waiting || proposals.length ? ' attention' : '')} aria-label={t.subagent + ' (' + count + ')'}
+        title={waiting ? t.permission : t.subagent} aria-haspopup="dialog" onClick={() => panel('tasks')}>
+        <Icon name="organization"/><span>{t.subagent}</span><b class="worker-count">{count}</b></button>
+      <button class={'bookmarks' + (marks ? '' : ' unused')} aria-label={t.bookmarks + ' (' + marks + ')'} title={t.bookmarks} aria-haspopup="dialog" onClick={() => panel('bookmarks')}>
+        <Glyph name="bookmark"/>{!!marks && <b class="worker-count">{marks}</b>}</button>
+      <div class="menu-anchor">
+        <button class="more icon-tip" aria-label={t.menu} aria-expanded={session.panel === 'menu'}
+          onClick={() => panel(session.panel === 'menu' ? undefined : 'menu')}><Icon name="ellipsis"/></button>
+        {session.panel === 'menu' && <Menu class="menu" label={t.menu} close={() => { if (session.panel === 'menu') panel() }}>
+          <button onClick={() => send({ type: 'new' })}><Icon name="add"/>{t.newTab}</button>
+          <button class="history" disabled={!idle} onClick={history}><Icon name="history"/>{t.history}</button>
+          <button disabled={!current.canResume} title={!current.canResume ? t.noResume : undefined}
+            aria-label={t.resume} onClick={() => send({ type: 'resume', tab })}><Icon name="terminal"/>{t.resume}</button>
+          <button class="manage-plugins" disabled={current.archived || current.switching} onClick={() => panel('plugins')}><Icon name="extensions"/>{t.plugins.menu}</button>
+          <button class="show-bookmarks" onClick={() => panel('bookmarks')}><Icon name="bookmark"/>{t.bookmarks}</button>
+          <button class="expand" onClick={() => send({ type: 'expand', tab })}><Icon name="screen-full"/>{t.expand}</button>
+          <button disabled={!idle} onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>
+        </Menu>}
+      </div>
     </div>
-    <dialog ref={dialog} aria-label={t.history} onClose={() => setShowing(false)}>
-      <div class="toolbar"><strong>{t.history}</strong>
-        <button title={t.dismiss} aria-label={t.dismiss} onClick={() => dialog.current?.close()}><Icon name="close"/></button></div>
-      {!showing || !session.entries ? t.loading : !session.entries.length ? t.noHistory : session.entries.map(entry =>
-        <button key={entry.id} class="record" onClick={() => {
-          dialog.current?.close()
-          send({ type: 'load', tab, id: entry.id })
-        }}>{entry.title}{entry.updatedAt && <small>{new Date(entry.updatedAt).toLocaleString('vi')}</small>}</button>)}
-    </dialog>
-  </header>
-}
-
-export function Model({ current }: { current: Tab }) {
-  const { id: tab, header: h } = current
-  const idle = current.status === 'idle'
-  const model = h.models?.find(m => m.id === h.model)?.name ?? h.model
-  return <>{h.modelOption && h.models?.length ? <select class="model" aria-label={t.model} title={model || t.model}
-        disabled={!idle} value={h.model ?? ''} onChange={e => send({ type: 'setOption', tab, id: h.modelOption!, value: e.currentTarget.value })}>
-        {!h.models.some(m => m.id === h.model) && <option disabled value={h.model ?? ''}>{model || t.model}</option>}
-        {h.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select> : model && <span class="model" title={model}>{model}</span>}</>
+    {session.panel === 'plugins' ? <Plugins {...{ current, session, redraw }}/> : session.panel === 'bookmarks' ? <Bookmarks {...{ current, session, redraw }}/> :
+      session.panel && session.panel !== 'menu' && <Routing key={session.panel} {...{ current, session, redraw }}/>}
+    {current.archived && <small>{t.archived}</small>}
+    {current.warning && <small role="alert">{current.warning}</small>}
+    {idle && !session.handoff && (current.segments?.length ?? 0) > 1 &&
+      <button class="transfer" onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>}
+    <History dialog={dialog} entries={session.entries} load={id => {
+      dialog.current?.close()
+      send({ type: 'load', tab, id })
+    }}/>
+  </>
 }

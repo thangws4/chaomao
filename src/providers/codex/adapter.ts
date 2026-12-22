@@ -24,7 +24,7 @@ export class CodexAdapter implements ProviderAdapter {
     try {
       await mirrorCodexConfig(join(homedir(), '.codex'), home)
     } catch {
-      this.warn('Không thể sao chép config.toml. Đã giữ nguyên cấu hình tài khoản.')
+      this.warn('Could not copy config.toml. The account configuration was kept unchanged.')
     }
   }
 

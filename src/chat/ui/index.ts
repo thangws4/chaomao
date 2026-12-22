@@ -1,3 +1,5 @@
+import { excerpt } from '../preview'
+import { route } from '../commands'
 import { randomUUID } from 'node:crypto'
 import { env, l10n, RelativePattern, Uri, window, workspace } from 'vscode'
 import { openLink } from '../../core/openLink'
@@ -8,6 +10,8 @@ import type { Session } from '../session'
 import { folders } from '../workspace'
 import { Diffs } from './diff'
 import { excludePattern, file, prepare, searchPattern } from './files'
+import { imageDataUrl, localImagePath } from './media'
+import type { AgentMessage, ImageRequest } from './protocol'
 
 function canSuggest({ path }: FileAttachment) {
   return path.length <= 4096 && display(path) === path && !/[:\\\p{Cc}]/u.test(path)
@@ -26,45 +30,46 @@ export class ChatUi {
     return editor && local(editor.document.uri) ? editor : undefined
   }
 
-  editor(tab: string, cwd: string) {
-    const editor = this.currentEditor(cwd)
-    if (!editor || !workspace.getConfiguration('agentAccounts.chat').get('editorContext', true)) {
-      this.post({ type: 'editor', tab })
-      return
-    }
-    const value = file(cwd, editor.document.uri.fsPath)
-    const { selection } = editor
-    if (!selection.isEmpty) value.range = { start: selection.start.line + 1,
-      end: selection.end.line + (selection.end.character ? 1 : 0) }
-    this.post({ type: 'editor', tab, file: canSuggest(value) ? value : undefined })
-  }
-
   settings() {
     const config = workspace.getConfiguration('agentAccounts.chat')
-    this.post({ type: 'settings', enterToSend: config.get('enterToSend', true),
-      editorContext: config.get('editorContext', true) })
+    this.post({ type: 'settings', enterToSend: config.get('enterToSend', true) })
   }
 
-  async submit(session: Session, m: { tab: string; type: 'prompt' | 'enqueue'; text: string; attachments?: Attachment[] }) {
+  async submit(session: Session, m: { tab: string; type: 'prompt' | 'enqueue' | 'interject'; text: string; attachments?: Attachment[]; handoff?: string },
+    current: () => boolean = () => true) {
     let accepted = false
-    let task: Promise<void> | undefined
     try {
       const attachments = m.attachments && await prepare(session.cwd, m.attachments, !!session.header.image)
-      if (workspace.isTrusted && folders().includes(session.cwd) && !session.lifetime.signal.aborted) {
+      if (current() && workspace.isTrusted && folders().includes(session.cwd) && !session.lifetime.signal.aborted) {
+        // Commands can be withdrawn while the webview is resolving attachments.
+        if (route(m.text, session.header.commands) !== 'prompt') {
+          this.post({ type: 'submitted', tab: m.tab, accepted: false, unknownCommand: true })
+          return
+        }
         // Both entry points accept synchronously, but prompt resolves only at
         // end_turn. A stale status or a missing file must leave the draft intact.
-        const before = session.model.items.length
-        const queued = session.hasQueuedPrompt
-        task = Promise.resolve(session[m.type](m.text, attachments))
-        accepted = m.type === 'enqueue' ? !queued && session.hasQueuedPrompt :
-          session.model.items[before]?.kind === 'user'
+        const text = m.handoff ? l10n.t('Selected context') + '\n' + excerpt(m.handoff) + '\n\n' + m.text : m.text
+        accepted = m.type === 'prompt' ? session.send(text, attachments) :
+          await session[m.type](text, attachments, { text: m.text, attachments: m.attachments })
       }
-    } catch { void window.showWarningMessage(l10n.t('Không gửi được yêu cầu. Hãy kiểm tra tệp và ảnh đính kèm.')) }
+    } catch { void window.showWarningMessage(l10n.t('Could not send the prompt. Check the attached files and images.')) }
     this.post({ type: 'submitted', tab: m.tab, accepted })
-    await task
   }
 
-  async receive(m: UiMessage, session: Session, saved: string[], load: (id: string) => void) {
+  async image(m: ImageRequest, session: Session, current: () => boolean) {
+    const { cwd, model } = session
+    const { tab, request } = m
+    if (!current()) return
+    const id = 'id' in m ? Number(m.id) : undefined
+    const path = 'path' in m ? localImagePath(m.path) : undefined
+    const index = 'id' in m ? m.index : undefined
+    const source = id === undefined ? path && { path } : model.image(id, index)
+    const unchanged = () => id === undefined || model.image(id, index) === source
+    const src = source ? await imageDataUrl(source, cwd, () => current() && unchanged()) : undefined
+    if (current()) this.post({ type: 'image', tab, request, ...(src && unchanged() && { src }) })
+  }
+
+  async receive(m: Exclude<UiMessage, ImageRequest | AgentMessage>, session: Session, saved: string[], load: (id: string) => void) {
     const { cwd } = session
     const { tab } = m
     try {
@@ -100,7 +105,7 @@ export class ChatUi {
           const entries = records.map(({ sessionId, title, updatedAt }, i) => {
             const id = randomUUID()
             keys.set(id, sessionId)
-            return { id, title: display(title || l10n.t('Phiên {0}', i + 1)), updatedAt: updatedAt && Number.isFinite(Date.parse(updatedAt)) ? new Date(updatedAt).toISOString() : undefined }
+            return { id, open: saved.includes(sessionId), title: display(title || l10n.t('Conversation {0}', i + 1)), updatedAt: updatedAt && Number.isFinite(Date.parse(updatedAt)) ? new Date(updatedAt).toISOString() : undefined }
           })
           this.history.set(session, keys)
           this.post({ type: 'history', tab, entries })
@@ -113,7 +118,7 @@ export class ChatUi {
         }
         case 'copy':
           await env.clipboard.writeText(m.text)
-          void window.setStatusBarMessage(l10n.t('Đã sao chép.'), 2000)
+          void window.setStatusBarMessage(l10n.t('Copied.'), 2000)
           break
         case 'insert': {
           const editor = this.currentEditor(cwd)
@@ -130,18 +135,24 @@ export class ChatUi {
           if (diff) await this.diffs.open(diff)
           break
         }
+        case 'openOutput': {
+          const item = session.model.items[Number(m.id)]
+          const visible = item?.kind === 'tool' ? project(item, cwd) : undefined
+          if (visible?.kind === 'tool') await this.diffs.show(l10n.t('Command output') + '.txt', '$ ' + visible.title + '\n\n' + (visible.output ?? ''))
+          break
+        }
         case 'link': {
           if (!/^https?:\/\//i.test(m.value)) return await openLink(m.value, cwd, folders())
           const url = Uri.parse(m.value, true)
-          const open = l10n.t('Mở')
-          if (await window.showWarningMessage(l10n.t('Mở liên kết {0}?', url.toString()), { modal: true }, open) === open) {
+          const open = l10n.t('Open')
+          if (await window.showWarningMessage(l10n.t('Open link {0}?', url.toString()), { modal: true }, open) === open) {
             await env.openExternal(url)
           }
         }
       }
     } catch {
       if (m.type === 'files') this.post({ type: 'files', tab, query: m.query, files: [] })
-      void window.showWarningMessage(l10n.t('Không thực hiện được thao tác trong chat.'))
+      void window.showWarningMessage(l10n.t('Could not complete this action in chat.'))
     }
   }
 

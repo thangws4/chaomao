@@ -3,9 +3,10 @@ import { LaunchError, record } from '../common'
 import type { Agent } from '../../agents'
 import { ClaudeUsage } from './usage'
 import { Subagents } from './subagents'
+import { ClaudeTurns, turnMessages } from './turns'
 
 export class OutdatedClaude extends LaunchError {
-  constructor() { super(l10n.t('Hãy cập nhật Claude Code lên 2.1.327 hoặc mới hơn.')) }
+  constructor() { super(l10n.t('Update Claude Code to 2.1.327 or later.')) }
 }
 
 export function checkClaude(version: string) {
@@ -22,20 +23,31 @@ function classify(error: unknown) {
     const data = record(error.data) ? error.data : {}
     if (error.code === -32000 || data.errorKind === 'authentication_failed') return 'auth'
     if (error.code === -32003 || data.errorKind === 'quota_exhausted' ||
-        (record(data.rateLimit) && data.rateLimit.status === 'rejected')) return 'quota'
+        (record(data.rateLimit) && data.rateLimit.status === 'rejected' && data.rateLimit.isUsingOverage !== true)) return 'quota'
   }
+}
+
+const exitModes: Record<string, string | undefined> = {
+  'exit-plan-default': 'default', 'exit-plan-accept-edits': 'acceptEdits', 'exit-plan-auto': 'auto'
 }
 
 export const claude: Agent = (cli, bundle, env) => {
   const usage = new ClaudeUsage()
   const children = new Subagents()
+  const turns = new ClaudeTurns()
   return {
-    allowedModes: ['default', 'plan'], classify,
+    allowedModes: ['default', 'acceptEdits', 'plan', 'auto'], classify,
+    sessionNotices: true, questions: true, newConversationMode: 'auto',
+    autoModeFallback: {
+      // The SDK can report Manual; the ACP adapter can switch to Accept Edits.
+      modes: ['default', 'acceptEdits'],
+      isNotice: u => u.sessionUpdate === 'notice' && u.severity === 'warning' && u.title === 'Auto mode unavailable' &&
+        u.description === 'The selected model does not support Auto mode; using Accept edits instead.'
+    },
     permissionMode(tool, option) {
       const { optionId, kind } = option
-      if (optionId.startsWith('exit-plan-')) {
-        return optionId === 'exit-plan-default' && kind === 'allow_once' ? 'default' : null
-      }
+      // The answer to a plan names its mode, so it is an explicit choice. Never offer to skip all permissions.
+      if (optionId.startsWith('exit-plan-')) return exitModes[optionId] ?? null
       const meta = tool._meta?.claudeCode
       const name = tool.name ?? (record(meta) && meta.toolName)
       if (name === 'EnterPlanMode' || (tool.kind === 'switch_mode' && tool.title === 'EnterPlanMode')) {
@@ -48,16 +60,24 @@ export const claude: Agent = (cli, bundle, env) => {
     },
     file: process.execPath, args: [bundle], mode: 'default',
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: cli },
-    meta: { claudeCode: { options: { allowDangerouslySkipPermissions: false } } },
+    // Pass only the display flag. The adapter's CLAUDE_CODE_THINKING_DISPLAY also
+    // turns thinking on for users who disabled it.
+    meta: { claudeCode: { emitRawSDKMessages: turnMessages, options: {
+      allowDangerouslySkipPermissions: false, extraArgs: { 'thinking-display': 'summarized' } } } },
     mapUpdate: u => children.isAgent(u) ? null : undefined,
+    tasks: () => turns.tasks(),
     observe(event, sink) {
       switch (event.type) {
-        case 'notification': return usage.notification(event.method, event.params, sink)
+        case 'notification':
+          turns.notification(event.method, event.params, sink)
+          return usage.notification(event.method, event.params, sink)
         case 'update':
           if (event.update.sessionUpdate === 'usage_update') return usage.update(event.update, sink)
+          turns.update(event.update)
           return children.update(event.update, sink)
         case 'turn': return usage.endTurn(event.result, sink)
         case 'error':
+          turns.stopAgents()
           // A rejected first request can fail before the first usage_update.
           if (record(event.error) && record(event.error.data)) usage.rateLimit(event.error.data.rateLimit, sink)
           usage.endTurn(undefined, sink)

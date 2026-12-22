@@ -122,7 +122,7 @@ it('không xóa khi tiến trình đọc danh tính vẫn giữ home sau 3 giây
     const pending = run('remove', a.id)
     await vi.advanceTimersByTimeAsync(3000)
     await pending
-    expect(ui.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('bị khóa'))
+    expect(ui.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('home folder is locked'))
     expect(existsSync(a.homeDir!)).toBe(true)
     expect(store.list()).toHaveLength(1)
   } finally {

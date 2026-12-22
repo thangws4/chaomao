@@ -51,7 +51,7 @@ export async function activate(context: vscode.ExtensionContext) {
         if (views) return views[name].resolveWebviewView(view)
         waiting.set(view, name)
         view.onDidDispose(() => waiting.delete(view))
-        const notice = l10n.t('Hãy tin cậy workspace để sử dụng {0}. CLI có thể chạy lệnh và sửa tệp.',
+        const notice = l10n.t('Trust this workspace to use {0}. CLI tools can run commands and edit files.',
           name === 'chat' ? 'Agent Chat' : 'Agent Accounts')
         new SidebarProvider(context.extensionUri, [], notice).resolveWebviewView(view)
       }
@@ -87,16 +87,16 @@ async function activateTrusted(context: vscode.ExtensionContext) {
   let root: string
   let store: AccountStore
   let usage: UsageService
-  let failure = l10n.t('homeRoot không hợp lệ. Chọn thư mục tuyệt đối rồi tải lại cửa sổ.')
+  let failure = l10n.t('Invalid homeRoot. Choose an absolute folder path and reload the window.')
   try {
     root = homeRoot(settings().get<string>('homeRoot'))
-    failure = l10n.t('Kho tài khoản bị hỏng hoặc phiên bản chưa hỗ trợ. Kiểm tra phiên bản extension. Đã khóa ghi.')
+    failure = l10n.t('The account store is corrupt or uses an unsupported version. Check the extension version. Changes are disabled.')
     store = await AccountStore.open(context.globalState, root)
     await Promise.all(store.list().filter(a => a.provider === 'claude').map(async a => {
       setEmail(a.id, await localEmail(a.homeDir))
     }))
-    if (store.quarantined) void window.showWarningMessage(l10n.t('Đã cách ly {0} tài khoản hỏng.', store.quarantined))
-    failure = l10n.t('Không thể khởi tạo dịch vụ hạn mức. Hãy tải lại cửa sổ.')
+    if (store.quarantined) void window.showWarningMessage(l10n.t('Invalid accounts quarantined: {0}.', store.quarantined))
+    failure = l10n.t('Could not start the usage service. Reload the window.')
     usage = new UsageService({
       state: context.globalState, focused: window.state.focused,
       accounts: () => store.list(), removing: id => removing.has(id),
@@ -114,11 +114,11 @@ async function activateTrusted(context: vscode.ExtensionContext) {
         return snapshot
       },
       onError: message => log.write(message),
-      onCacheError: () => { void window.showWarningMessage(l10n.t('Không thể đọc hoặc lưu một phần bộ nhớ đệm hạn mức.')) }
+      onCacheError: () => { void window.showWarningMessage(l10n.t('Could not read or save some cached usage data.')) }
     })
   } catch {
     const report = async () => {
-      const action = l10n.t('Mở cài đặt')
+      const action = l10n.t('Open settings')
       if (await window.showErrorMessage(failure, action) === action) {
         await commands.executeCommand('workbench.action.openSettings', 'agentAccounts.homeRoot')
       }
@@ -146,7 +146,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       if (request.signal.aborted || !store.get(id)) return
       setEmail(id, identity?.email)
       await store.update(id, { identity: identity ? { plan: identity.plan } : undefined })
-    })().catch(() => log.write('Không đọc được thông tin sau đăng nhập'))
+    })().catch(() => log.write('Could not read account information after sign-in'))
     identities.set(id, { controller: request, done })
     try { await done }
     finally { if (identities.get(id)?.controller === request) identities.delete(id) }
@@ -175,7 +175,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     // vsce đóng gói README.md thành readme.md trên Linux.
     const files = await workspace.fs.readDirectory(context.extensionUri)
     const readme = files.find(([name]) => name.toLowerCase() === 'readme.md')
-    if (!readme) throw new Error('Thiếu README')
+    if (!readme) throw new Error('README not found')
     await commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, readme[0]))
   }
   const live = new LiveUsage()
@@ -183,14 +183,10 @@ async function activateTrusted(context: vscode.ExtensionContext) {
   const chat = sessions = new ChatView(context, () => store.list().filter(a => !removing.has(a.id)), providers,
     line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
     (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) },
-    id => {
-      const s = snapshotFor(id)
-      return { windows: s?.windows, plan: s?.plan ?? live.plan(id) ?? store.get(id)?.identity?.plan }
-    },
     (id, value) => {
       live.report(id, value)
       update()
-    })
+    }, snapshotFor)
   context.subscriptions.push(chat)
   const run = accountCommands({
     closeChat: id => chat.closeAccount(id),
@@ -280,7 +276,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
         default: return await run(message.type, message.accountId)
       }
     } catch {
-      void window.showErrorMessage(l10n.t('Không thực hiện được thao tác. Hãy thử lại.'))
+      void window.showErrorMessage(l10n.t('Could not complete the action. Try again.'))
     }
   }
   void detect()
@@ -319,7 +315,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
   await commands.executeCommand('setContext', 'agentAccounts.development', true)
   context.subscriptions.push(commands.registerCommand('agentAccounts.openTestTerminal', async () => {
     const terminals = manager.terminals('dev')
-    const create = l10n.t('Mở terminal mới')
+    const create = l10n.t('Open new terminal')
     const choice = terminals.length ? await window.showQuickPick([create, ...terminals.map(t => t.name)]) : create
     if (!choice) return
     const existing = terminals.find(t => t.name === choice)

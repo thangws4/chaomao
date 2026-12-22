@@ -17,9 +17,9 @@ export async function detectCli(file: string, signal: AbortSignal) {
 export async function ensureHome(account: Account) {
   if (account.isSystemDefault) return
   const { homeDir: home, provider, id } = account
-  if (!home) throw new Error('Thiếu thư mục tài khoản')
+  if (!home) throw new Error('Missing account folder')
   const root = dirname(dirname(home))
-  if (accountPath(root, provider, id) !== home) throw new Error('Sai thư mục tài khoản')
+  if (accountPath(root, provider, id) !== home) throw new Error('Invalid account folder')
   return prepareDirectory(root, provider, id)
 }
 

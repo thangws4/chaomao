@@ -29,6 +29,8 @@ interface Options {
   env: Env
   signal?: AbortSignal
   timeoutMs?: number
+  /** Written to stdin, for values that must not appear in the process list. */
+  input?: string
 }
 
 function nativeCodex(shim: string) {
@@ -60,7 +62,7 @@ export function resolveCli(file: string, env: NodeJS.ProcessEnv, windows = proce
 
 export function windowsCommand(path: string, args: readonly string[]) {
   if (!/\.(cmd|bat)$/i.test(path)) return { file: path, args }
-  if (args.some(arg => arg.includes('"'))) throw new Error('Shim Windows không hỗ trợ nháy kép')
+  if (args.some(arg => arg.includes('"'))) throw new Error('The Windows shim does not support double quotes')
   const command = quoteArgv([path, ...args], 'cmd')
   return {
     file: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
@@ -74,20 +76,27 @@ export function spawnCli(file: string, args: readonly string[], patch: Env, cwd?
   const path = windows ? resolveCli(file, env) : file
   if (!path) throw new Error('ENOENT')
   const command = windows ? windowsCommand(nativeCodex(path) ?? path, args) : { file: path, args }
+  let child
   try {
-    return spawn(command.file, command.args, {
+    child = spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !windows, stdio: 'pipe',
       windowsVerbatimArguments: command.windowsVerbatimArguments
     })
   } catch (error) {
     throw spawnError(error as NodeJS.ErrnoException)
   }
+  // Out of file descriptors, Node returns a process without pipes and emits 'error' afterwards.
+  if (!(child as ChildProcess).stdin) {
+    child.on('error', () => {})
+    throw new Error('Could not start the process')
+  }
+  return child
 }
 
 export function spawnError(error: NodeJS.ErrnoException) {
   if (error.code === 'ENOENT') return new Error('ENOENT')
-  if (error.code === 'EINVAL') return new Error('Đường dẫn hoặc đối số CLI không hợp lệ')
-  return new Error('Không chạy được tiến trình')
+  if (error.code === 'EINVAL') return new Error('Invalid CLI path or arguments')
+  return new Error('Could not start the process')
 }
 
 export function exec(file: string, args: readonly string[], options: Options) {
@@ -95,7 +104,7 @@ export function exec(file: string, args: readonly string[], options: Options) {
   return new Promise<{ code: number | null, stdout: string, stderr: string }>((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('Aborted'))
     const child = spawnCli(file, args, options.env, options.cwd)
-    child.stdin.on('error', () => {}).end()
+    child.stdin.on('error', () => {}).end(options.input)
     let stdout = '', stderr = ''
     let failure: Error | undefined
     let stopped: Promise<void> | undefined

@@ -37,18 +37,22 @@ export function mapUpdate(u: SessionUpdate, steps: Set<string>) {
 export function thread(meta: unknown, sink: AgentSink, errorKey: string) {
   if (!record(meta)) return
   if (meta.closed === true || typeof meta.archived === 'boolean') {
-    const text = meta.closed === true ? l10n.t('Codex đã đóng phiên. Hãy mở phiên mới.') :
-      meta.archived ? l10n.t('Codex đã lưu trữ phiên.') : l10n.t('Codex đã khôi phục phiên.')
+    const text = meta.closed === true ? l10n.t('Codex closed the session. Open a new session.') :
+      meta.archived ? l10n.t('Codex archived the session.') : l10n.t('Codex restored the session.')
     sink.put({ kind: 'notice', text }, 'codex-thread')
   }
+  // Codex continues on its own after an answer to a question that did not block the turn.
+  const status = record(meta.threadStatus) ? meta.threadStatus.type : undefined
+  if (status === 'active') sink.working(true)
+  else if (status === 'idle' || status === 'systemError') sink.working(false, status === 'systemError')
   const error = meta.error
   if (record(error) && typeof error.message === 'string') {
     const retryable = error.willRetry === true
     if (!retryable && error.codexErrorInfo === 'unauthorized') return sink.login()
-    const message = retryable ? l10n.t('Codex gặp lỗi và sẽ thử lại.') :
-      quota(error) ? quotaMessage() : l10n.t('Codex gặp lỗi trong lượt này.')
-    sink.put({ kind: 'error', retryable, message }, errorKey)
-  } else if (record(meta.threadStatus) && meta.threadStatus.type === 'systemError') {
-    sink.put({ kind: 'error', retryable: false, message: l10n.t('Phiên Codex gặp lỗi hệ thống.') }, errorKey)
+    const message = retryable ? l10n.t('Codex encountered an error and will retry.') :
+      quota(error) ? quotaMessage() : l10n.t('Codex encountered an error during this turn.')
+    sink.put({ kind: 'error', quota: !retryable && quota(error), retryable, message }, errorKey)
+  } else if (status === 'systemError') {
+    sink.put({ kind: 'error', retryable: false, message: l10n.t('The Codex session encountered a system error.') }, errorKey)
   }
 }

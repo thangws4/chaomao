@@ -1,7 +1,9 @@
 import type { AvailableCommand, PermissionOption, PlanEntry, SessionConfigOption, SessionUpdate, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable'
 import { preview } from './preview'
+import type { QuestionField } from './questions'
 import type { DiffPreview } from './validation'
 import { diffLines } from 'diff'
+import { TranscriptImages } from './ui/media'
 
 export const outputLimit = 20 * 1024
 
@@ -11,18 +13,42 @@ export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' |
   'cancelled' | 'disconnected' | 'unknown'
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[] }
-  | { kind: 'assistant'; id: string; markdown: string; streaming: boolean }
+  | { kind: 'assistant'; id: string; markdown: string; streaming: boolean; bookmark?: boolean }
+  | { kind: 'image'; id: string; label?: string }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
   | { kind: 'tool'; id: string; toolKind: ToolKind; title: string; status: ToolCallStatus;
       locations: { path: string; line?: number }[]; output?: string;
+      /** What a command is for, in the words of the agent. */
+      about?: string;
+      /** The title of a plan. The text is in `Transcript.plans`. */
+      plan?: string;
+      images?: { label?: string; revision: number }[];
       diffs?: { path: string; added: number; removed: number; diffId: string; preview?: DiffPreview }[] }
   | { kind: 'plan'; id: string; entries: Pick<PlanEntry, 'content' | 'priority' | 'status'>[] }
-  | { kind: 'permission'; id: string; toolCallId: string; title: string;
+  /** `external` marks a form that comes from an MCP server instead of the agent. */
+  | { kind: 'question'; id: string; message: string; fields: QuestionField[]; external?: boolean; state?: 'answered' | 'skipped'; answers?: string[] }
+  /** `tool` is the item that shows what the permission is for. */
+  | { kind: 'permission'; id: string; toolCallId: string; title: string; tool?: string;
+      toolKind?: ToolKind; command?: string; about?: string; plan?: string;
       options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
   | { kind: 'subagent'; id: string; name: string; task: string; state: SubagentState }
   | { kind: 'auth'; id: string; state: 'unauthenticated' }
-  | { kind: 'error'; id: string; message: string; retryable: boolean }
-  | { kind: 'notice'; id: string; text: string }
+  | { kind: 'error'; quota?: boolean; id: string; message: string; retryable: boolean }
+  | { kind: 'notice'; boundary?: boolean; lazy?: boolean; id: string; text: string }
+
+/** Finds the plan and the description that Claude puts in the input of a tool. */
+export function toolInput(value: unknown) {
+  const input = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const text = (key: string) => typeof input[key] === 'string' && input[key].trim() ? input[key] : undefined
+  const plan = text('plan')
+  return { command: text('command'), about: text('description')?.slice(0, 300), plan,
+    planTitle: plan && (/^#+\s+(.+)$/m.exec(plan)?.[1] ?? plan.trim().split('\n')[0]).replace(/[*`]/g, '').slice(0, 100) }
+}
+
+/** Adapters wrap the output of a command in a code fence. */
+function unfence(text: string) {
+  return /^\s*(`{3,})[^\n]*\n([\s\S]*?)\n?\1\s*$/.exec(text)?.[2] ?? text
+}
 
 function clip(text: string) {
   const bytes = Buffer.from(text)
@@ -35,7 +61,10 @@ function clip(text: string) {
 export class Transcript {
   readonly items: ChatItem[] = []
   private readonly tools = new Map<string, number>()
+  private readonly images = new TranscriptImages()
   readonly diffs = new Map<string, ToolDiff>()
+  /** Complete plans, by the index of their item. */
+  readonly plans = new Map<number, string>()
   private diffSequence = 0
   private plan?: number
   private chunk?: { index: number; messageId?: string | null }
@@ -46,6 +75,16 @@ export class Transcript {
   constructor(private readonly change: (index: number) => void) {}
 
   get nextId() { return String(this.items.length) }
+
+  tool(callId: string) {
+    const index = this.tools.get(callId)
+    return index === undefined ? undefined : String(index)
+  }
+
+  image(id: number, index?: number) {
+    const entry = this.items[id]
+    if (index === undefined ? entry?.kind === 'image' : entry?.kind === 'tool') return this.images.get(id, index ?? 0)
+  }
 
   put(item: ChatItem) {
     const index = Number(item.id)
@@ -75,7 +114,17 @@ export class Transcript {
       case 'agent_message_chunk':
       case 'user_message_chunk':
       case 'agent_thought_chunk': {
-        if (u.content.type !== 'text') return
+        if (u.content.type !== 'text') {
+          if (u.sessionUpdate !== 'agent_message_chunk') return
+          const id = this.nextId
+          const images = this.images.replace(Number(id), u.content)
+          if (images) {
+            this.finish()
+            const { label } = images[0]
+            this.put({ kind: 'image', id, ...(label !== undefined && { label }) })
+          }
+          return
+        }
         const kind = u.sessionUpdate === 'user_message_chunk' ? 'user' :
           u.sessionUpdate === 'agent_message_chunk' ? 'assistant' : 'thinking'
         const prev = this.chunk && this.items[this.chunk.index]
@@ -98,6 +147,7 @@ export class Transcript {
         this.tools.set(u.toolCallId, index)
         const last = this.items[index]
         const prior = last?.kind === 'tool' ? last : undefined
+        const images = u.content ? this.images.replace(index, u.content) : prior?.images
         const output = u.content?.flatMap(c => c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []).join('\n')
         const diffs = u.content?.flatMap(c => {
           if (c.type !== 'diff') return []
@@ -113,12 +163,17 @@ export class Transcript {
           }
           return [{ path: c.path, added, removed, diffId, preview: preview(c.path, changes, oldText, c.newText) }]
         })
+        const input = toolInput(u.rawInput)
+        const about = (u.kind ?? prior?.toolKind) === 'execute' && input.about || prior?.about
+        const plan = (u.kind ?? prior?.toolKind) === 'switch_mode' && input.planTitle || prior?.plan
+        if (plan && input.plan) this.plans.set(index, input.plan)
         const replacesDiffs = u.content?.some(c => c.type === 'diff')
         if (replacesDiffs) for (const diff of prior?.diffs ?? []) this.diffs.delete(diff.diffId)
         this.put({ id: String(index), diffs: replacesDiffs ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
+          ...(images && { images }), ...(about && { about }), ...(plan && { plan }),
           toolKind: u.kind ?? prior?.toolKind ?? 'other', status: u.status ?? prior?.status ?? 'pending',
           locations: u.locations?.map(({ path, line }) => ({ path, line: line ?? undefined })) ?? prior?.locations ?? [],
-          output: output != null ? clip(output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })
+          output: output != null ? clip((u.kind ?? prior?.toolKind) === 'execute' ? unfence(output) : output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })
         return
       }
       case 'plan':

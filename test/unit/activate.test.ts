@@ -36,7 +36,7 @@ it.each(['relative', 'future'])('activation hạn chế vẫn báo lỗi và đ�
   await activate({ globalState, subscriptions: [] } as unknown as ExtensionContext)
   expect(host.window.tabGroups.close).toHaveBeenCalledExactlyOnceWith(host.window.tabGroups.all[0].tabs, true)
   expect(host.window.showErrorMessage).toHaveBeenCalledWith(
-    expect.stringContaining(problem === 'future' ? 'phiên bản' : 'homeRoot'), 'Mở cài đặt')
+    expect.stringContaining(problem === 'future' ? 'unsupported version' : 'homeRoot'), 'Open settings')
   expect(host.window.registerWebviewViewProvider).toHaveBeenCalledTimes(2)
   expect(host.window.registerWebviewViewProvider).toHaveBeenCalledWith('agentAccounts.chatView', expect.anything(),
     { webviewOptions: { retainContextWhenHidden: true } })

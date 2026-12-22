@@ -1,3 +1,5 @@
+import { commandList, commandQuery, route } from '../../src/chat/commands'
+import { chatStrings } from '../../src/chat/strings'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -6,6 +8,7 @@ import { agents, type LaunchSpec } from '../../src/chat/agents'
 import { displayText } from '../../src/chat/preview'
 import { display, mergeWindows, project, projectHeader, projectUsage } from '../../src/chat/patch'
 import { validate, type ClientMessage } from '../../src/chat/protocol'
+import { validProposal } from '../../src/chat/validation'
 import { Session } from '../../src/chat/session'
 import { prepare } from '../../src/chat/ui/files'
 import { home } from './helpers'
@@ -49,8 +52,11 @@ const image = { type: 'image', mimeType: 'image/png', data: 'YQ==' } as const
 it('giới hạn từng message UI và từ chối khóa thừa kể cả trong tệp và ảnh', () => {
   expect(validate({ type: 'focus', focused: 'false' })).toBe(false)
   const valid: ClientMessage[] = [
-    { type: 'focus', focused: false },
+    { type: 'focus', focused: false }, { type: 'newSession', tab },
     { type: 'setMode', tab, mode: 'plan' }, { type: 'setOption', tab, id: 'model', value: 'small' },
+    { type: 'switch', tab, account: randomUUID() },
+    { type: 'runTask', tab, id: randomUUID(), account: randomUUID(), value: { title: 'Test', task: 'Read' }, access: 'read' },
+    { type: 'prompt', tab, text: 'hi', handoff: 'excerpt' },
     { type: 'openDiff', tab, id: '3', index: 1 }, { type: 'files', tab, query: '' },
     { type: 'insert', tab, text: 'line' }, { type: 'history', tab }, { type: 'load', tab, id: randomUUID() },
     { type: 'prompt', tab, text: '', attachments: [file, image] }, { type: 'enqueue', tab, text: 'later', attachments: [image] }
@@ -60,6 +66,9 @@ it('giới hạn từng message UI và từ chối khóa thừa kể cả trong 
     expect(validate({ ...m, sessionId: 'forged' })).toBe(false)
   }
   for (const m of [
+    { type: 'prompt', text: 'hi', handoff: 'x'.repeat(16001) },
+    { type: 'enqueue', text: 'hi', handoff: 'excerpt' },
+    { type: 'runTask', id: randomUUID(), account: randomUUID(), value: { title: 'Test', task: 'Read', extra: true }, access: 'read' },
     { type: 'openDiff', id: '3', index: -1 }, { type: 'openDiff', id: '-1', index: 0 },
     { type: 'setMode', mode: 'a\nb' }, { type: 'setOption', id: 'model', value: {} },
     { type: 'files', query: 'x'.repeat(257) }, { type: 'insert', text: 'x'.repeat(100001) },
@@ -76,8 +85,8 @@ it('giới hạn từng message UI và từ chối khóa thừa kể cả trong 
   expect(prompt([almost, image])).toBe(false)
 })
 
-async function fake(test: (s: Session) => Promise<void>, hooks: Partial<LaunchSpec> = {}, report = vi.fn()) {
-  const s = new Session(home, vi.fn(), vi.fn(), report)
+async function fake(test: (s: Session) => Promise<void>, hooks: Partial<LaunchSpec> = {}, report = vi.fn(), analysisOnly = false) {
+  const s = new Session(home, vi.fn(), vi.fn(), report, undefined, undefined, analysisOnly)
   s.start(Promise.resolve({ ...agents.antigravity('', '', {}), file: process.execPath,
     args: [resolve('test/fakes/acpAgent.mjs')], ...hooks }))
   try {
@@ -85,6 +94,131 @@ async function fake(test: (s: Session) => Promise<void>, hooks: Partial<LaunchSp
     await test(s)
   } finally { await s.dispose() }
 }
+
+it.each([
+  ['claude', '', ['auto'], 'auto'],
+  ['codex', '', ['agent'], 'agent'],
+  ['antigravity', '', ['default'], 'default'],
+  ['claude', 'missing', ['default'], 'default'],
+  ['claude', 'reject', ['auto', 'default'], 'default'],
+  ['codex', 'reject', ['agent', 'read-only'], 'read-only'],
+  ['claude', 'fallback', ['auto', 'default'], 'default'],
+  ['claude', 'reject-all', ['auto', 'default'], undefined],
+  ['claude', 'unexpected', ['auto'], undefined]
+] as const)('%s xác nhận mode hội thoại chính mới trước khi nhận prompt (%s)', async (provider, scenario, calls, expected) => {
+  const log = join(home, randomUUID())
+  const statuses: string[] = []
+  const s = new Session(home, vi.fn(), line => {
+    if (line === '→ session/set_mode') {
+      statuses.push(s.status)
+      void s.prompt('too early')
+    }
+  })
+  s.start(Promise.resolve({ ...agents[provider]('', '', {}), file: process.execPath,
+    args: [resolve('test/fakes/acpAgent.mjs')], env: { FAKE_SETTINGS: provider, FAKE_STARTUP: scenario, FAKE_MODE_LOG: log }
+  }), undefined, 'new-primary')
+  try {
+    expect(await s.opened).toBe(!!expected)
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(calls)
+    expect(statuses).toEqual(calls.map(() => 'starting'))
+    expect(s.model.items.some(i => i.kind === 'user')).toBe(false)
+    if (!expected) {
+      expect(s.status).toBe('failed')
+      expect(s.lifetime.signal.aborted).toBe(true)
+      return
+    }
+    expect(s.header.mode).toBe(expected)
+    await s.prompt('ui-header')
+    expect(s.status).toBe('idle')
+    expect(s.header.context?.used).toBe(25)
+  } finally { await s.dispose() }
+})
+
+it.each(['claude', 'codex'] as const)('%s không khởi động Auto khi nạp lịch sử', async provider => {
+  const spec = agents[provider]('', '', {})
+  const s = new Session(home, vi.fn(), vi.fn())
+  s.start(Promise.resolve({ ...spec, file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')],
+    env: { FAKE_SETTINGS: provider } }), 'fake-23', 'new-primary')
+  try {
+    expect(await s.opened).toBe(true)
+    expect(s.header.mode).toBe(spec.mode)
+    expect(s.model.items.some(i => i.kind === 'assistant')).toBe(true)
+  } finally { await s.dispose() }
+})
+
+it.each([
+  ['claude', 'effort', 'max', 'acceptEdits', ['default', 'acceptEdits', 'plan', 'auto']],
+  ['codex', 'reasoning_effort', 'xhigh', 'workspace-write', ['read-only', 'workspace-write', 'agent']],
+  ['antigravity', 'thought_level', 'xhigh', 'accept-edits', ['default', 'accept-edits', 'plan']]
+] as const)('%s chỉ gửi mức Effort đã công bố và yêu cầu xác nhận mode rộng hơn',
+  (provider, id, value, mode, modes) => fake(async s => {
+    const initial = s.header.mode
+    expect(s.header.modes?.map(m => m.id)).toEqual(modes)
+    expect(s.header.effort?.id).toBe(id)
+    const before = s.header.effort?.current
+    await s.configure({ id, value: 'unlisted' })
+    await s.configure({ id: 'mode', value: mode })
+    await s.configure({ mode })
+    await s.configure({ mode }, async () => false)
+    expect(s.header).toMatchObject({ mode: initial, effort: { current: before } })
+    const approve = vi.fn(async () => true)
+    for (const forbidden of ['bypassPermissions', 'agent-full-access']) await s.configure({ mode: forbidden }, approve)
+    expect(approve).not.toHaveBeenCalled()
+    await s.configure({ mode }, approve)
+    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ id: mode }))
+    expect(s.header.mode).toBe(mode)
+    await s.configure({ id, value })
+    expect(projectHeader({ ...s.header, account: 'Demo', provider }).effort?.current).toBe(value)
+    await s.configure({ id, value: 'medium' })
+    expect(s.status).toBe('idle')
+    expect(s.header.effort?.current).toBe(value)
+    expect(s.model.items.at(-1)?.kind).toBe('notice')
+    await s.configure({ id: 'model', value: 'large' })
+    expect(s.header.effort).toBeUndefined()
+    await s.configure({ id, value })
+    expect(s.status).toBe('idle')
+  }, { ...agents[provider]('', '', {}), file: process.execPath,
+    args: [resolve('test/fakes/acpAgent.mjs')], env: { FAKE_SETTINGS: provider } }))
+
+it('applies the approved model and effort before a task, and refuses to run with another model', async () => {
+  const spec = { ...agents.codex('', '', {}), file: process.execPath,
+    args: [resolve('test/fakes/acpAgent.mjs')], env: { FAKE_SETTINGS: 'codex' } }
+  await fake(async s => {
+    await s.prepare({ model: 'SMALL', effort: 'High' })
+    expect(s.status).toBe('idle')
+    expect(s.header).toMatchObject({ model: 'small', effort: { current: 'high' } })
+    await s.prepare({ model: 'Large', effort: 'high' })
+    expect(s.header.model).toBe('large')
+    expect(s.status).toBe('idle')
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'notice', text: expect.stringContaining('no effort level') })
+  }, spec)
+  await fake(async s => {
+    await s.prepare({ model: 'unlisted' })
+    expect(s.status).toBe('failed')
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('cannot use the model') })
+  }, spec)
+})
+
+it('accepts only bounded settings in proposals and approvals', () => {
+  const task = { title: 'Test', task: 'Read' }
+  expect(validProposal(task)).toBe(true)
+  expect(validProposal({ ...task, account: randomUUID(), model: 'gpt-6.2-sol', effort: 'high' })).toBe(true)
+  for (const extra of [{ model: '' }, { model: 'a\nb' }, { effort: 'x'.repeat(101) }, { account: 1 }, { access: 'write' }])
+    expect(validProposal({ ...task, ...extra })).toBe(false)
+  const run = { type: 'runTask', tab, id: randomUUID(), account: randomUUID(), value: task, access: 'read' }
+  expect(validate({ ...run, model: 'small', effort: 'high' })).toBe(true)
+  expect(validate({ ...run, model: 'small' })).toBe(true)
+  for (const extra of [{ model: undefined }, { effort: ' ' }, { model: 'small', other: 1 }]) expect(validate({ ...run, ...extra })).toBe(false)
+})
+
+it('không nới sandbox cho subagent Codex chỉ đọc kể cả khi adapter công bố mode rộng hơn', () => fake(async s => {
+  const approve = vi.fn(async () => true)
+  await s.configure({ mode: 'workspace-write' }, approve)
+  await s.configure({ mode: 'agent' }, approve)
+  expect(approve).not.toHaveBeenCalled()
+  expect(s.header).toMatchObject({ mode: 'read-only', modes: [{ id: 'read-only' }] })
+}, { ...agents.codex('', '', {}), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')],
+  env: { FAKE_SETTINGS: 'codex' } }, vi.fn(), true))
 
 it('lọc tên biến tới tiến trình cháu của agent stdio, giữ PATH và HOME', async () => {
   const forbidden = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY',
@@ -110,10 +244,6 @@ it('chỉ cho phép mode và model đã quảng bá, cập nhật context và l�
   await s.prompt('ui-header')
   const header = projectHeader({ account: 'Demo', provider: 'antigravity', ...s.header })
   expect(header).toMatchObject({ mode: 'plan', model: 'large', modelOption: 'model', context: { used: 25, size: 100 } })
-  const window = { key: 'internal', label: '5 giờ', usedPercent: 72, _meta: { hidden: true } }
-  const usage = projectHeader({ ...header, windows: [window], plan: 'Pro' })
-  expect(usage.windows).toMatchObject([{ label: '5 giờ', usedPercent: 72 }])
-  expect(JSON.stringify(usage)).not.toMatch(/internal|hidden|_meta/)
   expect(header.commands).toEqual([{ name: 'help', description: 'Help' }])
   expect((await s.list()).map(r => r.title)).toEqual(['History'])
 }))
@@ -126,7 +256,7 @@ it('provider thay item theo khóa, cập nhật usage và xử lý lỗi mà kh�
     expect(report).toHaveBeenCalledWith(usage)
     expect(s.header.context).toEqual({ used: 2, size: 4 })
     expect(s.model.items.filter(i => i.kind === 'notice')).toEqual([{ kind: 'notice', id: '0', text: 'prompt' }])
-    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringMatching(/hạn mức/) })
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringMatching(/usage limit/i) })
     await s.prompt('ui-header')
     expect(s.model.items.at(-1)?.kind).toBe('auth')
     expect(s.status).toBe('failed')
@@ -168,14 +298,7 @@ it('mất tiến trình trong lượt không trở về idle', () => fake(async 
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false })
 }))
 
-it('giữ nhãn Codex khi thiếu độ dài cửa sổ mà không gửi khóa của provider', () => {
-  const header = projectHeader({ account: 'Demo', provider: 'codex', windows: [
-    { key: 'codex:primary', label: '' }, { key: 'codex:secondary', label: '' }
-  ] })
-  expect(header.windows).toMatchObject([{ key: '0', label: 'Chính' }, { key: '1', label: 'Phụ' }])
-})
-
-it.each(['claude', 'codex'] as const)('%s không coi 429 và rate limit tạm thời là hết hạn mức', provider => {
+it.each(['claude', 'codex', 'antigravity'] as const)('%s không coi 429 và rate limit tạm thời là hết hạn mức', provider => {
   const { classify } = agents[provider]('', '', {})
   for (const code of [429, -32603]) {
     const error = Object.assign(Error('rate limit, last status: 429'), { code,
@@ -183,4 +306,27 @@ it.each(['claude', 'codex'] as const)('%s không coi 429 và rate limit tạm th
     expect(classify!(error, 'prompt')).toBeUndefined()
   }
   expect(classify!({ code: -32003 }, 'prompt')).toBe('quota')
+})
+
+it('hợp nhất lệnh theo phiên, ưu tiên lệnh cục bộ không đối số và giữ đối số ACP', () => {
+  const local = ['help', 'model', 'mode', 'sessions', 'new', 'agent', 'plugins']
+  const strings = chatStrings()
+  expect(commandList(strings).map(c => c.action)).toEqual(local)
+  const commands = [{ name: 'help', description: 'topic' }, { name: 'status', description: 'ACP' },
+    { name: 'status', description: 'duplicate' }, { name: 'tool:run', description: '' }]
+  expect(commandList(strings, commands).map(c => c.name)).toEqual([...local.map(n => '/' + n), '/status', '/tool:run'])
+  expect(commandList(strings, commands, 'he')[0].description).toContain('topic')
+  for (const name of local) expect(route('/' + name + ' ', commands)).toBe(name)
+  expect(route('/plugin', commands)).toBe('plugins')
+  expect(route('/help tools', commands)).toBe('prompt')
+  expect(route('/help tools', [])).toBe('unknown')
+  expect(route('/status', commands)).toBe('prompt')
+  expect(route('/status')).toBe('unknown')
+  expect(commandQuery('/$review-agent')).toBe('$review-agent')
+  expect(route('/tool:run args', commands)).toBe('prompt')
+  for (const value of ['/missing', '/missing args', '/logout', '/']) expect(route(value)).toBe('unknown')
+  for (const value of ['/a/b', '/tmp/a.ts:20', 'a /help', '[/help](file)', '/** doc */', '// Note', '/ x', 'x/y']) {
+    expect(route(value)).toBe('prompt')
+    expect(commandQuery(value)).toBeUndefined()
+  }
 })

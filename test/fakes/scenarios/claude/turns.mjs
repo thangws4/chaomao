@@ -39,11 +39,60 @@ function mode(name, ids, target) {
   }
 }
 
+// The adapter ends the turn when the user keeps planning.
+const plan = '# Gift card support\n\nLet customers apply a gift card balance.\n\n1. **Model:** Add a `GiftCard` type in `src/checkout/giftCard.ts`.\n2. **Apply balance:** Subtract the balance in `pricing.ts`, never below zero.\n3. **UI:** Show the balance in the cart.\n'
+function review({ sessionId, send, update, done }) {
+  const options = [['exit-plan-auto', 'Yes, and use auto mode', 'allow_always'], ['exit-plan-default', 'Yes, manually approve edits', 'allow_once'], ['reject', 'No, keep planning', 'reject_once']]
+    .map(([optionId, name, kind]) => ({ optionId, name, kind }))
+  update({ sessionUpdate: 'tool_call', toolCallId: 'plan', kind: 'switch_mode', title: 'Approve Plan', status: 'pending', rawInput: { plan } })
+  send({ id: 0, method: 'session/request_permission', params: { sessionId, options, toolCall: { toolCallId: 'plan', title: 'Approve Plan', rawInput: { plan } } } })
+  return ({ result }) => {
+    const option = result?.outcome?.optionId
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'plan', status: option === 'reject' ? 'failed' : 'completed' })
+    if (option === 'reject') return done('cancelled')
+    // Like the pinned adapter, a model without Auto mode ends in Accept Edits.
+    update({ sessionUpdate: 'current_mode_update', currentModeId: option !== 'exit-plan-auto' ? 'default' : process.env.FAKE_NO_AUTO ? 'acceptEdits' : 'auto' })
+    done('end_turn')
+  }
+}
+
+// The first card of a Write knows only the new text. The request has the file that it replaces.
+function write({ sessionId, send, update, done }) {
+  const call = { toolCallId: 'write', title: 'Write notes.txt' }
+  const content = oldText => [{ type: 'diff', path: 'sample.txt', oldText, newText: 'new\n' }]
+  update({ sessionUpdate: 'tool_call', ...call, kind: 'edit', status: 'pending', content: content(null) })
+  send({ id: 0, method: 'session/request_permission', params: { sessionId, toolCall: { ...call, content: content('one\ntwo\nthree\n') },
+    options: [{ optionId: 'allow-once', name: 'Yes', kind: 'allow_once' }, { optionId: 'reject', name: 'No', kind: 'reject_once' }] } })
+  return () => done('end_turn')
+}
+
+// A command as the pinned adapter reports it: the title is the command, and the input has its description.
+function command({ sessionId, send, update, done }) {
+  const rawInput = { command: "npm test -- --run && rg -n 'free shipping' src | head -20", description: 'Run the test suite' }
+  update({ sessionUpdate: 'tool_call', toolCallId: 'test', kind: 'execute', title: rawInput.command, status: 'pending', rawInput, content: [{ type: 'content', content: { type: 'text', text: rawInput.description } }] })
+  send({ id: 0, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'test', title: rawInput.command, rawInput },
+    options: [['allow-once', 'Yes', 'allow_once'], ['allow-with-updates', "Yes, and don't ask again for npm test commands", 'allow_always'], ['reject', 'No', 'reject_once']].map(([optionId, name, kind]) => ({ optionId, name, kind })) } })
+  return ({ result }) => {
+    const allowed = result?.outcome?.optionId === 'allow-once'
+    const text = allowed ? ['> coffee-shop@1.4.0 test', '> vitest run', '', ' ✓ src/cart/pricing.test.ts (3)', ' ✓ src/cart/shipping.test.ts (2)', '', ' Test Files  2 passed (2)', '      Tests  5 passed (5)', '   Start at  09:40:03', '   Duration  202ms (transform 55%, import 34%)'].join('\n') : 'The user refused.'
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'test', status: allowed ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text } }] })
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: allowed ? 'All 5 tests pass.' : 'I will wait.' } })
+    done('end_turn')
+  }
+}
+
 export default {
+  'claude-plan': review,
+  'claude-command': command,
+  'claude-write': write,
   'claude-enter': mode('EnterPlanMode', ['allow-once', 'reject'], 'plan'),
   'claude-exit': mode('ExitPlanMode', ['exit-plan-auto', 'exit-plan-bypass', 'exit-plan-accept-edits',
     'exit-plan-default', 'reject'], 'default'),
   'claude-mismatch': mode('EnterPlanMode', ['allow-once', 'reject'], 'auto'),
+  'claude-auto-outside-switch': ({ update, done }) => {
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'acceptEdits' })
+    done('end_turn')
+  },
   // 0.118.1 main-thread NotebookEdit: kind `other`, no tool name, write grant that can set acceptEdits.
   'claude-notebook': ({ sessionId, send, update, done }) => {
     const options = [['allow-with-updates', 'allow_always'], ['allow-once', 'allow_once'], ['reject', 'reject_once']]

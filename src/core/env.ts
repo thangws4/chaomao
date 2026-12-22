@@ -33,7 +33,7 @@ export function accountEnv(account: Account, target: 'shell' | 'process' = 'shel
   if (account.isSystemDefault) return env
 
   const home = account.homeDir
-  if (!home) throw new Error('Thiếu home riêng')
+  if (!home) throw new Error('Missing isolated home folder')
   switch (account.provider) {
     case 'claude': env.CLAUDE_CONFIG_DIR = home; break
     case 'codex': env.CODEX_HOME = home; break

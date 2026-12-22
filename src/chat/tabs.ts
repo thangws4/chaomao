@@ -3,7 +3,11 @@ import type { Memento } from 'vscode'
 import type { Account } from '../core/types'
 
 const key = 'agentAccounts.chat.v1'
-interface Saved { id: string; owner: string; cwd: string; sessionId: string }
+export interface Saved {
+  id: string; owner: string; cwd: string; sessionId: string
+  group?: string; worker?: string; archived?: boolean; empty?: boolean
+  outcome?: 'completed' | 'cancelled' | 'interrupted' | 'quota' | 'failed'
+}
 
 export function owner(account: Account) {
   return createHash('sha256').update(JSON.stringify([account.provider, account.id, account.homeDir])).digest('hex')
@@ -14,7 +18,7 @@ export class ChatTabs {
   constructor(private readonly state: Memento) {}
 
   save(tabs: Saved[], active: string) {
-    const value = { tabs, active }
+    const value = { version: 2, tabs, active }
     const text = JSON.stringify(value)
     if (text === this.previous) return
     this.previous = text
@@ -33,12 +37,15 @@ export class ChatTabs {
       const account = r && owners.get(r.owner)
       if (!account || !roots.includes(r.cwd) || typeof r.id !== 'string' || !/^[a-f0-9-]{36}$/.test(r.id) ||
           typeof r.sessionId !== 'string' || !r.sessionId || r.sessionId.length > 512) return []
+      if (r.group !== undefined && (typeof r.group !== 'string' || !/^[a-f0-9-]{36}$/.test(r.group))) return []
+      if (r.worker !== undefined && (typeof r.worker !== 'string' || !r.worker.trim() || r.worker.length > 80 || !r.group)) return []
+      if (r.outcome !== undefined && !['completed', 'cancelled', 'interrupted', 'quota', 'failed'].includes(r.outcome)) return []
       const session = JSON.stringify([r.owner, r.cwd, r.sessionId])
       if (ids.has(r.id) || sessions.has(session)) return []
       ids.add(r.id)
       sessions.add(session)
       return [{ ...r, account }]
     })
-    return { tabs, active: tabs.find(t => t.id === active)?.id ?? tabs[0]?.id ?? '' }
+    return { tabs, active: tabs.some(t => (t.group ?? t.id) === active) ? active! : tabs[0]?.group ?? tabs[0]?.id ?? '' }
   }
 }

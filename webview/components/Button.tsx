@@ -8,6 +8,6 @@ interface Props {
   expanded?: boolean
 }
 export function Button({ icon, label, run, expanded }: Props) {
-  return <button class="action" type="button" title={label} aria-label={label} aria-expanded={expanded}
+  return <button class="action icon-tip" type="button" aria-label={label} aria-expanded={expanded}
     onClick={event => run(event.shiftKey)}><Icon name={icon}/></button>
 }

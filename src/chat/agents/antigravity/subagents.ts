@@ -20,7 +20,7 @@ export class Subagents {
       const { sessionId, title, description, state } = update
       const previous = this.children.get(sessionId)
       const card = {
-        name: (title === undefined ? previous?.name : title) || l10n.t('Trợ lý phụ'),
+        name: (title === undefined ? previous?.name : title) || l10n.t('Subagent'),
         task: (description === undefined ? previous?.task : description) ?? '',
         state: state === undefined && previous ? previous.state : activity(state?.state)
       }
@@ -39,9 +39,9 @@ export class Subagents {
     if (record(rawInput)) {
       name = safeName(rawInput.Role) ?? safeName(rawInput.TypeName) ?? name
     }
-    name ??= l10n.t('Trợ lý phụ')
+    name ??= l10n.t('Subagent')
     if (status === 'completed') sink.put({ kind: 'subagent', name,
-      task: l10n.t('Đã khởi chạy'), state: 'unknown' }, 'launch:' + toolCallId)
+      task: l10n.t('Launched'), state: 'unknown' }, 'launch:' + toolCallId)
     if (status === 'failed' || status === 'completed') this.launches.delete(toolCallId)
     else this.launches.set(toolCallId, name)
   }

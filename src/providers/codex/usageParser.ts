@@ -10,15 +10,15 @@ export class CodexError extends Error {
 export function rpcError(error: { code?: number, message?: unknown }) {
   const message = typeof error?.message === 'string' ? error.message : ''
   if (/expired|revoked|already used|sign in again|log ?in again|no refresh token|token_expired|invalid_grant|invalid (?:access |bearer )?token|\b401\b/i.test(message)) {
-    return new CodexError('token_expired', 'Phiên Codex hết hạn. Hãy mở terminal để kiểm tra.')
+    return new CodexError('token_expired', 'Your Codex session expired. Open a terminal to verify it.')
   }
   if (error?.code === -32600 && /authentication required|not signed in|not logged in/i.test(message)) {
-    return new CodexError('not_signed_in', 'Chưa đăng nhập Codex')
+    return new CodexError('not_signed_in', 'Not signed in to Codex')
   }
   if (error?.code === -32601 || error?.code === -32602) {
-    return new CodexError('unavailable', 'Phiên bản Codex chưa hỗ trợ đọc hạn mức')
+    return new CodexError('unavailable', 'This Codex version does not support reading usage')
   }
-  return new CodexError('error', /\b429\b/.test(message) ? 'Codex HTTP 429' : 'Không đọc được hạn mức Codex')
+  return new CodexError('error', /\b429\b/.test(message) ? 'Codex HTTP 429' : 'Could not read Codex usage')
 }
 
 function parseWindows(id: string, bucket: RateLimitSnapshot): UsageWindow[] {
@@ -64,8 +64,8 @@ export function parseUsage(accountId: string, data: GetAccountRateLimitsResponse
 
 export function failure(accountId: string, error: unknown): UsageSnapshot {
   const reason = error instanceof CodexError ? error :
-    error instanceof Error && error.message === 'ENOENT' ? new CodexError('cli_missing', 'Không tìm thấy CLI Codex') :
+    error instanceof Error && error.message === 'ENOENT' ? new CodexError('cli_missing', 'Could not find the Codex CLI') :
     new CodexError('error', error instanceof Error && error.message === 'Timeout' ?
-      'Codex không phản hồi sau 15 giây' : 'Không kết nối được Codex')
+      'Codex did not respond within 15 seconds' : 'Could not connect to Codex')
   return { accountId, fetchedAt: Date.now(), status: reason.status, message: reason.message, windows: [] }
 }

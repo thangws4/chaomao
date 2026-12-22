@@ -126,8 +126,8 @@ it('giữ cửa sổ vượt trần và dịch thời lượng cạnh tên hạn
   const windows = parseUsage('local', data).windows
   expect(windows[1].usedPercent).toBe(100)
   expect(windows.map(w => windowLabel(w, {
-    week: 'Week', hours: 'hours', minutes: 'min', primary: 'Primary', secondary: 'Secondary'
-  }))).toEqual(['5 hours', 'Other Models · Secondary'])
+    week: 'Week', hours: 'hr', minutes: 'min', primary: 'Primary', secondary: 'Secondary'
+  }))).toEqual(['5 hr', 'Other Models · Secondary'])
   bucket.limitName = 'bad\nname'
   expect(parseUsage('local', data).windows[1].label).toBe('other')
 })

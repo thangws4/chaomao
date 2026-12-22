@@ -1,0 +1,82 @@
+import { MCP_PROTOCOL_VERSION, McpOverAcpProvider, type ClientContext } from '@agentclientprotocol/sdk/unstable'
+import { validProposal, type Proposal } from './validation'
+
+const setting = { type: 'string', minLength: 1, maxLength: 100 }
+const tools = [{
+  name: 'propose_task',
+  description: 'Propose one task for another agent. Choose the account, model and effort yourself: call list_agents first, match the model and ' +
+    'effort to the difficulty of the task, and prefer an account with usage left. A task on a Codex account is read-only and starts at once. ' +
+    'Any other task waits until the user starts it. The reply says whether the result comes back to you or only goes to the user.',
+  inputSchema: {
+    type: 'object', additionalProperties: false, required: ['title', 'task'],
+    properties: {
+      title: { type: 'string', minLength: 1, maxLength: 80 },
+      task: { type: 'string', minLength: 1, maxLength: 8000 },
+      account: { ...setting, description: 'Account ID from list_agents.' },
+      model: { ...setting, description: 'Model ID of the account\'s provider from list_agents.' },
+      effort: { ...setting, description: 'Effort ID of the account\'s provider from list_agents.' }
+    }
+  }
+}, {
+  name: 'read_task',
+  description: 'Read the state and the answer of a task that you proposed. You rarely need it: a finished task arrives as a message.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', maxLength: 64 } } },
+  annotations: { readOnlyHint: true }
+}, {
+  name: 'list_agents',
+  description: 'List the accounts that can run other agents, with their usage, models and effort levels. Call it before propose_task, and before ' +
+    'you run the codex CLI from a shell. To use a Codex account in a shell, put its `shell` value before the command, and pass the model and ' +
+    'effort with `-m MODEL -c model_reasoning_effort=EFFORT`.',
+  inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+  annotations: { readOnlyHint: true }
+}]
+
+/** `report` says that the result will come back to the main agent. */
+export type ProposalResult = { id: string; state: 'started' | 'pending'; report: boolean } | { error: string }
+export interface Team {
+  /** Describes the accounts and models as text for the main agent. */
+  agents(): string
+  propose(task: Proposal): ProposalResult
+  read(id: string): string | { error: string }
+}
+export interface ProposalSource extends Team {
+  active(sessionId: string): boolean
+  discovered(): void
+}
+
+// One registration per ACP connection. Discovery is sessionless, calls never are.
+export function proposals(provider: McpOverAcpProvider, ctx: ClientContext, source: ProposalSource) {
+  function call(name: unknown, value: unknown) {
+    if (name === 'list_agents') return { text: source.agents() }
+    if (name === 'read_task') {
+      const id = value && typeof value === 'object' && 'id' in value ? value.id : undefined
+      const text = typeof id === 'string' ? source.read(id) : { error: 'Invalid task ID.' }
+      return typeof text === 'string' ? { text } : { text: text.error, isError: true }
+    }
+    const result = name !== 'propose_task' ? { error: 'Unknown tool.' } : validProposal(value) ? source.propose(value) : { error: 'Invalid proposal.' }
+    if ('error' in result) return { text: result.error, isError: true }
+    return { text: (result.state === 'started' ? 'Started' : 'Pending human approval') + '. Task ID: ' + result.id + '. ' + (result.report
+      ? 'The result comes to you as a new message. Do not wait for it: go on with other work, or end your turn.'
+      : 'The result goes to the user, not to you.') }
+  }
+  return provider.registerServer(ctx, {
+    name: 'agent_accounts', maxActiveRequests: 4,
+    admit(request) {
+      if (request.method === 'tools/call' && !source.active(request.requireSession())) request.rejectSession()
+    },
+    handler({ method, params, signal, sessionId }) {
+      if (method === 'server/discover') return { result: {
+        supportedVersions: [MCP_PROTOCOL_VERSION], capabilities: { tools: {} },
+        ttlMs: 0, cacheScope: 'private', resultType: 'complete'
+      } }
+      if (method === 'tools/list') {
+        source.discovered()
+        return { result: { tools, resultType: 'complete' } }
+      }
+      if (method !== 'tools/call') return { error: { code: -32601, message: 'Unknown method' } }
+      const { text, isError = false } = !signal.aborted && sessionId && source.active(sessionId)
+        ? call(params?.name, params?.arguments) : { text: 'Proposal unavailable.', isError: true }
+      return { result: { resultType: 'complete', isError, content: [{ type: 'text', text }] } }
+    }
+  })
+}

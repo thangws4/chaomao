@@ -19,6 +19,13 @@ if (action === 'grant-trust') {
   const trust = `[...document.querySelectorAll('.workspace-trust-editor .monaco-button')].find(b => b.innerText.trim() === 'Trust')`
   await until('!!' + trust, 'Thiếu nút Trust')
   await evaluate(trust + '.click()')
+} else if (['routing', 'routing-empty', 'routing-reload'].includes(action)) {
+  try {
+    await (await import('./routing-ui.mjs')).run({ action, until, contexts, evaluate, send })
+    assert.equal(errors + violations, 0, 'Webview errors ' + errors + ' CSP ' + violations)
+  } catch (e) {
+    assert.fail(e.message + ' ' + e.stack.split('routing-ui.mjs:').at(-1).split(')')[0])
+  }
 } else if (action === 'resume-palette') {
   let frame
   for (const ctx of contexts) if (await evaluate('!!document.querySelector("footer textarea")', ctx)) frame = ctx
@@ -43,13 +50,13 @@ if (action === 'grant-trust') {
   }
   await focusInput()
   await key('Escape', 27, 2)
-  await until(picker + '?.offsetHeight && ' + picker + '.innerText.includes("Mở trò chuyện")', 'Ctrl+Esc từ ô nhập không mở picker')
+  await until(picker + '?.offsetHeight && ' + picker + '.innerText.includes("Open Chat")', 'Ctrl+Esc từ ô nhập không mở picker')
   await key('Escape', 27)
   await until('!' + picker + '?.offsetHeight', 'Picker chưa đóng')
   await focusInput()
   await key('F1', 112)
   await until(picker + '?.offsetHeight && document.activeElement.value === ">"', 'Thiếu Command Palette')
-  const title = 'Mở phiên chat trong terminal'
+  const title = 'Open Chat in Terminal'
   await send('Input.insertText', { text: title })
   await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.includes("' + title + '")', 'Thiếu lệnh resume')
   await enter()
@@ -63,7 +70,7 @@ if (action === 'grant-trust') {
   await until(`${picker}?.offsetHeight && ${picker}.querySelector(".monaco-list-row.focused")?.innerText.includes("System default")`,
     'Ctrl+Esc không mở danh sách tài khoản')
   if (chat) {
-    await until(picker + '?.innerText.includes("Mở trò chuyện")', 'Ctrl+Esc không mở bộ chọn chat')
+    await until(picker + '?.innerText.includes("Open Chat")', 'Ctrl+Esc không mở bộ chọn chat')
     for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent',
       { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
   } else await enter()
@@ -74,7 +81,7 @@ if (action === 'grant-trust') {
   await until(picker + '?.querySelector(".monaco-list-row.focused")?.textContent.trim() === "Codex"',
     'Thiếu lựa chọn Codex riêng')
   await enter()
-  await until(picker + '?.innerText.includes("Tên tài khoản")', 'Chưa mở InputBox')
+  await until(picker + '?.innerText.includes("Account name")', 'Chưa mở InputBox')
   await send('Input.insertText', { text: 'Demo' })
   await enter()
 } else if (action === 'add') {
@@ -95,9 +102,9 @@ if (action === 'grant-trust') {
   await enter()
   if (action.startsWith('remove')) {
     await until(`[...document.querySelectorAll('[role="button"],button')]
-      .some(b => b.textContent.includes('Chỉ xóa khỏi danh sách'))`, 'Thiếu xác nhận xóa')
+      .some(b => b.textContent.includes('Remove from list only'))`, 'Thiếu xác nhận xóa')
     await evaluate(`[...document.querySelectorAll('[role="button"],button')]
-      .find(b => b.textContent.includes('Chỉ xóa khỏi danh sách')).click()`)
+      .find(b => b.textContent.includes('Remove from list only')).click()`)
   }
 } else if (['chat', 'tabs', 'restored', 'removed', 'hidden', 'visible', 'restricted', 'agy', 'pick-chat'].includes(action) || /^chat-(claude|codex|agy|ui)[\w.-]*\.mjs$/.test(action)) {
   const entry = action.endsWith('.mjs') ? action : 'chatInteract.mjs'
@@ -115,12 +122,12 @@ if (action === 'grant-trust') {
     await until('!document.querySelector(".note") && !!document.querySelector(".dot.not_signed_in")',
       'Vẫn báo thiếu CLI dù app-server đã trả lời', frame)
   } else if (['name-terminal', 'name-chat', 'button-chat'].includes(action)) {
-    const label = action === 'name-chat' ? 'Mở trò chuyện' : 'Mở terminal'
-    const row = action === 'name-terminal' ? 'article' : 'article:has(.antigravity)'
-    await until(`document.querySelector('${row} .name')?.getAttribute('aria-label')?.startsWith('${label} ·')`,
+    const label = action === 'name-chat' ? 'Open chat' : 'Open terminal'
+    const row = action === 'name-terminal' ? 'article' : '[role=list][aria-label="Antigravity"] article'
+    await until(`document.querySelector(${JSON.stringify(row + ' .name')})?.getAttribute('aria-label')?.startsWith('${label} ·')`,
       'Sai chế độ mở từ tên tài khoản', frame)
     const selector = action === 'button-chat' ? '.codicon-comment-discussion' : '.name'
-    await evaluate(`document.querySelector('${row} ${selector}').click()`, frame)
+    await evaluate(`document.querySelector(${JSON.stringify(row + ' ' + selector)}).click()`, frame)
   } else if (action === 'play') {
     await evaluate('document.querySelector("article .codicon-play").click()', frame)
   } else if (action === 'quota') {

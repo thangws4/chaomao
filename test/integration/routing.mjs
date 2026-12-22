@@ -1,0 +1,25 @@
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
+import { host } from './host.mjs'
+
+const output = resolve(process.env.ROUTING_CAPTURE || 'out/routing')
+await mkdir(output, { recursive: true })
+await rm(resolve(output, 'error.log'), { force: true })
+await host(process.env.VSCODE_VERSION ?? '1.106.0', 'suite.cjs', async dir => {
+  process.env.FAKE_ROUTING = dir('events')
+  process.env.ROUTING_CAPTURE = output
+  process.env.ROUTING_FIRST = randomUUID()
+  await rm(dir('version-failure'))
+  for (const name of ['package.json', 'package.nls.json', 'dist', 'media', 'README.md']) {
+    await cp(resolve(name), dir('demo', name), { recursive: true })
+  }
+  // Use the production host, webview and launchSpec, replacing only the ACP
+  // entry points in this disposable extension and seeding disposable accounts.
+  for (const name of ['claude', 'codex']) {
+    await writeFile(dir('demo/dist/agents', name + '.mjs'), 'await import(process.env.FAKE_AGENT)\n')
+  }
+  await cp(dir('demo/dist/extension.cjs'), dir('demo/dist/production.cjs'))
+  await cp(resolve('test/integration/routing-seed.cjs'), dir('demo/dist/extension.cjs'))
+  return dir('demo')
+})

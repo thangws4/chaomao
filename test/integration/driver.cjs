@@ -8,6 +8,7 @@ exports.activate = () => {
   void require(process.env.TEST_SUITE).run().then(() => {
     writeFileSync(join(process.env.HOME, 'result'), 'PASS ' + vscode.version)
   }, error => {
+    if (process.env.ROUTING_CAPTURE) writeFileSync(join(process.env.ROUTING_CAPTURE, 'error.log'), error.stack)
     const step = error.cmd?.split(' ').at(-1) ?? 'suite'
     const detail = error.stderr?.match(/AssertionError \[ERR_ASSERTION\]: ([^\n]+)/)?.[1]
     const location = error.stack?.match(/suite\.cjs:\d+/)?.[0]

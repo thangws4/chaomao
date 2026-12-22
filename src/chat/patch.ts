@@ -1,4 +1,3 @@
-import { l10n } from 'vscode'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { inside } from '../core/safePath'
 import type { UsageWindow } from '../core/types'
@@ -37,20 +36,16 @@ export function mergeWindows(base: readonly UsageWindow[] = [], next: readonly U
 }
 
 export function projectHeader(h: Header): Header {
-  const choices = (values?: Choice[]) => values?.map(({ id, name }) => ({ id: display(id), name: display(name) }))
-  const usage = projectUsage(h)
-  // Provider window keys stay on the host (the sidebar merges by them); the chat webview gets positions.
-  if (usage.windows) usage.windows = usage.windows.map((w, i) => {
-    // v1 normally derives these labels from the key, which stays on the host.
-    const fallback = w.key === 'codex:primary' ? l10n.t('Chính') : w.key === 'codex:secondary' ? l10n.t('Phụ') : ''
-    return { ...w, key: String(i), label: w.label || (w.windowMinutes ? '' : fallback) }
-  })
+  const choice = ({ id, name }: Choice) => ({ id: display(id), name: display(name) })
+  const effort = h.effort
   return {
-    account: display(h.account), provider: h.provider, ...usage,
-    mode: h.mode && display(h.mode), modes: choices(h.modes), image: h.image,
-    model: h.model && display(h.model), models: choices(h.models), modelOption: h.modelOption && display(h.modelOption),
+    account: display(h.account), provider: h.provider,
+    mode: h.mode && display(h.mode), modes: h.modes?.map(choice), image: h.image,
+    steer: h.steer, model: h.model && display(h.model), models: h.models?.map(choice), modelOption: h.modelOption && display(h.modelOption),
+    effort: effort && { id: display(effort.id), current: display(effort.current), choices: effort.choices.map(choice) },
     commands: h.commands?.map(({ name, description }) => ({ name: display(name), description: display(description) })),
-    context: h.context && { used: h.context.used, size: h.context.size }
+    context: h.context && { used: h.context.used, size: h.context.size },
+    background: h.background?.map(({ id, name, startedAt }) => ({ id: display(id), name: display(name), startedAt }))
   }
 }
 
@@ -61,19 +56,31 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
   }
   const { id } = item
   switch (item.kind) {
-    case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown) }
+    case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown), ...(item.bookmark && { bookmark: true }) }
+    case 'image': return { id, kind: item.kind, ...(item.label !== undefined && { label: display(item.label) }) }
     case 'user': return { id, kind: item.kind, text: displayText(item.text),
       attachments: item.attachments.map(({ type, name }) => ({ type, name: display(name, [cwd, ...folders]) })) }
     case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
     case 'notice': return { id, kind: item.kind, text: displayText(item.text) }
+    case 'question': return {
+      id, kind: item.kind, message: displayText(item.message), external: item.external, state: item.state, answers: item.answers?.map(displayText),
+      fields: item.fields.map(({ title, description, type, options, required, integer }) => ({ type, required, integer, title: displayText(title),
+        description: description && displayText(description),
+        options: options?.map(o => ({ label: displayText(o.label), description: o.description && displayText(o.description) })) }))
+    }
     case 'permission': return {
-      kind: item.kind, id: item.id, title: displayText(item.title), toolCallId: item.id,
+      kind: item.kind, id: item.id, title: displayText(item.title), toolCallId: item.id, tool: item.tool, toolKind: item.toolKind,
+      ...(item.command && { command: displayText(item.command) }), ...(item.about && { about: displayText(item.about) }),
+      ...(item.plan && { plan: displayText(item.plan) }),
       options: item.options.map(({ kind, name }, index) => ({ kind, name: displayText(name), optionId: String(index) })),
       resolved: item.resolved === undefined ? undefined : String(item.options.findIndex(o => o.optionId === item.resolved))
     }
     case 'tool': return {
       id: item.id, kind: item.kind, toolKind: item.toolKind, title: displayText(item.title), status: item.status,
       output: item.output && displayText(item.output),
+      ...(item.about && { about: displayText(item.about) }), ...(item.plan && { plan: displayText(item.plan) }),
+      ...(item.images && { images: item.images.map(({ label, revision }) =>
+        label === undefined ? { revision } : { label: display(label), revision }) }),
       locations: item.locations.flatMap(({ path, line }) => {
         const name = local(path)
         return name ? [{ path: name, line }] : []
@@ -88,7 +95,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
       ({ priority, status, content: displayText(content) })) }
     case 'subagent': return { id, kind: item.kind, name: displayText(item.name), task: displayText(item.task), state: item.state }
     case 'auth': return { kind: item.kind, id: item.id, state: item.state }
-    case 'error': return { id, kind: item.kind, retryable: item.retryable, message: displayText(item.message) }
+    case 'error': return { id, kind: item.kind, ...(item.quota && { quota: true }), retryable: item.retryable, message: displayText(item.message) }
   }
 }
 

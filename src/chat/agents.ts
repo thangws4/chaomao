@@ -22,15 +22,44 @@ export interface AgentSink {
   put(item: WithoutId<ChatItem>, key?: string): void
   header(value: Partial<Omit<Header, 'account' | 'provider' | keyof TabUsage>>): void
   usage(value: TabUsage): void
+  /** The CLI started or ended a turn, with or without a prompt. */
+  working(active: boolean, failed?: boolean): void
   login(): void
   fail(message: string): void
+}
+
+/** A background command, another agent's CLI, or a subagent. */
+export interface Work {
+  id: string
+  kind: 'command' | 'agent'
+  name: string
+  state: 'running' | 'completed' | 'failed' | 'stopped'
+  startedAt: number
+  endedAt?: number
+  type?: string
+  parent?: string
+  model?: string
+  tokens?: number
+  command?: string
+  prompt?: string
+  /** The file where the CLI stores the output of a background command. */
+  output?: string
+  /** The command runs inside the turn, so only stopping the turn stops it. */
+  inTurn?: boolean
 }
 
 export interface LaunchSpec {
   observe?(event: AgentEvent, sink: AgentSink): void
   mapUpdate?(update: SessionUpdate): SessionUpdate | null | undefined
+  /** Commands and subagents that the CLI started, oldest first. */
+  tasks?(): Work[]
   classify?(error: unknown, phase: 'open' | 'prompt'): 'auth' | 'quota' | { message: string } | undefined
   confirmMode?: boolean
+  newConversationMode?: 'auto' | 'agent'
+  sessionNotices?: boolean
+  /** The adapter can ask the user questions through forms. */
+  questions?: boolean
+  autoModeFallback?: { modes: readonly string[]; isNotice(update: SessionUpdate): boolean }
   permissionMode?(tool: RequestPermissionRequest['toolCall'], option: RequestPermissionRequest['options'][number]): string | null | undefined
   allowedModes?: readonly string[]
   file: string

@@ -1,4 +1,4 @@
-import { previewTab } from './reader.mjs'
+import { previewTab, resizeChat } from './reader.mjs'
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -21,30 +21,8 @@ export async function run({ contexts, evaluate, until, send }) {
   const theme = mode === 'contrast' ? 'high-contrast' : mode
   assert.ok(await evaluate(`document.body.classList.contains('vscode-${theme}')`, frame), 'Sai theme')
   assert.ok(await evaluate('!!document.querySelector(".request") && !!document.querySelector(".diff")', frame), 'Thiếu quyền hoặc diff')
-  const bounds = () => evaluate(`(() => {
-    const rect = document.querySelector('.part.auxiliarybar .view-agentAccounts-chatView')
-      ?.closest('.pane')?.querySelector('.pane-body')?.getBoundingClientRect()
-    if (!rect) return
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 }
-  })()`)
   for (const width of [320, 480]) {
-    const before = await bounds()
-    const x = await evaluate(`(() => {
-      const edges = Array.from(document.querySelectorAll('.monaco-sash.vertical'), e => e.getBoundingClientRect())
-      const edge = edges.find(r => r.height > 200 && Math.abs(r.x + r.width / 2 - ${before.x}) < 6)
-      return edge && edge.x + edge.width / 2
-    })()`)
-    assert.ok(x, 'Thiếu thanh chia dọc')
-    const drag = (type, x, buttons) => send('Input.dispatchMouseEvent', { type, x, y: before.y + 100, button: 'left', buttons, clickCount: 1 })
-    await drag('mouseMoved', x, 0)
-    await drag('mousePressed', x, 1)
-    await drag('mouseMoved', x + before.width - width, 1)
-    await wait(80)
-    await drag('mouseReleased', x + before.width - width, 0)
-    await wait(300)
-    const clip = await bounds()
-    assert.equal(clip.width, width, 'Sai chiều rộng ' + clip.width)
-    assert.equal(await evaluate('innerWidth', frame), width)
+    const clip = await resizeChat({ evaluate, send }, frame, width)
     const run = expr => evaluate(expr, frame)
     const hover = async selector => {
       const [x, y] = await run(`(() => {
@@ -67,7 +45,7 @@ export async function run({ contexts, evaluate, until, send }) {
     await run('document.activeElement.blur()')
     await capture('permission')
     assert.ok(await run('(' + previewTab.toString() + ')()'), 'Không phát lại được lượt giả')
-    assert.ok(await run(`['nav .active b', 'nav', 'aside span'].every(selector => {
+    assert.ok(await run(`['nav .active b', 'aside span'].every(selector => {
       const el = document.querySelector(selector)
       return el.scrollWidth <= el.clientWidth
     })`), 'Cắt nhãn tab hoặc cảnh báo')
@@ -116,7 +94,7 @@ async function checkStream(evaluate, until, frame) {
   assert.ok(await run(`(() => {
     const original = window.lastPatch
     const current = original.tabs.find(t => t.id === original.active)
-    const tab = { ...current, status: 'running', id: crypto.randomUUID() }
+    const tab = { ...current, route: undefined, segments: undefined, status: 'running', id: crypto.randomUUID() }
     const patch = items => window.dispatchEvent(new MessageEvent('message', { data: {
       type: 'patch', active: tab.id, tabs: [...original.tabs, { ...tab }], patches: [{ tab: tab.id, items }]
     }}))
@@ -140,18 +118,16 @@ async function checkStream(evaluate, until, frame) {
     }
     return true
   })()`), 'Chưa có lịch sử để thử stream')
-  for (const selector of ['.work', '.usage']) {
-    const popup = selector + ' .popup'
-    await run(`document.querySelector('${popup} > button').click()`)
-    const open = `!!document.querySelector('${popup} .flyout:not([hidden])')`
-    await until(open, 'Thiếu popup ' + selector, frame)
-    const top = await run('document.querySelector("main").scrollTop')
-    await run('window.stream.append()')
-    await until('document.querySelector("main").scrollTop > ' + top, 'Không tự cuộn cuối khi stream', frame)
-    await wait(100)
-    assert.ok(await run(open), 'Popup tự đóng khi stream ' + selector)
-    await run(`document.querySelector('${popup} > button').click()`)
-  }
+  const popup = '.work .popup'
+  await run(`document.querySelector('${popup} > button').click()`)
+  const open = `!!document.querySelector('${popup} .flyout:not([hidden])')`
+  await until(open, 'Thiếu cây tệp', frame)
+  const top = await run('document.querySelector("main").scrollTop')
+  await run('window.stream.append()')
+  await until('document.querySelector("main").scrollTop > ' + top, 'Không tự cuộn cuối khi stream', frame)
+  await wait(100)
+  assert.ok(await run(open), 'Cây tệp tự đóng khi stream')
+  await run(`document.querySelector('${popup} > button').click()`)
   await wait(1050)
   assert.equal(await run('window.stream.reads'), 0, 'Vẽ lại lịch sử khi stream hoặc đồng hồ chạy')
   await run('window.stream.restore()')

@@ -67,6 +67,7 @@ export class UsageService {
   private focused: boolean
   private disposed = false
   private readonly cache = new Map<string, Cached>()
+  private readonly restoredWithMessage = new WeakSet<Cached>()
   private readonly retry = new Map<string, { failures: number, at: number }>()
   private readonly afterTurn = new Map<string, number>()
   private readonly afterClose = new Map<string, number>()
@@ -86,14 +87,23 @@ export class UsageService {
     let broken = !Array.isArray(saved)
     if (Array.isArray(saved)) for (const item of saved) {
       const valid = restore(item)
-      if (valid) this.cache.set(valid.snapshot.accountId, valid)
-      else broken = true
+      if (valid) {
+        this.cache.set(valid.snapshot.accountId, valid)
+        if (valid.snapshot.message) this.restoredWithMessage.add(valid)
+      } else broken = true
     }
     if (broken) options.onCacheError?.()
     this.schedule()
   }
 
-  get(id: string) { return structuredClone(this.cache.get(id)?.snapshot) }
+  get(id: string) {
+    const cached = this.cache.get(id)
+    if (!cached) return
+    const snapshot = structuredClone(cached.snapshot)
+    // Use the current UI's status text instead of a diagnostic saved in a previous locale.
+    if (this.restoredWithMessage.has(cached)) delete snapshot.message
+    return snapshot
+  }
 
   isLoading(id: string) { return this.active.has(id) }
 
@@ -261,14 +271,14 @@ export class UsageService {
       retryAfterMs = value.retryAfterMs
       snapshot = snapshotForCache(id, value)
     } catch (error) {
-      const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Lỗi cập nhật hạn mức'
+      const detail = controller.signal.aborted ? 'Timeout' : error instanceof Error ? error.message : 'Could not refresh usage'
       snapshot = { accountId: id, fetchedAt: Date.now(), windows: [], status: 'error', message: redact(detail).slice(0, 200) }
     } finally {
       clearTimeout(timer)
     }
     if (this.disposed || this.options.removing?.(id) || !this.options.accounts().some(a => a.id === id)) return
     if (snapshot.status === 'error') {
-      const message = snapshot.message || 'Lỗi cập nhật hạn mức'
+      const message = snapshot.message || 'Could not refresh usage'
       if (previous) snapshot = { ...previous.snapshot, status: 'error', message }
       else snapshot.message = message
       this.options.onError?.(message)

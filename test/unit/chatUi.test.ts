@@ -1,5 +1,5 @@
 import type { ChatItem } from '../../src/chat/model'
-import { Clocks, rows } from '../../webview/chat/reader'
+import { Clocks, rows, sessionGroups, thoughtSummary } from '../../webview/chat/reader'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { validate, type Tab } from '../../src/chat/protocol'
@@ -23,13 +23,13 @@ it('giữ nháp và đính kèm khi host từ chối, không xóa nháp tab vừ
   const store = state()
   const draft = store.sessions.get(tab)!
   draft.text = 'đọc'
-  draft.pending = { length: draft.text.length }
+  draft.pending = { attachments: 0, length: draft.text.length }
   draft.attachments = [{ type: 'file', path: 'missing.txt' }]
   store.receive({ ...initial, patches: [], active: tabs[1].id })
   store.receive({ type: 'selection', tab: tabs[1].id, text: 'dòng 2' })
   store.receive({ type: 'submitted', tab, accepted: false })
   expect(draft).toMatchObject({ text: 'đọc', pending: undefined, attachments: [{ path: 'missing.txt' }] })
-  draft.pending = { length: draft.text.length }
+  draft.pending = { attachments: 1, length: draft.text.length }
   store.receive({ type: 'selection', tab, text: 'vùng chọn mới' })
   store.receive({ type: 'submitted', tab, accepted: true })
   expect(draft).toMatchObject({ text: 'vùng chọn mới', attachments: [] })
@@ -92,8 +92,55 @@ it('không gộp qua câu trả lời, sao chép cả lượt qua trang, không 
   expect(rows(items, 0, 3, false).some(r => r.reply)).toBe(false)
   const tail = rows(items, 3, 6, false)
   expect(tail.map(r => r.steps?.length)).toEqual([2, undefined, 1])
-  expect(tail[2].reply?.parts.join('\n\n')).toBe('a\n\nb')
-  expect(rows(items, 0, 6, true).at(-1)?.reply).toBeUndefined()
+  expect(tail[1].reply?.parts.join('\n\n')).toBe('a\n\nb')
+  expect(tail[2].reply).toBeUndefined()
+  expect(rows(items, 0, 6, true).some(r => r.reply)).toBe(false)
+  const withImage = [...items, { kind: 'image' as const, id: '6' }]
+  expect(rows(withImage, 3, 6, false).some(r => r.reply)).toBe(false)
+  expect(rows(withImage, 6, 7, false)[0].reply?.parts).toEqual(['a', 'b'])
+})
+
+it('tóm một dòng suy nghĩ, bỏ dấu Markdown nhưng giữ tên biến', () => {
+  expect(thoughtSummary('\n**Checking `ms_left`**\n\nDetails')).toBe('Checking ms_left')
+  expect(thoughtSummary('## Plan')).toBe('Plan')
+  expect(thoughtSummary('')).toBe('')
+})
+
+it('reports silence only when the agent owes output for 20 seconds', () => {
+  const clock = new Clocks()
+  const user: ChatItem = { kind: 'user', id: '0', text: 'go', attachments: [] }
+  const tool: ChatItem = { kind: 'tool', id: '1', title: 'test', toolKind: 'execute', locations: [], status: 'in_progress' }
+  clock.observe([user], [user], true, false, 1000)
+  expect(clock.turn(4500)).toBe(3)
+  expect(clock.silent([user], 20999)).toBe(false)
+  expect(clock.silent([user], 21000)).toBe(true)
+  // A patch for another tab is not output of this session.
+  clock.observe([user], [], true, false, 15000)
+  expect(clock.silent([user], 21000)).toBe(true)
+  clock.observe([user, tool], [tool], true, false, 22000)
+  expect(clock.silent([user, tool], 90000)).toBe(false)
+  const done: ChatItem = { ...tool, status: 'completed' }
+  clock.observe([user, done], [done], true, false, 90000)
+  expect(clock.silent([user, done], 109999)).toBe(false)
+  expect(clock.silent([user, done], 110000)).toBe(true)
+  clock.observe([user, done], [], false, false, 111000)
+  expect(clock.silent([user, done], 200000)).toBe(false)
+  // A turn that the agent starts on its own has its own clock.
+  clock.observe([user, done], [], true, false, 200000)
+  expect(clock.turn(205000)).toBe(5)
+  clock.observe([user, done], [], true, true, 206000)
+  expect(clock.turn(209000)).toBe(0)
+})
+
+it('groups sessions by local day, newest first, and filters by title', () => {
+  const now = new Date(2026, 11, 22, 0, 30)
+  const entry = (title: string, ...at: [number, number, number, number]) => ({ id: title, title, updatedAt: new Date(...at).toISOString() })
+  const entries = [{ id: 'none', title: 'Untitled' }, entry('Old', 2025, 11, 22, 9), entry('Week', 2026, 11, 16, 0),
+    entry('Eight days', 2026, 11, 15, 23), entry('Late', 2026, 11, 21, 23), entry('Early', 2026, 11, 21, 0), entry('Now', 2026, 11, 22, 0)]
+  expect(sessionGroups(entries, '', now).map(g => [g.name, g.items.map(i => i.entry.title)])).toEqual([
+    ['today', ['Now']], ['yesterday', ['Late', 'Early']], ['week', ['Week']], ['older', ['Eight days', 'Old']], ['undated', ['Untitled']]])
+  expect(sessionGroups(entries, ' EARLY ', now).flatMap(g => g.items.map(i => i.entry.id))).toEqual(['Early'])
+  expect(sessionGroups(entries, 'missing', now)).toEqual([])
 })
 
 it('đo thời gian trực tiếp của các bước song song, bỏ lịch sử và chốt khi dừng', () => {

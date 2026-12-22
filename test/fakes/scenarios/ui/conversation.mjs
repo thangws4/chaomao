@@ -1,3 +1,30 @@
+import { responseImage } from '../../responseImage.mjs'
+
+export const ganttSource = `gantt
+    title Lịch phát triển tính năng
+    dateFormat YYYY-MM-DD
+    axisFormat %d/%m
+    section Phát triển
+    Thiết kế     :a, 2026-12-22, 2d
+    Triển khai   :b, after a, 3d
+    section Kiểm thử
+    Kiểm thử     :c, after b, 2d
+    Phát hành    :milestone, after c, 0d
+`
+
+// Message order recorded from Claude Code 2.1.354 when a background command ends.
+const cli = (send, sessionId, message) => send({ method: '_claude/sdkMessage', params: { sessionId, message } })
+function startOwnTurn({ send, sessionId, update }) {
+  cli(send, sessionId, { type: 'system', subtype: 'session_state_changed', state: 'running' })
+  cli(send, sessionId, { type: 'system', subtype: 'init' })
+  update({ sessionUpdate: 'tool_call', toolCallId: 'own', kind: 'execute', title: 'cat results.log', status: 'in_progress' })
+  return status => {
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'own', status })
+    cli(send, sessionId, { type: 'result', num_turns: 1, is_error: status === 'failed', origin: { kind: 'task-notification' } })
+    cli(send, sessionId, { type: 'system', subtype: 'session_state_changed', state: 'idle' })
+  }
+}
+
 // Synthetic ACP traffic only. Permission requests never execute the command.
 const text = text => ({ type: 'text', text })
 const reply = value => ({ sessionUpdate: 'agent_message_chunk', content: text(value) })
@@ -10,6 +37,172 @@ const ask = (sessionId, id, title) => ({
   }
 })
 export default {
+  'Fix the countdown and check edge cases.'({ update, done }) {
+    update({ sessionUpdate: 'available_commands_update', availableCommands: [
+      { name: 'help', description: 'Help by topic' },
+      { name: 'status', description: 'Show session status' },
+      { name: 'status', description: 'Duplicate' }
+    ] })
+    update({ sessionUpdate: 'agent_thought_chunk', content: text('Check how the countdown rounds.') })
+    for (const [kind, title] of [['search', 'minutesLeft'], ['read', 'src/timer.ts'],
+      ['edit', 'src/timer.ts'], ['execute', 'pnpm test']]) {
+      update({ sessionUpdate: 'tool_call', toolCallId: kind, title, kind, status: 'completed',
+        content: kind === 'edit' ? [{ type: 'diff', path: title, oldText: 'Math.floor(ms / 60000)', newText: 'Math.ceil(ms / 60000)' }] : [] })
+    }
+    update(reply('Updated `minutesLeft` so **30 seconds** remaining still shows as one minute.\n\n' +
+      '```ts\nconst minutes = Math.ceil(ms / 60000)\nreturn Math.max(0, minutes)\n```\n\nAll 3 tests passed.'))
+    done('end_turn')
+  },
+  'ui-copy-response'({ update, done }) {
+    update(reply('First, read **the timer**.'))
+    update({ sessionUpdate: 'tool_call', toolCallId: 'copy-response', kind: 'read', title: 'Inspect timer', status: 'completed' })
+    update(reply('Then run `pnpm test`.'))
+    update({ sessionUpdate: 'notice', severity: 'info', title: 'A background operation completed.' })
+    done('end_turn')
+  },
+  'ui-reader-steps'({ update, done }) {
+    for (let i = 1; i <= 8; i++) {
+      update({ sessionUpdate: 'tool_call', toolCallId: 'step-' + i, kind: 'read', title: i + '.ts', status: 'completed' })
+    }
+    done('end_turn')
+  },
+  async 'ui-reader-columns'({ update, done, gate }) {
+    update(reply('I’ll check the timer and run the project tests.'))
+    const tool = (toolCallId, title, status, kind = 'execute') =>
+      update({ sessionUpdate: 'tool_call', toolCallId, title, kind, status })
+    tool('timer-source', 'src/timer.ts', 'completed', 'read')
+    tool('suite', 'pnpm test --filter countdown --reporter verbose --runInBand --coverage', 'in_progress')
+    await gate('suite')
+    tool('typecheck', 'pnpm typecheck', 'in_progress')
+    await gate('typecheck')
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'suite', status: 'failed' })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'typecheck', status: 'completed' })
+    tool('retry', 'pnpm test --filter countdown', 'failed')
+    tool('logs', 'test/results/countdown.log', 'completed', 'read')
+    update(reply('Type checking passed. The countdown test failed twice.'))
+    update({ ...reply('The timer rounds down at **30 seconds**.'), messageId: 'diagnosis' })
+    done('end_turn')
+  },
+  async 'ui-reader-table'({ update, done, gate }) {
+    update({ sessionUpdate: 'agent_thought_chunk', content: text('Check the extension manifest before running the validation scripts.') })
+    for (const title of ['pnpm typecheck', 'pnpm lint', 'pnpm test']) {
+      update({ sessionUpdate: 'tool_call', toolCallId: title, title, kind: 'execute', status: 'completed' })
+    }
+    update(reply('The working tree passed the focused checks.\n\n'))
+    await gate('table')
+    update(reply('| Command | Result |\n|---|---|\n| `pnpm typecheck` | No errors |\n| `pnpm lint` | No warnings |\n| `pnpm test` | All focused tests passed |\n\n' +
+      'No provider credentials were used.'))
+    await gate('finish')
+    done('end_turn')
+  },
+  'ui-table'({ update, done }) {
+    update(reply('| # | Mức | Lỗi | Vị trí | Sửa trong 0.7.6 |\n|---|---|---|---|---|\n' +
+      '| 1 | Cao | Hai agent có thể cùng ghi một tệp khi tác vụ nền chưa dừng hẳn | `src/chat/view.ts:240` | Có |\n' +
+      '| 2 | Vừa | Mở lịch sử có thể dẫn tới sai đoạn sau khi đổi tài khoản | `src/chat/conversation/segments/restore.ts:444` | Có |\n'))
+    done('end_turn')
+  },
+  async 'ui-silent'({ update, done, gate }) {
+    await gate('silent')
+    update(reply('The delayed answer arrived.'))
+    done('end_turn')
+  },
+  async 'own-turn'(context) {
+    context.update(reply('Waiting for the tests.'))
+    context.done('end_turn')
+    setTimeout(() => {
+      const end = startOwnTurn(context)
+      setTimeout(() => end('completed'), 400)
+    }, 50)
+  },
+  'own-turn-fail'(context) {
+    context.done('end_turn')
+    setTimeout(() => {
+      const end = startOwnTurn(context)
+      setTimeout(() => end('failed'), 300)
+    }, 50)
+  },
+  // A turn that the CLI starts asks for a permission. The reply ends that turn.
+  'own-turn-permission'(context) {
+    context.done('end_turn')
+    let end
+    setTimeout(() => {
+      end = startOwnTurn(context)
+      context.send(ask(context.sessionId, 500, 'npm test'))
+    }, 50)
+    return { late: ({ result }) => {
+      context.update(reply('Outcome: ' + result.outcome.outcome))
+      end('completed')
+    } }
+  },
+  // A background subagent asks after the turn of the user has ended.
+  'background-permission'(context) {
+    cli(context.send, context.sessionId, { type: 'system', subtype: 'task_started', task_id: 'bg1', task_type: 'local_agent', description: 'Review' })
+    context.send(ask(context.sessionId, 501, 'npm run lint'))
+    setTimeout(() => context.done('end_turn'), 100)
+    return { late: ({ result }) => context.update(reply('Late outcome: ' + result.outcome.outcome)) }
+  },
+  'wait-steer'({ done }) {
+    return { steer: () => done('end_turn') }
+  },
+  'ui-question'({ sessionId, send, update, done }) {
+    send({ id: 600, method: 'elicitation/create', params: { sessionId, toolCallId: 'ask', mode: 'form', message: 'Please answer the following questions.', requestedSchema: { type: 'object', properties: {
+      question_0: { type: 'string', title: 'Scope', description: 'Which files should I change?', oneOf: [
+        { const: 'src', title: 'Only src', description: 'Leaves the tests as they are.' }, { const: 'all', title: 'Everything' }] },
+      question_0_custom: { type: 'string', title: 'Other', description: 'Type your own answer (optional).' },
+      question_1: { type: 'array', title: 'Checks', description: 'Which checks should run?', items: { anyOf: [{ const: 'lint', title: 'Lint' }, { const: 'types', title: 'Types' }, { const: 'unit', title: 'Unit tests' }] } }
+    } } } })
+    return ({ result }) => { update(reply('Answer: ' + JSON.stringify(result))); done('end_turn') }
+  },
+  // Two requests are open at once. The turn goes on until both have an answer.
+  'permission-twice'({ sessionId, send, done }) {
+    let answers = 0
+    for (const id of [701, 702]) send(ask(sessionId, id, 'Request ' + id))
+    return () => { if (++answers === 2) done('end_turn') }
+  },
+  'ui-permission-diff'({ sessionId, send, update, done }) {
+    const edit = { toolCallId: 'edit-1', kind: 'edit', title: 'Edit sample.txt' }
+    update({ sessionUpdate: 'tool_call', ...edit, status: 'pending', locations: [{ path: 'sample.txt' }],
+      content: [{ type: 'diff', path: 'sample.txt', oldText: 'one\ntwo\nthree\n', newText: 'one\n2\nthree\nfour\n' }] })
+    send({ ...ask(sessionId, 601, 'Edit sample.txt'), params: { ...ask(sessionId, 601, '').params, toolCall: edit } })
+    return () => { update({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' }); done('end_turn') }
+  },
+  // The CLI process dies during the prompt of the user and never reports that it is idle.
+  'crash-in-turn'({ send, sessionId, fail }) {
+    cli(send, sessionId, { type: 'system', subtype: 'session_state_changed', state: 'running' })
+    cli(send, sessionId, { type: 'system', subtype: 'task_started', task_id: 'lost', task_type: 'local_agent', description: 'Lost' })
+    setTimeout(() => fail({ code: -32603, message: 'process exited' }), 100)
+  },
+  'own-turn-crash'(context) {
+    context.done('end_turn')
+    setTimeout(() => { startOwnTurn(context); setTimeout(() => process.exit(1), 300) }, 50)
+  },
+  'own-turn-stop'(context) {
+    context.done('end_turn')
+    let end
+    setTimeout(() => { end = startOwnTurn(context) }, 50)
+    return { cancel: () => end('failed') }
+  },
+  'ui-response-media'({ update, done }) {
+    const image = { type: 'image', mimeType: 'image/png', data: responseImage }
+    update(reply('### Visual results\n\n![Local chart](sample%20chart.png) · ![Outside workspace](../outside.png) · ' +
+      '![Remote image](https://example.invalid/private.png)\n\n' +
+      '```mermaid\nxychart-beta\n  title "Tests per run"\n  x-axis [Mon, Tue, Wed]\n  y-axis "Tests" 0 --> 10\n  bar [3, 7, 9]\n```\n\n' +
+      '```mermaid\nflowchart LR\n  Start --> Done\n```\n\n' +
+      '```mermaid\nsequenceDiagram\n  Alice->>Bob: Ready?\n  Bob-->>Alice: Yes\n```\n\n' +
+      '### Gantt\n\n' +
+      '```mermaid\n' + ganttSource + '```\n\n' +
+      '### Fallback cases\n\n' +
+      '```mermaid\ngantt\n    dateFormat YYYY-MM-DD\n    tickInterval 1hour\n    Sprint :2026-12-22, 14d\n```\n\n' +
+      '```mermaid\ngantt\n    dateFormat YYYY-MM-DD\n    Sprint :invalid, 2d\n```\n\n' +
+      '```mermaid\nnot-a-diagram\n```\n'))
+    update({ sessionUpdate: 'tool_call', toolCallId: 'image-tool', kind: 'read', title: 'Image result', status: 'in_progress',
+      content: [{ type: 'content', content: image }] })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'image-tool', status: 'completed' })
+    update({ sessionUpdate: 'agent_message_chunk', content: image })
+    done('end_turn')
+  },
+  '/status'({ update, done }) { update(reply('ACP status OK')); done('end_turn') },
+  '/help tools'({ update, done }) { update(reply('ACP help OK')); done('end_turn') },
   'ui-files'({ params, update, done }) {
     const [, file, image] = params.prompt
     if (file?.type !== 'resource_link' || !file.uri.endsWith('/sample.txt') ||
