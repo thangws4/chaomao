@@ -1,13 +1,15 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon, format, send, t } from './common'
 
 type Reference = { tab: string; label?: string } & ({ path: string } | { id: string; index?: number })
 
-export function Picture({ src, label, onError }: { src: string; label: string; onError: () => void }) {
+/** Opens an image in a dialog. `children` replace the thumbnail on the button. */
+export function Picture({ src, label, onError, children }: { src: string; label: string; onError?: () => void; children?: ComponentChildren }) {
   const dialog = useRef<HTMLDialogElement>(null)
   return <span class="picture">
     <button class="picture-open" title={t.enlargeImage} aria-label={format(t.enlargeNamedImage, label)}
-      onClick={() => dialog.current?.showModal()}><img src={src} alt={label} onError={onError}/></button>
+      onClick={() => dialog.current?.showModal()}>{children ?? <img src={src} alt={label} onError={onError}/>}</button>
     <dialog ref={dialog} closedby="any" class="picture-viewer" aria-label={label}>
       <span class="picture-caption"><strong>{label}</strong>
         <button aria-label={t.dismiss} title={t.dismiss} onClick={() => dialog.current?.close()}><Icon name="close"/></button>

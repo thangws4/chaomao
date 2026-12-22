@@ -243,7 +243,7 @@ it('chỉ gửi diff trong cwd, lọc trước khi cắt, giới hạn cả dòn
     diff('../outside', '', 'outside'),
     diff('ok', before + 'old\n' + after, before + 'new\n' + after),
     diff('size', '', '界'.repeat(1400)),
-    diff('length', '', 'row\n'.repeat(11)),
+    diff('length', '', 'row\n'.repeat(41)),
     diff('safe', '', 'password = ' + 'x'.repeat(5000))
   ] })
   const visible = project(model.items[0], home)
@@ -255,7 +255,7 @@ it('chỉ gửi diff trong cwd, lọc trước khi cắt, giới hạn cả dòn
     [5, 'context', 'd'], [6, 'context', 'e']
   ])
   expect(large).toEqual({ lines: [{ line: 1, kind: 'add', text: '界'.repeat(240) + '…' }], truncated: true })
-  expect(long.lines).toHaveLength(10)
+  expect(long.lines).toHaveLength(40)
   expect(long.truncated).toBe(true)
   expect(safe.lines[0].text).toBe('[redacted]')
   const old = visible.diffs![0].diffId
@@ -288,7 +288,7 @@ it('ẩn preview tệp nhạy cảm và che mẫu bí mật trong cả hai phía
   model.update({ sessionUpdate: 'tool_call', toolCallId: 'a', title: 'edit', content: [
     ...hidden.map(path => ({ type: 'diff' as const, path, newText: 'synthetic' })),
     { type: 'diff', path: 'config', oldText: values.slice(0, 4).join('\n'), newText: values.slice(4).join('\n') },
-    { type: 'diff', path: 'long', newText: ('界'.repeat(239) + '🌍\n').repeat(10) }
+    { type: 'diff', path: 'long', newText: ('界'.repeat(239) + '🌍\n').repeat(30) }
   ] })
   const item = project(model.items[0], home)
   if (item.kind !== 'tool') throw Error()
@@ -298,6 +298,6 @@ it('ẩn preview tệp nhạy cảm và che mẫu bí mật trong cả hai phía
   expect(item.diffs?.at(-2)?.preview?.lines.filter(l => l.text.includes('[redacted]'))).toHaveLength(10)
   const long = item.diffs!.at(-1)!.preview!
   expect(long.lines[0].text).toBe('界'.repeat(239) + '…')
-  expect(long.lines.length).toBeLessThan(10)
-  expect(Buffer.byteLength(JSON.stringify(long))).toBeLessThanOrEqual(4096)
+  expect(long.lines.length).toBeLessThan(30)
+  expect(Buffer.byteLength(JSON.stringify(long))).toBeLessThanOrEqual(16384)
 })

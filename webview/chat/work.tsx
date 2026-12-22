@@ -4,7 +4,7 @@ import { Link, Text } from './markdown'
 import { ImagePreview } from './image'
 import { Popup } from './popup'
 import { Glyph, type GlyphName } from './glyph'
-import { activeStep, lastItem, thoughtSummary, type Item, type Step } from './reader'
+import { activeStep, thoughtSummary, type Item, type Step } from './reader'
 import type { Conversation } from './state'
 
 type Props = { tab: string; session: Conversation; running: boolean; redraw: () => void }
@@ -43,7 +43,7 @@ export function Changes({ diff, tab, id, index, copy }: { diff: Diff; tab: strin
   const { path, preview } = diff
   return <section id={copy ? undefined : 'diff-' + diff.diffId} class="diff" tabIndex={-1}>
     <div class="toolbar"><Link tab={tab} value={'"' + path + '":1'}>{path}</Link>
-      <Counts diffs={[diff]}/>
+      <Counts diffs={[diff]}/>{diff.rewound && <small>{t.rewound}</small>}
       <button onClick={() => send({ type: 'openDiff', tab, id, index })}><Icon name="diff"/>{t.diff}</button>
     </div>
     {preview?.lines.map(({ kind, line, text }, i) => <div class={'line ' + kind +
@@ -55,9 +55,12 @@ export function Changes({ diff, tab, id, index, copy }: { diff: Diff; tab: strin
   </section>
 }
 
-export function StepRow({ item, previewGroup, latest, ...props }: Props & { item: Step; previewGroup?: string; latest?: boolean }) {
+/** Changes that were made stay visible. The rest of a step, such as a command and its output, opens on request. */
+const changed = (item: Step) => item.kind === 'tool' && item.status === 'completed' && !!item.diffs?.length
+
+export function StepRow({ item, previewGroup, ...props }: Props & { item: Step; previewGroup?: string }) {
   const { tab, session, running, redraw } = props
-  const toggle = disclosure(props, 'step-' + item.id, latest, previewGroup)
+  const toggle = disclosure(props, 'step-' + item.id, false, previewGroup)
   const open = toggle['aria-expanded']
   const time = duration(session.clocks.elapsed([item]))
   if (item.kind === 'thinking') {
@@ -98,10 +101,12 @@ export function StepRow({ item, previewGroup, latest, ...props }: Props & { item
         {item.output && !shell && <pre tabIndex={0}><Text tab={tab} text={item.output}/></pre>}
         {item.images?.map(({ label, revision }, index) =>
           <ImagePreview key={index + ':' + revision} {...source(item, tab)} {...{ index, label }}/>)}
-        {shell && !!diffs?.length && <small class="observed">{t.observed}</small>}
-        {diffs?.map((diff, index) => <Changes key={diff.diffId} {...{ diff, ...source(item, tab), index }}/>)}
       </>}
     </div>
+    {(open || changed(item)) && !!diffs?.length && <div class="edits">
+      {shell && <small class="observed">{t.observed}</small>}
+      {diffs.map((diff, index) => <Changes key={diff.diffId} {...{ diff, ...source(item, tab), index }}/>)}
+    </div>}
   </div>
 }
 
@@ -129,6 +134,7 @@ export function Files({ steps, group, session, redraw, id }: Pick<Props, 'sessio
   steps.forEach((item, i) => {
     if (item.kind !== 'tool') return
     for (const diff of item.diffs ?? []) {
+      if (diff.rewound) continue
       if (!files.has(diff.path)) files.set(diff.path, [])
       files.get(diff.path)!.push({ diff, id: item.id, step: i + 1 })
     }
@@ -174,11 +180,9 @@ export function Work({ steps, active, start, end, ...props }: Props & {
   const label = active ? t.working : time ? format(t.workedFor, time) : t.worked
   const failed = steps.filter(i => i.kind === 'tool' && i.status === 'failed').length
   const page = steps.slice(start - Number(steps[0].id), end - Number(steps[0].id))
-  // One line summarizes the older steps, so a closed group never exceeds six lines.
-  const hidden = !open && page.length > 6 ? page.slice(0, -5) : []
-  // The newest command shows its output, as in a terminal.
-  const latest = open ? lastItem(steps, item => item.kind === 'tool' && item.toolKind === 'execute') : undefined
-  const visible = page.slice(hidden.length)
+  // One line summarizes the older steps of a closed group, except those that changed files.
+  const hidden = !open && page.length > 6 ? page.slice(0, -5).filter(item => !changed(item)) : []
+  const visible = page.filter(item => !hidden.includes(item))
   return <>
     <div class="work">
       <button class="summary" {...toggle} aria-label={label + ' · ' + count}>
@@ -199,7 +203,7 @@ export function Work({ steps, active, start, end, ...props }: Props & {
         toggle.onClick()
       }}>{[...new Set(hidden.map(item => stepGlyph(item, props.running)))].slice(0, 3).map(name =>
           <Glyph key={name} name={name}/>)}+{hidden.length}</button>}
-      {visible.map(item => <StepRow key={item.id} previewGroup={open ? undefined : group} item={item} latest={item === latest} {...props}/>)}
+      {visible.map(item => <StepRow key={item.id} previewGroup={open ? undefined : group} item={item} {...props}/>)}
     </div>
   </>
 }

@@ -1,0 +1,126 @@
+import { randomBytes } from 'node:crypto'
+import { basename, dirname, join } from 'node:path'
+import { l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { providerNames, type ProviderId } from '../core/types'
+import type { Segment } from './conversation'
+import type { ChatItem } from './model'
+import { project } from './patch'
+import { displayText } from './preview'
+import type { Session } from './session'
+
+/** One edit in the transcript of a session. `id` and `index` find its diff. */
+export interface Edit { session: Session; id: string; index: number }
+interface Row { key: string; name: string; folder: string; added: number; removed: number }
+/** The changes of one request. Each step has the reason that the agent gave for its edits. */
+export interface ChangeGroup {
+  key: string; title: string; provider: ProviderId; agent: string; files: string
+  steps: { note?: string; edits: Row[] }[]
+}
+export interface ChangesMessage { groups: ChangeGroup[]; empty: string }
+
+const edited = (item: ChatItem) => item.kind === 'tool' && item.status === 'completed' && !!item.diffs?.length
+const line = (text: string) => displayText(text).replace(/\s+/g, ' ').trim().slice(0, 300)
+
+/** What the agent said last before it went on, without Markdown. */
+export function reason(markdown: string) {
+  const parts = markdown.replace(/^(`{3,}|~{3,})[\s\S]*?(?:^\1|$(?![\s\S]))/gm, '').split(/\n\s*\n/).map(part =>
+    line(part.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/gm, '').replace(/\*\*|`/g, '')))
+  return parts.filter(Boolean).at(-1)?.replace(/:$/, '')
+}
+
+/** Lists what the agents changed and why, in the Explorer. */
+export class Changes implements WebviewViewProvider {
+  private view?: WebviewView
+  private groups: ChangeGroup[] = []
+  private edits = new Map<string, Edit>()
+  /** When each group appeared, to put the newest first. */
+  private readonly order = new Map<string, number>()
+  private key?: string
+
+  constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void) {}
+
+  /** Runs for each piece of a response, so it does the work only when the edits differ. */
+  update(parts: (Segment & { title?: string })[]) {
+    const key = JSON.stringify(parts.map(({ id, session }) =>
+      [id, session.model.items.flatMap(item => edited(item) && item.kind === 'tool' ? item.diffs!.map(d => d.diffId + !!d.rewound) : [])]))
+    if (key === this.key) return
+    this.key = key
+    this.edits = new Map()
+    const seen = new Set<string>()
+    this.groups = parts.flatMap(part => this.collect(part, seen))
+    for (const { key } of this.groups) if (!this.order.has(key)) this.order.set(key, this.order.size)
+    this.groups.sort((a, b) => this.order.get(b.key)! - this.order.get(a.key)!)
+    this.post()
+  }
+
+  /** `seen` has the changes of the earlier parts. A fork repeats those of its original. */
+  private collect({ id: part, account: { provider }, session, title: task }: Segment & { title?: string }, seen: Set<string>) {
+    const groups: ChangeGroup[] = [], own: string[] = []
+    let request = '', turn = '', note: string | undefined
+    for (const item of session.model.items) {
+      if (item.kind === 'user') {
+        request = line(item.text)
+        turn = item.id
+        note = undefined
+      } else if (item.kind === 'assistant') note = reason(item.markdown) ?? note
+      if (!edited(item)) continue
+      const visible = project(item, session.cwd)
+      if (visible.kind !== 'tool' || !visible.diffs) continue
+      const diffs = [...visible.diffs.entries()].filter(([, { path, diffId, rewound }]) => {
+        const diff = session.model.diffs.get(diffId)
+        const same = JSON.stringify([provider, session.cwd, request, path, diff?.oldText, diff?.newText])
+        own.push(same)
+        return !rewound && !seen.has(same)
+      })
+      if (!diffs.length) continue
+      const key = part + '/' + turn
+      let group = groups.at(-1)
+      if (group?.key !== key) groups.push(group = { key, provider, agent: providerNames[provider], files: '', steps: [],
+        title: task ? line(task) : request || l10n.t('Changes without a message') })
+      // A command says itself what it is for.
+      const why = visible.about ? line(visible.about) : note
+      let step = group.steps.at(-1)
+      if (!step || step.note !== why) group.steps.push(step = { note: why, edits: [] })
+      for (const [index, { path, added, removed }] of diffs) {
+        const row = [part, item.id, index].join('/'), folder = dirname(path)
+        this.edits.set(row, { session, id: item.id, index })
+        step.edits.push({ key: row, name: basename(path), folder: folder === '.' ? '' : folder, added, removed })
+      }
+    }
+    for (const same of own) seen.add(same)
+    for (const group of groups) {
+      const n = new Set(group.steps.flatMap(s => s.edits).map(e => join(e.folder, e.name))).size
+      group.files = n === 1 ? l10n.t('1 file') : l10n.t('{0} files', n)
+    }
+    return groups
+  }
+
+  private post() {
+    if (!this.view) return
+    const rows = this.groups.flatMap(g => g.steps).flatMap(s => s.edits)
+    const sum = (key: 'added' | 'removed') => rows.reduce((n, row) => n + row[key], 0)
+    this.view.description = rows.length ? `+${sum('added')} −${sum('removed')}` : ''
+    void this.view.webview.postMessage({ groups: this.groups,
+      empty: l10n.t('No AI changes in the open conversations.') } satisfies ChangesMessage)
+  }
+
+  resolveWebviewView(view: WebviewView) {
+    this.view = view
+    const { webview } = view, dist = Uri.joinPath(this.root, 'dist', 'webview')
+    webview.options = { enableScripts: true, localResourceRoots: [dist] }
+    // The page starts again each time the view is shown, and then asks for the changes.
+    webview.onDidReceiveMessage((message: unknown) => {
+      if (message === 'ready') return this.post()
+      const edit = typeof message === 'string' && this.edits.get(message)
+      if (edit) this.open(edit)
+    })
+    view.onDidDispose(() => { if (this.view === view) this.view = undefined })
+    const resource = (file: string) => webview.asWebviewUri(Uri.joinPath(dist, file))
+    const nonce = randomBytes(24).toString('base64')
+    webview.html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
+<link rel="stylesheet" href="${resource('changes.css')}"></head>
+<body><script nonce="${nonce}" src="${resource('changes.js')}"></script></body></html>`
+  }
+}

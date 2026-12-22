@@ -1,0 +1,29 @@
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; padding: 0 0 8px; font: var(--vscode-font-size)/1.4 var(--vscode-font-family); color: var(--vscode-foreground);
+  --muted: var(--vscode-descriptionForeground); --line: var(--vscode-contrastBorder, color-mix(in srgb, currentColor 14%, transparent)) }
+body > p { margin: 8px 12px; color: var(--muted) }
+details + details { border-top: 1px solid var(--line) }
+summary { position: relative; display: block; padding: 8px 12px 6px 26px; cursor: pointer }
+summary::before { content: ''; position: absolute; left: 11px; top: 14px; width: 5px; height: 5px;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+[open] > summary::before { transform: rotate(45deg); top: 12px }
+strong, p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+strong { font-weight: 600 }
+.meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: .9em; color: var(--muted) }
+.meta i { flex: none; width: 7px; height: 7px; border-radius: 50% }
+.claude { background: var(--vscode-charts-orange) }
+.codex { background: var(--vscode-charts-blue) }
+.antigravity { background: var(--vscode-charts-purple) }
+section { margin: 0 8px 8px 26px; padding-left: 8px; border-left: 2px solid var(--line) }
+section p { margin: 0 0 2px; padding: 1px 4px; font-weight: 500 }
+button { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 3px 4px; border: 0; border-radius: 4px;
+  font: inherit; color: inherit; text-align: start; background: none; cursor: pointer }
+button:hover, summary:hover { background: var(--vscode-list-hoverBackground) }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+.name, .folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.name { flex: 0 1 auto }
+.folder { flex: 0 1000 auto; font-size: .9em; color: var(--muted) }
+.counts { flex: none; margin-left: auto; font-size: .9em; font-variant-numeric: tabular-nums }
+.counts b { font-weight: 600 }
+.added { color: var(--vscode-gitDecoration-addedResourceForeground) }
+.removed { color: var(--vscode-gitDecoration-deletedResourceForeground) }

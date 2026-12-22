@@ -19,7 +19,8 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **Switch accounts in the same tab.** Your history and draft stay. You choose what the next account gets to read.
 - **Subagents on other accounts.** The main agent can hand tasks to another account, model or effort level. Follow them all in the **Agent map**.
 - **Plan review.** Claude's plans open in an editor tab. Select text to comment, then accept the plan or send your comments back.
-- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository.
+- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **AI Diff** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave.
+- **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
 - **Plugins.** Find, install, update and turn off plugins for each account.
 - **Everyday tools.** Attach files with `@`, paste images, queue or steer messages, bookmark responses, open diffs, render Mermaid diagrams, and search past sessions.
@@ -45,6 +46,8 @@ Requires VS Code 1.106 or later. Chaomao is developed and tested on Linux x64. W
 | Add the selected code to the chat | **Alt+K** |
 | Send, or start a new line | **Enter**, **Shift+Enter** |
 | Send into the current response (Claude and Codex) | **Alt+Enter** |
+| Use the message that Claude suggests | **Tab** in the empty message box |
+| Go back to an earlier message: fork the conversation, or rewind the code (Claude) | **↶** under the message |
 | Change the permission mode | **Shift+Tab** in the message box |
 | See all commands | Type `/` |
 

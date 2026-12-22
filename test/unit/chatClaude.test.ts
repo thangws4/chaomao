@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks())
 
 function hooks() {
   const spec = claude('', '', {})
-  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), working: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const notification = (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink)
   const rate = (info: unknown) => spec.observe!({ type: 'update', update: {
     sessionUpdate: 'usage_update', used: 123, size: 1000, _meta: { '_claude/rateLimit': info }
@@ -102,9 +102,9 @@ it('dừng nếu nguồn API key ghi đè đăng nhập bằng gói Claude', () 
 })
 
 async function withClaude(run: (s: Session, reports: TabUsage[], trace: string[]) => Promise<void>, load?: string,
-  env: LaunchSpec['env'] = {}) {
+  env: LaunchSpec['env'] = {}, team?: ConstructorParameters<typeof Session>[5]) {
   const reports: TabUsage[] = [], trace: string[] = []
-  const session = new Session(home, vi.fn(), line => trace.push(line), value => reports.push(value))
+  const session = new Session(home, vi.fn(), line => trace.push(line), value => reports.push(value), undefined, team)
   const agent = claude('', '', {})
   session.start(Promise.resolve({ ...agent, args: [resolve('test/fakes/acpAgent.mjs')], env }), load)
   try {
@@ -379,6 +379,23 @@ it('stops a turn that Claude Code started and drops the queued prompt', () => wi
   expect(s.hasQueuedPrompt).toBe(false)
   expect(s.model.items.at(-1)).toMatchObject({ kind: 'notice', text: 'Queued request canceled.' })
 }))
+
+it('suggests the next message only in a main session, until the user sends one', async () => {
+  const suggestion = 'Commit the change and open a pull request'
+  await withClaude(async s => {
+    await s.prompt('claude-suggest')
+    await vi.waitFor(() => expect(s.header.suggestion).toBe(suggestion))
+    const turn = s.prompt('ui-header')
+    expect(s.header.suggestion).toBeUndefined()
+    await turn
+    expect(s.header.suggestion).toBeUndefined()
+  }, undefined, {}, { agents: () => [], propose: () => ({ error: '' }), read: () => ({ error: '' }) } as never)
+  await withClaude(async s => {
+    await s.prompt('claude-suggest')
+    await new Promise(done => setTimeout(done, 200))
+    expect(s.header.suggestion).toBeUndefined()
+  })
+})
 
 it('nhận Claude Max và gộp dùng thêm theo khóa v1, bỏ cửa sổ đã reset', () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000)

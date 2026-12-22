@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ChatState, source } from '../../webview/chat/state'
 import { owner } from '../../src/chat/tabs'
 import type { Team } from '../../src/chat/proposals'
+import type { LaunchSpec } from '../../src/chat/agents'
 import type { Account } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
 import { Diffs } from '../../src/chat/ui/diff'
@@ -20,6 +21,8 @@ const host = vi.hoisted(() => {
     visible: true, onDidDispose: vi.fn(), onDidChangeVisibility: vi.fn<(listener: () => void) => ReturnType<typeof subscription>>(subscription)
   }
   return {
+    /** Added to each launch. */
+    spec: {} as Partial<LaunchSpec>,
     view, Uri: { joinPath: () => 'resource' }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
     window: { showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
       state: { focused: true }, onDidChangeWindowState: subscription },
@@ -36,7 +39,8 @@ vi.mock('../../src/chat/agents', async importOriginal => ({
   launchSpec: async (_: string, a: Account) => a.id === 'unavailable' ? undefined : ({
     file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: a.provider === 'codex' ? 'read-only' : 'default',
     classify: (error: { code: number }) => error.code === -32003 ? 'quota' : undefined,
-    env: process.env.FAKE_LOCK ? { FAKE_LOCK: process.env.FAKE_LOCK } : {}
+    env: process.env.FAKE_LOCK ? { FAKE_LOCK: process.env.FAKE_LOCK } : {},
+    ...host.spec
   })
 }))
 
@@ -675,4 +679,69 @@ it('keeps bookmarks of a response across restarts, without storing its text', { 
     await chat.closeAccount(a.id)
     expect(marks()).toEqual({})
   } finally { await chat.dispose() }
+})
+
+it('forks before a message into a new tab, and rewinds files only after the user has seen them', { timeout: 20_000 }, async () => {
+  const rewind = vi.fn<NonNullable<LaunchSpec['rewind']>>(async () => [home + '/a.txt', '/other/b.txt'])
+  host.spec = { cursors: true, rewind, env: { CLAUDE_CODE_EXECUTABLE: 'claude' }, observe: (event, sink) => {
+    if (event.type === 'notification' && event.method === '_claude/sdkMessage') sink.received((event.params as { message: { command_uuid: string } }).message.command_uuid)
+  } }
+  const { chat, a, records, attach } = setup()
+  const sent = (type: string) => host.view.webview.postMessage.mock.calls.map(([m]) => m).filter(m => m.type === type)
+  const tabs = () => host.view.webview.postMessage.mock.calls.filter(([m]) => m.tabs).at(-1)![0].tabs as Tab[]
+  const parts = () => [...(chat as unknown as { entries: Map<string, { current: { session: Session } }> }).entries.values()].map(c => c.current.session)
+  try {
+    await chat.open(a.id)
+    const receive = attach()
+    await vi.waitFor(() => expect(tabs()[0].status).toBe('idle'), { timeout: 5000 })
+    const tab = tabs()[0].route!
+    for (const text of ['ui-header', 'ui-markdown']) {
+      receive({ type: 'prompt', tab, text })
+      await vi.waitFor(() => expect(parts()[0].model.items.some(i => i.kind === 'user' && i.text === text)).toBe(true))
+      await vi.waitFor(() => expect(parts()[0].status).toBe('idle'))
+    }
+    const { items } = parts()[0].model
+    const [first, second] = items.filter(i => i.kind === 'user')
+    expect(first).toMatchObject({ fork: true, rewind: true })
+    expect(second).toMatchObject({ fork: true, rewind: true })
+
+    // Without a confirmation, nothing changes.
+    receive({ type: 'rewind', tab, id: first.id, fork: true })
+    await vi.waitFor(() => expect(host.window.showWarningMessage).toHaveBeenLastCalledWith(expect.any(String),
+      { modal: true, detail: expect.stringMatching(/^a\.txt\n\/other\/b\.txt\n\n/) }, 'Rewind code'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(rewind.mock.calls.map(call => call[3])).toEqual([false])
+    expect(parts()).toHaveLength(1)
+
+    host.window.showWarningMessage.mockResolvedValueOnce('Rewind code')
+    receive({ type: 'rewind', tab, id: second.id, fork: true })
+    await vi.waitFor(() => expect(parts()).toHaveLength(2))
+    expect(rewind).toHaveBeenLastCalledWith(parts()[0].sessionId, '00000000-0000-4000-8000-000000000002', home, true)
+    expect(items.at(-1)).toMatchObject({ kind: 'notice', text: expect.stringContaining('a.txt') })
+    await vi.waitFor(() => expect(tabs()[1]?.status).toBe('idle'), { timeout: 5000 })
+    expect(sent('draft').at(-1)).toMatchObject({ tab: tabs()[1].id, text: 'ui-markdown' })
+    // The copy has its own session, with the earlier messages.
+    expect(new Set(records()!.map(r => r.sessionId)).size).toBe(2)
+    expect(parts()[1].model.items.some(i => i.kind === 'user')).toBe(true)
+
+    // The first message has nothing before it.
+    receive({ type: 'select', tab: tabs()[0].id })
+    receive({ type: 'fork', tab, id: first.id })
+    await vi.waitFor(() => expect(parts()).toHaveLength(3))
+    await vi.waitFor(() => expect(tabs()[2]?.status).toBe('idle'), { timeout: 5000 })
+    expect(parts()[2].model.items.filter(i => i.kind === 'user')).toEqual([])
+    expect(sent('draft').at(-1)).toMatchObject({ tab: tabs()[2].id, text: 'ui-header' })
+
+    // A running turn could still write files.
+    receive({ type: 'select', tab: tabs()[0].id })
+    receive({ type: 'prompt', tab, text: 'wait' })
+    await vi.waitFor(() => expect(tabs()[0].status).toBe('running'))
+    const calls = rewind.mock.calls.length
+    receive({ type: 'rewind', tab, id: first.id, fork: false })
+    await vi.waitFor(() => expect(host.window.showWarningMessage).toHaveBeenLastCalledWith(expect.stringContaining('Wait until')))
+    expect(rewind).toHaveBeenCalledTimes(calls)
+  } finally {
+    host.spec = {}
+    await chat.dispose()
+  }
 })

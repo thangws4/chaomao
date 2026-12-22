@@ -12,11 +12,20 @@ import { disclosure, StepRow, Work } from './work'
 import { agentStatus } from './agents'
 
 type Props = { current: Tab; session: Conversation; redraw: () => void }
-const hour = (time: number) => new Date(time).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })
+const hour = (time: number) => new Date(time).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 function User({ item, current, session, redraw }: Props & { item: Item<'user'> }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const sent = session.clocks.times.get(item.id)?.sent
+  const from = source(item, current.id)
+  // An earlier part of the conversation has no session that could continue it.
+  const own = from.tab === current.id && !current.worker && !current.archived
+  const actions = !own ? [] : [
+    item.fork && { label: t.fork, run: () => send({ type: 'fork', ...from }) },
+    item.rewind && { label: t.rewind, run: () => send({ type: 'rewind', ...from, fork: false }) },
+    item.fork && item.rewind && { label: t.forkRewind, run: () => send({ type: 'rewind', ...from, fork: true }) }
+  ].filter(action => !!action)
   const edit = () => {
     dialog.current?.close()
     if (session.pending || current.worker) return
@@ -32,11 +41,17 @@ function User({ item, current, session, redraw }: Props & { item: Item<'user'> }
       {item.attachments.map(a => <small class="chip"><Icon name={a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
     </div>
     {item.text && <div class="userActions">
+      {sent && <small>{hour(sent)}</small>}
       <button title={t.copyUser} aria-label={t.copyUser} disabled={item.text.length > 100000}
         onClick={() => send({ type: 'copy', tab: current.id, text: item.text })}><Glyph name="copy"/></button>
+      {!!actions.length && <>
+        <button class="go-back" popovertarget={'back-' + item.id} title={t.goBack} aria-label={t.goBack}><Glyph name="undo"/></button>
+        <div class="back-menu" id={'back-' + item.id} ref={menu} popover="auto">
+          {actions.map(({ label, run }) => <button onClick={() => { menu.current?.hidePopover(); run() }}>{label}</button>)}
+        </div>
+      </>}
       <button title={t.edit} aria-label={t.edit} disabled={current.worker || !!session.pending || item.text.length > 100000}
         onClick={() => session.text ? dialog.current?.showModal() : edit()}><Glyph name="pencil"/></button>
-      {sent && <small>{hour(sent)}</small>}
       <dialog ref={dialog} aria-label={t.confirm}>
         <strong>{t.confirm}</strong>
         <div class="toolbar"><button onClick={() => dialog.current?.close()}>{t.keep}</button>

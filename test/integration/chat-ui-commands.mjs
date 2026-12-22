@@ -192,10 +192,11 @@ export async function run({ contexts, evaluate, until, send }) {
     }
     await run('draft.focus()')
     if (!theme) {
+      assert.ok(await run('!!document.querySelector(".preview .diff .line.add")'), 'A closed group hides its changes')
       await click('.preview .step:has(.counts)')
-      await check('!!document.querySelector(".diff") && document.querySelectorAll(".steps .step").length === 5', 'Không mở diff từ xem trước')
+      await check('!!document.querySelector(".detail:not([hidden])") && document.querySelectorAll(".steps .step").length === 5', 'Không mở diff từ xem trước')
       await click('.summary')
-      await check('!document.querySelector(".diff") && !!document.querySelector(".steps.preview .thought-preview")',
+      await check('!document.querySelector(".detail:not([hidden])") && !!document.querySelector(".diff") && !!document.querySelector(".steps.preview .thought-preview")',
         'Collapsing the work group did not hide the output and restore the thought preview')
     }
     await type('/')

@@ -14,8 +14,8 @@ export type UiReply =
   | { type: 'plan'; tab: string; id: string; text: string; open: boolean; comments: PlanComment[]; strings: Strings }
   | { type: 'reveal'; tab: string; part: string }
   | { type: 'selection'; tab: string; text: string }
-  /** A queued message that was not sent. */
-  | { type: 'draft'; tab: string; text: string; attachments?: Attachment[] }
+  /** A queued message that was not sent, or a message to send again. `remind` asks to attach its files again. */
+  | { type: 'draft'; tab: string; text: string; attachments?: Attachment[]; remind?: boolean }
   | { type: 'settings'; enterToSend: boolean }
   /** The names from a `paths` request that are files. */
   | { type: 'paths'; tab: string; found: string[] }

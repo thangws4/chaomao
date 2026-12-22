@@ -5,7 +5,7 @@ import { agentCommand } from '../../agentCommand'
 
 // The adapter forwards only these CLI messages, unchanged.
 export const turnMessages = [
-  { type: 'result' },
+  { type: 'result' }, { type: 'command_lifecycle' },
   ...['session_state_changed', 'init', 'background_tasks_changed', 'task_started', 'task_progress', 'task_updated', 'task_notification']
     .map(subtype => ({ type: 'system', subtype }))
 ]
@@ -62,6 +62,10 @@ export class ClaudeTurns {
       const failed = m.is_error === true || (typeof m.subtype === 'string' && m.subtype !== 'success')
       // An empty result comes before the turn that answers it.
       if (m.num_turns !== 0 || failed) sink.working(false, failed)
+      return
+    }
+    if (m.type === 'command_lifecycle') {
+      if (m.state === 'queued' && typeof m.command_uuid === 'string') sink.received(m.command_uuid)
       return
     }
     switch (m.subtype) {

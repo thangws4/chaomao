@@ -24,6 +24,8 @@ export interface AgentSink {
   usage(value: TabUsage): void
   /** The CLI started or ended a turn, with or without a prompt. */
   working(active: boolean, failed?: boolean): void
+  /** The CLI took the user's message and gave it this ID. */
+  received(id: string): void
   login(): void
   fail(message: string): void
 }
@@ -59,6 +61,12 @@ export interface LaunchSpec {
   sessionNotices?: boolean
   /** The adapter can ask the user questions through forms. */
   questions?: boolean
+  /** The adapter reports where a conversation can be forked. */
+  cursors?: boolean
+  /** Without cursors, the metadata of a fork that ends with the turn of a response. */
+  forkAfter?(messageId: string): Record<string, unknown>
+  /** Restores the files that the agent edited since a message. Without `apply`, it only lists them. Returns nothing if no copy exists. */
+  rewind?(session: string, message: string, cwd: string, apply: boolean): Promise<string[] | undefined>
   autoModeFallback?: { modes: readonly string[]; isNotice(update: SessionUpdate): boolean }
   permissionMode?(tool: RequestPermissionRequest['toolCall'], option: RequestPermissionRequest['options'][number]): string | null | undefined
   allowedModes?: readonly string[]

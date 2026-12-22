@@ -134,15 +134,25 @@ article:has(.reply) + .user { margin-top: 4px }
 .bubble { width: fit-content; max-width: 100%; margin-left: auto; background: var(--soft); border-radius: 20px 20px 6px 20px; padding: 10px 16px }
 .plain { white-space: pre-wrap }
 .user .chip { margin: 4px 5px 0 0; display: inline-flex }
-.userActions { position: relative; z-index: 1; height: 24px; width: fit-content; margin-left: auto; padding-left: 6px;
-  background: var(--paper); color: var(--muted); gap: 2px; transition: opacity .15s }
-.userActions button { padding-inline: 2px }
+.userActions { position: relative; z-index: 1; height: 24px; width: fit-content; margin-left: auto; padding-left: 8px;
+  background: var(--paper); color: var(--muted); gap: 0; transition: opacity .15s }
+.userActions > small { margin-right: 4px; font-variant-numeric: tabular-nums }
+.userActions > button { width: 24px; height: 24px; padding: 0; border-color: transparent; border-radius: 6px }
+.userActions > button:is(:hover,:focus-visible,:has(+ :popover-open)):enabled { color: var(--vscode-foreground) }
+.back-menu { inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 2px 0; padding: 4px; min-width: 210px;
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 3px 14px var(--vscode-widget-shadow);
+  background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground)) }
+.back-menu button { width: 100%; justify-content: start; padding: 5px 8px; border-color: transparent; border-radius: 5px; font-size: 13px }
+.back-menu button:is(:hover,:focus-visible) { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground, inherit) }
+/* Both actions together stand apart, as the last choice. */
+.back-menu button:nth-child(3) { position: relative; margin-top: 9px }
+.back-menu button:nth-child(3)::before { content: ''; position: absolute; inset: -6px -5px auto; border-top: 1px solid var(--line) }
 .user + article { margin-top: 2px }
 .reply { height: 24px; margin-top: 2px; gap: 6px; font-variant-numeric: tabular-nums; transition: opacity .15s }
 .reply button { border-color: transparent; gap: 6px; padding-inline: 4px; margin-inline-start: -5px }
 .reply button:is(:hover,:focus-visible):enabled { color: var(--vscode-foreground) }
 @media (hover: hover) {
-  .user:not(:hover,:focus-within,:has(dialog[open])) .userActions { opacity: 0; pointer-events: none }
+  .user:not(:hover,:focus-within,:has(dialog[open],:popover-open)) .userActions { opacity: 0; pointer-events: none }
   /* The hidden actions share the line of the work heading instead of leaving a gap below the prompt. */
   .user:has(.userActions) + :is(.plan,.group,.thinking,.tool,.subagent) { margin-top: -24px }
   .reply button span { display: none }
@@ -187,6 +197,7 @@ body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .thought-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px }
 .detail, .thinking > .plain { margin: 2px 0 6px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--line, var(--edge)); font-size: 12px }
 .detail pre { max-height: min(240px, 32vh); white-space: pre-wrap; background: var(--surface); border-radius: 6px }
+.edits { margin: 2px 0 8px 21px; font-size: 12px }
 .diff .toolbar { flex-wrap: wrap; margin-bottom: 3px }
 .diff { margin: 5px 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
   padding-block: 3px; border-radius: 7px; overflow: hidden }
@@ -476,8 +487,11 @@ textarea { display: block; field-sizing: content; min-height: 32px; border: none
   font-size: 14px; line-height: 20px; padding: 4px 7px; margin-bottom: 6px }
 textarea:focus { outline: none }
 textarea::placeholder { color: var(--vscode-input-placeholderForeground) }
+textarea:has(+ .suggestion) { padding-right: 46px }
+.suggestion { position: absolute; top: 11px; right: 14px; min-height: 0; padding: 2px; border-color: transparent; color: var(--muted) }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 16vh; overflow: auto; scrollbar-width: thin }
 .chip { max-width: 100%; flex: none }
+.chip > button, .chip .picture-open { min-height: 22px; padding: 0; border: 0; background: transparent }
 .chip:enabled:hover { background: var(--vscode-button-secondaryHoverBackground); color: var(--vscode-button-secondaryForeground) }
 .composer .toolbar { font-size: 13px; gap: 4px }
 .composer .toolbar > button { flex: none; padding-inline: 2px }
@@ -605,7 +619,7 @@ body:is(.vscode-high-contrast,.vscode-high-contrast-light) .picker button.highli
 body:is(.vscode-high-contrast,.vscode-high-contrast-light) {
   --muted: var(--vscode-foreground); --quiet: var(--vscode-foreground); --soft: var(--vscode-sideBar-background);
 }
-body:is(.vscode-high-contrast,.vscode-high-contrast-light) :is(.bubble,.composer,.chip,.code,.flyout,.picker,.error [role=alert],.diff,.request,dialog) {
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) :is(.bubble,.composer,.chip,.code,.flyout,.back-menu,.picker,.error [role=alert],.diff,.request,dialog) {
   box-shadow: none; border: 1px solid var(--vscode-contrastBorder);
 }
 body:is(.vscode-high-contrast,.vscode-high-contrast-light) .composer:focus-within { border-color: var(--focus) }

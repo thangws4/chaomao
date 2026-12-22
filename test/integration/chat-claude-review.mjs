@@ -55,7 +55,9 @@ export async function run({ contexts, evaluate, until, send }) {
   await click('.request [data-kind=allow_once]')
   await check(ready + ' && document.querySelector("main article:last-child").textContent.includes("All 5 tests pass.")', 'The command did not finish')
   await read('[...document.querySelectorAll("article.group .summary")].at(-1).click()')
-  await check('!!document.querySelector(".terminal .more-lines")', 'The latest command does not show its output')
+  assert.ok(await read('!document.querySelector(".terminal")'), 'A command shows its output before it is opened')
+  await click('.steps .step:has(.about)')
+  await check('!!document.querySelector(".terminal .more-lines")', 'The command does not show its output')
   assert.ok(await read('document.querySelector(".steps .target.about").textContent === "Run the test suite" && document.querySelector(".more-lines").textContent === "3 more lines"'))
   await capture('claude-terminal')
   await click('.terminal .open-output')
@@ -71,12 +73,24 @@ export async function run({ contexts, evaluate, until, send }) {
   await check(ready + ' && [...document.querySelectorAll("article:last-child .link")].some(l => l.textContent === "page.html")', 'The file name is not a link')
   assert.deepEqual(await read('[...document.querySelectorAll("main article:last-child code")].map(c => [c.textContent, !!c.querySelector(".link")])'),
     [['page.html', true], ['xdg-open page.html', false], ['missing.html', false], ['src/index.ts:1', true]])
-  await read('[...document.querySelectorAll("article.group .summary")].at(-1).click()')
-  await check('document.querySelectorAll(".observed").length === 1 && [...document.querySelectorAll(".diff .line.add .plain")].some(l => l.textContent === "<p>New</p>")', 'The command does not show its changes')
+  await check('document.querySelectorAll(".observed").length === 2 && [...document.querySelectorAll(".diff .line.add .plain")].some(l => l.textContent === "<p>New</p>")', 'The command does not show its changes')
   await capture('claude-shell')
   await read('[...document.querySelectorAll("main article:last-child .link")][0].click()')
   await until('!!document.querySelector(".tab.active[aria-label*=\'page.html\']")', 'The file did not open')
   await shot('file-link')
+
+  // The predicted message is only a hint until Tab accepts it.
+  await submit('claude-suggest')
+  const hint = 'Commit the change and open a pull request'
+  await check('document.querySelector("footer textarea").placeholder === ' + JSON.stringify(hint) + ' && !!document.querySelector(".suggestion")', 'The suggestion is missing')
+  assert.ok(await read('document.querySelector("footer textarea").value === "" && document.querySelector("footer .send").disabled'), 'The suggestion is sent without consent')
+  await capture('claude-suggestion')
+  await read('document.querySelector("footer textarea").focus()')
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  await check('document.querySelector("footer textarea").value === ' + JSON.stringify(hint) + ' && document.activeElement.matches("footer textarea") && !document.querySelector(".suggestion")', 'Tab did not accept the suggestion')
+  await type('')
+  await click('.suggestion')
+  await check('document.querySelector("footer textarea").value === ' + JSON.stringify(hint), 'The button did not accept the suggestion')
 
   // The hidden buttons below a message are wider than a short text, but do not stretch its bubble.
   await submit('wait')
@@ -90,6 +104,40 @@ export async function run({ contexts, evaluate, until, send }) {
     return text.height < 30 && box.width - text.width > 34 ? [b.textContent + ' ' + (box.width - text.width)] : []
   })`), [], 'A bubble is wider than its text')
   await shot('short-message', await resizeChat({ evaluate, send }, frame, 480))
+
+  // The conversation and the code can go back to before a message.
+  const last = '[...document.querySelectorAll("article.user")].at(-1)'
+  const goBack = async (message = last) => {
+    await read(message + '.querySelector(".go-back").click()')
+    await check('!!document.querySelector(".back-menu:popover-open")', 'The menu of the message did not open')
+    // The browser follows a scrolled anchor from the next frame on.
+    await wait(100)
+  }
+  await goBack()
+  assert.deepEqual(await read('[...document.querySelectorAll(".back-menu:popover-open button")].map(b => b.textContent)'),
+    ['Fork session from here', 'Rewind code to here', 'Fork session and rewind code'])
+  // The menu touches the row of buttons, below or above it, and stays inside the chat.
+  const gap = await read(`(() => { const menu = document.querySelector('.back-menu:popover-open').getBoundingClientRect(), row = ${last}.querySelector('.go-back').getBoundingClientRect()
+    return { left: menu.left, right: innerWidth - menu.right, end: row.right - menu.right, below: menu.top - row.bottom, above: row.top - menu.bottom } })()`)
+  await shot('go-back-first')
+  assert.ok(gap.left >= 0 && gap.right >= 0 && (Math.abs(gap.below) < 8 || Math.abs(gap.above) < 8), 'The menu is not at its button: ' + JSON.stringify(gap))
+  await capture('go-back')
+  await read('document.querySelector(".back-menu:popover-open").hidePopover()')
+  await goBack('[...document.querySelectorAll("article.user")].find(user => user.textContent.includes("claude-shell"))')
+  await read('document.querySelector(".back-menu:popover-open button:nth-child(3)").click()')
+  await until('document.querySelector(".monaco-dialog-box")?.innerText.includes("page.html")', 'The files to rewind are not listed')
+  await shot('go-back-confirm')
+  const tabs = await read('document.querySelectorAll("nav > span").length')
+  await evaluate('[...document.querySelectorAll(".monaco-dialog-box .monaco-button")].find(b => b.textContent === "Rewind code").click()')
+  await check('document.querySelectorAll("nav > span").length === ' + (tabs + 1) + ' && document.querySelector("footer textarea").value === "claude-shell" && ' + ready, 'The fork did not open with the message')
+  await shot('forked', await resizeChat({ evaluate, send }, frame, 480))
+  await click('nav .active button:nth-child(2)')
+  await check('document.querySelectorAll("nav > span").length === ' + tabs + ' && ' + ready, 'The fork did not close')
+  await read('[...document.querySelectorAll("nav > span")].find(tab => tab.textContent.includes("claude-command")).querySelector("button").click()')
+  await check('document.querySelector("main").innerText.includes("Rewound the code. Restored files:")', 'The conversation does not show the restored files')
+  assert.deepEqual(await read('[...document.querySelectorAll("main .diff")].filter(d => [...d.querySelectorAll("small")].some(s => s.textContent === "Rewound")).map(d => d.querySelector(".link").textContent)'), ['page.html', 'page.html'], 'The changes that were taken back are not marked')
+  await read('document.querySelector("main .diff").scrollIntoView()')
+  await capture('rewound')
 
   // Menus and choosers close with a click anywhere else.
   const clip = await resizeChat({ evaluate, send }, frame, 480)
