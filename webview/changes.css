@@ -11,9 +11,9 @@ strong, p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-cla
 strong { font-weight: 600 }
 .meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: .9em; color: var(--muted) }
 .meta i { flex: none; width: 7px; height: 7px; border-radius: 50% }
-.claude { background: var(--vscode-charts-orange) }
-.codex { background: var(--vscode-charts-blue) }
-.antigravity { background: var(--vscode-charts-purple) }
+.meta .claude { background: var(--vscode-charts-orange) }
+.meta .codex { background: var(--vscode-charts-blue) }
+.meta .antigravity { background: var(--vscode-charts-purple) }
 section { margin: 0 8px 8px 26px; padding-left: 8px; border-left: 2px solid var(--line) }
 section p { margin: 0 0 2px; padding: 1px 4px; font-weight: 500 }
 button { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 3px 4px; border: 0; border-radius: 4px;
@@ -27,3 +27,28 @@ button:hover, summary:hover { background: var(--vscode-list-hoverBackground) }
 .counts b { font-weight: 600 }
 .added { color: var(--vscode-gitDecoration-addedResourceForeground) }
 .removed { color: var(--vscode-gitDecoration-deletedResourceForeground) }
+
+header { padding: 4px 12px 6px; border-bottom: 1px solid var(--line); font-size: .85em; color: var(--muted) }
+.sky { position: relative; height: 56px; margin: 2px -4px 0; overflow: hidden; container-type: size }
+.bird { --x: calc((100cqw - 34px) * var(--at)); position: absolute; top: calc((100cqh - 30px) * var(--lane)); width: 34px; height: 30px;
+  transform: translateX(var(--x)); animation: fly var(--time) linear var(--delay) infinite }
+.bird svg { display: block; width: 100%; height: 100%; overflow: visible; animation: bob 1.7s ease-in-out var(--delay) infinite alternate }
+.wing { transform-origin: 0 13px; animation: flap .32s ease-in-out var(--delay) infinite alternate }
+.bird.claude { color: var(--vscode-charts-orange) }
+.bird.codex { color: var(--vscode-charts-blue) }
+.bird.antigravity { color: var(--vscode-charts-purple) }
+.idle { color: var(--vscode-descriptionForeground); top: auto; bottom: 0 }
+.idle, .idle * { animation: none !important }
+.idle .wing { transform: rotate(-12deg) scaleY(-.35) }
+.idle .far { display: none }
+@keyframes fly {
+  0% { transform: translateX(0) scaleX(1) }
+  47% { transform: translateX(calc(100cqw - 34px)) scaleX(1) }
+  50% { transform: translateX(calc(100cqw - 34px)) scaleX(-1) }
+  97% { transform: translateX(0) scaleX(-1) }
+  100% { transform: translateX(0) scaleX(1) }
+}
+@keyframes bob { from { transform: translateY(-2px) } to { transform: translateY(2px) } }
+@keyframes flap { from { transform: scaleY(1) } to { transform: scaleY(-.7) } }
+body.vscode-reduce-motion * { animation: none !important }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } }

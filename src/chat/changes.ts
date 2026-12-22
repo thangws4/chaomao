@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type ProviderId } from '../core/types'
+import { runningAgents } from './birds'
 import type { Segment } from './conversation'
 import type { ChatItem } from './model'
 import { project } from './patch'
@@ -16,7 +17,8 @@ export interface ChangeGroup {
   key: string; title: string; provider: ProviderId; agent: string; files: string
   steps: { note?: string; edits: Row[] }[]
 }
-export interface ChangesMessage { groups: ChangeGroup[]; empty: string }
+/** `birds` has the provider of each running agent, and `running` says it in words. */
+export interface ChangesMessage { groups: ChangeGroup[]; empty: string; birds: ProviderId[]; running: string }
 
 const edited = (item: ChatItem) => item.kind === 'tool' && item.status === 'completed' && !!item.diffs?.length
 const line = (text: string) => displayText(text).replace(/\s+/g, ' ').trim().slice(0, 300)
@@ -28,10 +30,11 @@ export function reason(markdown: string) {
   return parts.filter(Boolean).at(-1)?.replace(/:$/, '')
 }
 
-/** Lists what the agents changed and why, in the Explorer. */
+/** Shows in the Explorer which agents run, and what they changed and why. */
 export class Changes implements WebviewViewProvider {
   private view?: WebviewView
   private groups: ChangeGroup[] = []
+  private birds: ProviderId[] = []
   private edits = new Map<string, Edit>()
   /** When each group appeared, to put the newest first. */
   private readonly order = new Map<string, number>()
@@ -39,11 +42,13 @@ export class Changes implements WebviewViewProvider {
 
   constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void) {}
 
-  /** Runs for each piece of a response, so it does the work only when the edits differ. */
+  /** Runs for each piece of a response, so it does the work only when the edits or the running agents differ. */
   update(parts: (Segment & { title?: string })[]) {
+    const birds = runningAgents(parts), flown = birds.join() !== this.birds.join()
+    this.birds = birds
     const key = JSON.stringify(parts.map(({ id, session }) =>
       [id, session.model.items.flatMap(item => edited(item) && item.kind === 'tool' ? item.diffs!.map(d => d.diffId + !!d.rewound) : [])]))
-    if (key === this.key) return
+    if (key === this.key) return flown ? this.post() : undefined
     this.key = key
     this.edits = new Map()
     const seen = new Set<string>()
@@ -99,8 +104,9 @@ export class Changes implements WebviewViewProvider {
     if (!this.view) return
     const rows = this.groups.flatMap(g => g.steps).flatMap(s => s.edits)
     const sum = (key: 'added' | 'removed') => rows.reduce((n, row) => n + row[key], 0)
-    this.view.description = rows.length ? `+${sum('added')} −${sum('removed')}` : ''
-    void this.view.webview.postMessage({ groups: this.groups,
+    this.view.description = rows.length ? `AI Diff +${sum('added')} −${sum('removed')}` : ''
+    const running = [...new Set(this.birds)].map(id => `${providerNames[id]} × ${this.birds.filter(b => b === id).length}`).join(' · ')
+    void this.view.webview.postMessage({ groups: this.groups, birds: this.birds, running: running || l10n.t('No agents running'),
       empty: l10n.t('No AI changes in the open conversations.') } satisfies ChangesMessage)
   }
 

@@ -4,7 +4,7 @@ Versions before 0.10.0 were named Agent Accounts.
 
 ## 0.14.0
 
-- The Explorer has a **Chaomao** section with a flying bird for each running agent: orange for Claude Code, blue for Codex, and purple for Antigravity. When no agent runs, one gray bird rests.
+- The Explorer has a **Chaomao** section with a flying bird for each running agent: orange for Claude Code, blue for Codex, and purple for Antigravity. When no agent runs, one gray bird rests. The changes of the agents (**AI Diff**) are now below the birds in the same section.
 - After a response, Claude suggests your next message in the empty message box. Press **Tab** to use it, or type your own. It uses a little of your limit. To turn it off, set `"promptSuggestionEnabled": false` in the settings of Claude Code.
 - The **↶** button under your message goes back to that point, as in the Claude Code extension. **Fork session from here** opens a new tab with everything before the message and puts the message in its box. **Rewind code to here** restores the files that Claude edited since then, after it shows you the list (Claude). **Fork session and rewind code** does both. The original conversation stays. After that, **AI Diff** and the counts leave out the changes that you took back, and the chat marks them.
 - The row under your message is clearer: the time first, then buttons without boxes. Times use the 24-hour clock.

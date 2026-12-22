@@ -91,13 +91,6 @@
       "explorer": [
         {
           "type": "webview",
-          "id": "agentAccounts.birds",
-          "name": "%birds%",
-          "icon": "media/accounts.svg",
-          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts"
-        },
-        {
-          "type": "webview",
           "id": "agentAccounts.changes",
           "name": "%changes%",
           "icon": "media/accounts.svg",

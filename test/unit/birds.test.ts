@@ -1,11 +1,8 @@
-import { expect, it, vi } from 'vitest'
-import type { WebviewView } from 'vscode'
-import { Birds, runningAgents } from '../../src/chat/birds'
+import { expect, it } from 'vitest'
+import { runningAgents } from '../../src/chat/birds'
 import type { Work } from '../../src/chat/agents'
 import type { Segment } from '../../src/chat/conversation'
 import type { ProviderId } from '../../src/core/types'
-
-vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
 
 function part(provider: ProviderId, running: boolean, tasks: Partial<Work>[] = [], items: object[] = [], closed = false) {
   const signal = closed ? AbortSignal.abort() : new AbortController().signal
@@ -25,17 +22,4 @@ it('counts every running agent once, with its own provider', () => {
   // Background work goes on after the turn. An ordinary command is not an agent.
   expect(runningAgents([part('claude', false, [agent, codex, { ...codex, command: 'pnpm test' }])])).toEqual(['claude', 'codex'])
   expect(runningAgents([part('claude', true, [agent], [], true)])).toEqual([])
-})
-
-it('sends the birds when the page is ready and when the agents differ', () => {
-  const birds = new Birds(), postMessage = vi.fn()
-  let ready = () => {}
-  birds.resolveWebviewView({ onDidDispose() {}, webview: { postMessage, onDidReceiveMessage: (f: () => void) => { ready = f } } } as unknown as WebviewView)
-  ready()
-  expect(postMessage).toHaveBeenLastCalledWith({ birds: [], text: 'No agents running' })
-  const parts = [part('codex', true), part('claude', true, [agent])]
-  birds.update(parts)
-  birds.update(parts)
-  expect(postMessage).toHaveBeenCalledTimes(2)
-  expect(postMessage).toHaveBeenLastCalledWith({ birds: ['claude', 'claude', 'codex'], text: 'Claude × 2 · Codex × 1' })
 })

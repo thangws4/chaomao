@@ -15,9 +15,11 @@ const cwd = join('/', 'work')
 function part(id: string, provider: ProviderId = 'claude', title?: string) {
   const model = new Transcript(vi.fn())
   const say = (sessionUpdate: 'user_message_chunk' | 'agent_message_chunk', text: string) => model.update({ sessionUpdate, content: { type: 'text', text } })
+  const session = { cwd, model, running: false, lifetime: new AbortController(), tasks: () => [] }
   let call = 0
   return {
-    value: { id, title, account: { provider }, session: { cwd, model } } as unknown as Segment,
+    session,
+    value: { id, title, account: { provider }, session } as unknown as Segment,
     user: (text: string) => model.put({ kind: 'user', id: model.nextId, text, attachments: [] }),
     agent: (text: string) => say('agent_message_chunk', text),
     edit: (path: string, newText: string, status: 'pending' | 'completed' | 'failed' = 'completed', description?: string) =>
@@ -53,7 +55,7 @@ it('groups finished edits by request and by the reason of the agent', () => {
   task.edit('b.test.ts', 'b\n')
   changes.update([task.value, main.value])
 
-  expect(host.description).toBe('+5 −3')
+  expect(host.description).toBe('AI Diff +5 −3')
   expect(last().groups).toMatchObject([
     { title: 'Add tests', agent: 'Codex', files: '1 file' },
     { title: 'Rename it', agent: 'Claude', steps: [{ note: undefined, edits: [{ name: 'b.ts', folder: '' }] }] },
@@ -70,7 +72,7 @@ it('groups finished edits by request and by the reason of the agent', () => {
 it('sends the changes when the page is ready and when the edits differ', () => {
   const { changes, postMessage, last, send } = view(), { value, edit, agent } = part('a')
   send('ready')
-  expect(last()).toEqual({ groups: [], empty: expect.any(String) })
+  expect(last()).toEqual({ groups: [], empty: expect.any(String), birds: [], running: 'No agents running' })
   edit('a.ts', 'b\n')
   changes.update([value])
   expect(last().groups[0].title).toBe('Changes without a message')
@@ -80,6 +82,19 @@ it('sends the changes when the page is ready and when the edits differ', () => {
   expect(postMessage).not.toHaveBeenCalled()
   changes.update([])
   expect(last().groups).toEqual([])
+})
+
+it('sends the birds when the running agents differ, and keeps the changes', () => {
+  const { changes, postMessage, last } = view(), a = part('a'), b = part('b', 'codex'), c = part('c')
+  a.edit('a.ts', 'b\n')
+  const parts = [b.value, a.value, c.value]
+  changes.update(parts)
+  postMessage.mockClear()
+  for (const { session } of [a, b, c]) session.running = true
+  changes.update(parts)
+  changes.update(parts)
+  expect(postMessage).toHaveBeenCalledOnce()
+  expect(last()).toMatchObject({ birds: ['claude', 'claude', 'codex'], running: 'Claude × 2 · Codex × 1', groups: [{ steps: [{}] }] })
 })
 
 it('takes the reason from the last paragraph and skips code', () => {
@@ -113,7 +128,7 @@ it('leaves out changes that were rewound and those that a fork repeats', () => {
   model.rewind(0, () => true)
   changes.update([original.value, fork.value])
   expect(names()).toEqual([['First', 'd.ts']])
-  expect(host.description).toBe('+1 −1')
+  expect(host.description).toBe('AI Diff +1 −1')
   // A later point has the earlier changes again.
   model.rewind(3, () => true)
   changes.update([original.value])
