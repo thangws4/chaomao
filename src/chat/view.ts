@@ -700,7 +700,7 @@ export class ChatView implements WebviewViewProvider {
       if (m.type === 'openPlan') return this.plans.open(part.id, session, m.id)
       if (m.type === 'bookmark') return this.bookmarks.set(account, session, Number(m.id), m.on)
       if (m.type === 'expand') return void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
-      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'link' || m.type === 'copy' || m.type === 'insert') {
+      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
         return void this.ui.receive(m, session, [], () => {})
       }
       if (!this.valid(c, part) || (!primary && !job)) return

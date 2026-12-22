@@ -141,6 +141,11 @@ export class ChatUi {
           if (visible?.kind === 'tool') await this.diffs.show(l10n.t('Command output') + '.txt', '$ ' + visible.title + '\n\n' + (visible.output ?? ''))
           break
         }
+        case 'paths': {
+          const files = await Promise.all(m.paths.map(path => safePath(path, cwd, folders()).catch(() => undefined)))
+          if (workspace.isTrusted) this.post({ type: 'paths', tab, found: m.paths.filter((_, i) => files[i]) })
+          break
+        }
         case 'link': {
           if (!/^https?:\/\//i.test(m.value)) return await openLink(m.value, cwd, folders())
           const url = Uri.parse(m.value, true)
@@ -152,7 +157,7 @@ export class ChatUi {
       }
     } catch {
       if (m.type === 'files') this.post({ type: 'files', tab, query: m.query, files: [] })
-      void window.showWarningMessage(l10n.t('Could not complete this action in chat.'))
+      if (m.type !== 'paths') void window.showWarningMessage(l10n.t('Could not complete this action in chat.'))
     }
   }
 

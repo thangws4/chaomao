@@ -17,6 +17,8 @@ export type UiReply =
   /** A queued message that was not sent. */
   | { type: 'draft'; tab: string; text: string; attachments?: Attachment[] }
   | { type: 'settings'; enterToSend: boolean }
+  /** The names from a `paths` request that are files. */
+  | { type: 'paths'; tab: string; found: string[] }
   | { type: 'image'; tab: string; request: string; src?: string }
 
 export type ImageRequest =
@@ -66,6 +68,8 @@ export type PluginMessage =
 export type UiMessage =
   | PluginMessage
   | { type: 'link'; tab: string; value: string }
+  /** Asks which names in a response are files, so that only those become links. */
+  | { type: 'paths'; tab: string; paths: string[] }
   | { type: 'openDiff'; tab: string; id: string; index: number }
   | { type: 'openPlan' | 'openOutput'; tab: string; id: string }
   | { type: 'bookmark'; tab: string; id: string; on: boolean }
@@ -103,6 +107,8 @@ export function validateUi(m: Record<string, unknown>, count: number) {
     case 'copy': case 'insert': return count === 3 && typeof m.text === 'string' && !!m.text && m.text.length <= 100000
     case 'files': return count === 3 && typeof m.query === 'string' && m.query.length <= 256 && !/\p{Cc}/u.test(m.query)
     case 'link': return count === 3 && typeof m.value === 'string' && m.value.length <= 4096
+    case 'paths': return count === 3 && Array.isArray(m.paths) && m.paths.length > 0 && m.paths.length <= 100 &&
+      m.paths.every(p => typeof p === 'string' && !!p && p.length <= 512 && !/[\p{Cc}"]/u.test(p))
     case 'openDiff': return count === 4 && item(m.id) && index(m.index)
     case 'openPlan': case 'openOutput': return count === 3 && item(m.id)
     case 'bookmark': return count === 4 && item(m.id) && typeof m.on === 'boolean'

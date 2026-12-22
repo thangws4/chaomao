@@ -3,7 +3,8 @@ import { checkProcesses } from './processes.mjs'
 import { runTests, downloadAndUnzipVSCode } from '@vscode/test-electron'
 import { dirname, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { responseImage } from '../fakes/responseImage.mjs'
@@ -121,6 +122,7 @@ read -r input
       await mkdir(dir('work'))
       if (!process.env.INSTALLED_TEST && !process.env.READER_CAPTURE && !process.env.FAKE_ROUTING) await checkBundles(executable, development, dir)
       await writeFile(dir('work/sample.txt'), 'first\nsecond\nthird')
+      if (process.env.FAKE_ROUTING) await promisify(execFile)('git', ['init', '-q'], { cwd: dir('work') })
       const png = Buffer.from(responseImage, 'base64')
       await writeFile(dir('work/sample chart.png'), png)
       await writeFile(dir('outside.png'), png)

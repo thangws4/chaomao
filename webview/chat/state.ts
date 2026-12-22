@@ -71,7 +71,7 @@ export class ChatState {
   enterToSend = true
   readonly sessions = new Map<string, Conversation>()
 
-  receive(message: Exclude<HostMessage, { type: 'image' | 'diagram:asset' | 'plan' }>) {
+  receive(message: Exclude<HostMessage, { type: 'image' | 'paths' | 'diagram:asset' | 'plan' }>) {
     if (message.type === 'settings') {
       this.enterToSend = message.enterToSend
     } else if (message.type === 'patch' || message.type === 'snapshot') {

@@ -46,7 +46,7 @@ function draw() {
 }
 
 window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
-  if (!data || data.type === 'image' || data.type === 'diagram:asset' || data.type === 'plan') return
+  if (!data || data.type === 'image' || data.type === 'paths' || data.type === 'diagram:asset' || data.type === 'plan') return
   if (data.type === 'snapshot') localize(data.strings)
   state.receive(data)
   if (data.type === 'reveal' && !state.tabs.some(tab => tab.route === data.part)) {

@@ -14,7 +14,7 @@ import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { h, type ComponentChildren } from 'preact'
-import { useMemo } from 'preact/hooks'
+import { useEffect, useMemo, useReducer } from 'preact/hooks'
 import { fileLinks } from '../../src/core/links'
 import { send, t } from './common'
 import { Diagram } from './diagram'
@@ -34,13 +34,57 @@ const tags = new Set(['p','ul','ol','li','blockquote','em','strong','s','table',
 // A button is always an inline block, so a long path in it cannot wrap with the text around it.
 export function Link({ tab, value, children }: { tab: string; value: string; children: ComponentChildren }) {
   const open = () => send({ type: 'link', tab, value })
-  return <span role="link" tabIndex={0} class="link" title={value} onClick={open} onKeyDown={e => {
+  return <span role="link" tabIndex={0} class="link" title={value.replace(/^"(.*)":1$/, '$1')} onClick={open} onKeyDown={e => {
     if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); open() }
   }}>{children}</span>
 }
 
 // Paths may wrap after a slash, so a narrow table column does not cut through a name.
 const breaks = (path: string) => path.split(/(?<=\/)/).flatMap((part, i) => i ? [<wbr/>, part] : [part])
+
+// Only the host can tell a file name from other code, so ask it once for all names that appear together.
+const known = new Set<string>()
+const asking = new Map<string, Set<() => void>>()
+let batch = new Map<string, Set<string>>()
+const nameKey = (tab: string, name: string) => tab + '\n' + name
+window.addEventListener('message', ({ data }: MessageEvent) => {
+  if (data?.type !== 'paths') return
+  for (const name of data.found) {
+    const key = nameKey(data.tab, name)
+    known.add(key)
+    for (const show of asking.get(key) ?? []) show()
+  }
+})
+
+function ask(tab: string, name: string, show: () => void) {
+  if (!batch.size) queueMicrotask(() => {
+    const names = batch
+    batch = new Map()
+    for (const [tab, all] of names) {
+      const paths = [...all]
+      while (paths.length) send({ type: 'paths', tab, paths: paths.splice(0, 100) })
+    }
+  })
+  if (!batch.has(tab)) batch.set(tab, new Set())
+  batch.get(tab)!.add(name)
+  const key = nameKey(tab, name)
+  if (!asking.has(key)) asking.set(key, new Set())
+  asking.get(key)!.add(show)
+  return () => {
+    asking.get(key)?.delete(show)
+    if (!asking.get(key)?.size) asking.delete(key)
+  }
+}
+
+const mayBeFile = (text: string) => text.length <= 512 && !/[\s"'`<>|*?:;,]/.test(text) &&
+  (/[^/.]/.test(text) && (/.\/./.test(text) || /\.[\w-]{1,16}$/.test(text)) || /^[A-Z]\w+$/.test(text))
+
+function FileName({ tab, name }: { tab: string; name: string }) {
+  const [, show] = useReducer((n: number) => n + 1, 0)
+  const found = known.has(nameKey(tab, name))
+  useEffect(() => found ? undefined : ask(tab, name, () => show(undefined)), [tab, name, found])
+  return found ? <Link tab={tab} value={'"' + name + '":1'}>{breaks(name)}</Link> : <>{name}</>
+}
 
 export function Text({ tab, text }: { tab: string; text: string }) {
   const links = fileLinks(text)
@@ -117,7 +161,7 @@ function nodes(tokens: Token[], tab: string, streaming: boolean, insideLink = fa
         case 'softbreak': result.push('\n'); break
         case 'hardbreak': result.push(<br/>); break
         case 'hr': result.push(<hr/>); break
-        case 'code_inline': result.push(<code>{inLink ? content : <Text text={content} tab={tab}/>}</code>); break
+        case 'code_inline': result.push(<code>{inLink ? content : !streaming && mayBeFile(content) ? <FileName tab={tab} name={content}/> : <Text text={content} tab={tab}/>}</code>); break
         case 'fence': case 'code_block': {
           const language = token.info.trim().split(/\s/)[0].slice(0, 40)
           result.push(type === 'fence' && language.toLowerCase() === 'mermaid'

@@ -66,6 +66,31 @@ export async function run({ contexts, evaluate, until, send }) {
   await check(ready + ' && document.querySelector(".session-changes .counts")?.textContent.replace(/\\s/g, "") === "+2−1"', 'The header does not count the changes')
   assert.ok(await read('document.querySelector("nav .active b").textContent === "claude-command"'), 'The tab is not named after its first message')
 
+  // A shell command shows the files that it changed, and only names of real files are links.
+  await submit('claude-shell')
+  await check(ready + ' && [...document.querySelectorAll("article:last-child .link")].some(l => l.textContent === "page.html")', 'The file name is not a link')
+  assert.deepEqual(await read('[...document.querySelectorAll("main article:last-child code")].map(c => [c.textContent, !!c.querySelector(".link")])'),
+    [['page.html', true], ['xdg-open page.html', false], ['missing.html', false], ['src/index.ts:1', true]])
+  await read('[...document.querySelectorAll("article.group .summary")].at(-1).click()')
+  await check('document.querySelectorAll(".observed").length === 1 && [...document.querySelectorAll(".diff .line.add .plain")].some(l => l.textContent === "<p>New</p>")', 'The command does not show its changes')
+  await capture('claude-shell')
+  await read('[...document.querySelectorAll("main article:last-child .link")][0].click()')
+  await until('!!document.querySelector(".tab.active[aria-label*=\'page.html\']")', 'The file did not open')
+  await shot('file-link')
+
+  // The hidden buttons below a message are wider than a short text, but do not stretch its bubble.
+  await submit('wait')
+  await wait(500)
+  await click('footer .stop')
+  await check(ready + ' && [...document.querySelectorAll(".user .bubble")].at(-1).textContent === "wait"', 'The short message was not sent')
+  assert.ok(await read('(() => { const user = [...document.querySelectorAll("article.user")].at(-1); return !!user.querySelector(".userActions small") && user.querySelector(".userActions").offsetWidth > user.querySelector(".plain").firstChild.length * 9 + 32 })()'), 'The buttons are too narrow for this check')
+  assert.deepEqual(await read(`[...document.querySelectorAll('.user .bubble')].flatMap(b => {
+    const range = document.createRange(); range.selectNodeContents(b.querySelector('.plain'))
+    const text = range.getBoundingClientRect(), box = b.getBoundingClientRect()
+    return text.height < 30 && box.width - text.width > 34 ? [b.textContent + ' ' + (box.width - text.width)] : []
+  })`), [], 'A bubble is wider than its text')
+  await shot('short-message', await resizeChat({ evaluate, send }, frame, 480))
+
   // Menus and choosers close with a click anywhere else.
   const clip = await resizeChat({ evaluate, send }, frame, 480)
   const press = async (x, y) => {

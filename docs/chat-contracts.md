@@ -32,6 +32,8 @@ Factory `(cli, bundle, env, version?) => LaunchSpec` tạo state riêng cho từ
 
 **Quyền và hạn mức**
 
+- [WorkingTree](../src/chat/workingTree.ts) so `git status` trước và sau mỗi lệnh `execute` rồi gắn diff vào bước đó qua `Transcript.attach`, vì CLI chỉ báo diff của công cụ sửa tệp. Chỉ đọc, giới hạn 300 tệp và 256 KiB mỗi tệp, tự tắt khi thư mục không phải repo Git hoặc Git chậm quá 4 giây.
+- `paths` hỏi host tên nào trong khung mã là tệp có thật (`safePath`); chỉ những tên đó thành liên kết.
 - [ClaudeSdk](../src/chat/claudeSdk.ts) hỏi người dùng rồi tải `@anthropic-ai/claude-agent-sdk` từ npm vào `globalStorage`, kiểm SHA-512 trước khi giải nén. `launchSpec` truyền đường dẫn qua `CHAOMAO_CLAUDE_SDK`; bundle adapter nạp SDK từ đó rồi xóa biến để CLI không kế thừa. Gói VSIX không chứa SDK.
 - [LiveUsage](../src/chat/liveUsage.ts) gộp số liệu ACP và polling để hiển thị hạn mức ở sidebar tài khoản. Claude quy `overage` và `extra_usage/monthly_cap` về `extra_usage`. Claude không có polling: số liệu từ phiên chat được giữ qua `UsageService.record`, còn `fetchUsage` chỉ hỏi CLI ai đang đăng nhập. Không đọc token Claude. Codex dùng `codex:primary` và `codex:secondary`, nhãn rỗng như v1. Webview chat không nhận gói hoặc danh sách cửa sổ hạn mức, chỉ nhận các giá trị suy ra trong [limits.ts](../src/chat/limits.ts).
 - Claude và Codex nhận quota theo -32003. Claude còn nhận `quota_exhausted` hoặc `rateLimit.status=rejected`. Codex nhận `usageLimitExceeded` và ba mã giới hạn chi tiêu API key, project, organization. HTTP 429, rate_limit hay rateLimitExceeded riêng lẻ không chứng minh hết hạn mức.

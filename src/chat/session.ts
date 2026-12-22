@@ -11,6 +11,7 @@ import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from '.
 import { setTimeout as sleep } from 'node:timers/promises'
 import { toolInput, Transcript, type AttachmentLabel, type ChatItem } from './model'
 import type { Attachment, Choice, Header, Status, TabUsage } from './protocol'
+import { WorkingTree } from './workingTree'
 
 const cancelled = { outcome: { outcome: 'cancelled' } } as const
 const needsModeApproval = (mode: string) => mode !== 'default' && mode !== 'plan' && mode !== 'read-only'
@@ -102,6 +103,7 @@ export class Session {
   }
   private readonly pending = new Map<string, (answer?: number | Answer[]) => void>()
   private task?: Promise<void>
+  private readonly tree?: WorkingTree
   private timeout?: NodeJS.Timeout
 
   constructor(readonly cwd: string, private readonly change: (index?: number) => void,
@@ -110,6 +112,21 @@ export class Session {
     private readonly team?: Team, private readonly analysisOnly = false,
     private readonly canPrompt: () => boolean = () => true) {
     this.model = new Transcript(change)
+    // A read-only task cannot change files.
+    if (!analysisOnly) this.tree = new WorkingTree(cwd)
+  }
+
+  /** Shows what a finished command changed. Edit tools report their own changes, which must not count again. */
+  private track(callId: string) {
+    const { tree } = this
+    const index = Number(this.model.tool(callId))
+    const item = this.model.items[index]
+    if (!tree || !this.running || item?.kind !== 'tool') return
+    const reported = !!item.diffs?.length
+    if (item.toolKind !== 'execute' && !reported) return
+    void tree.changes().then(files => {
+      if (item.toolKind === 'execute' && !reported && !this.lifetime.signal.aborted) this.model.attach(index, files)
+    })
   }
 
   get header() {
@@ -380,6 +397,8 @@ export class Session {
           if (this.autoTransition?.fallback && spec.autoModeFallback?.isNotice(update)) return
           const mapped = spec.mapUpdate?.(update)
           if (mapped !== null) this.model.update(mapped ?? update)
+          if ((update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+              (update.status === 'completed' || update.status === 'failed')) this.track(update.toolCallId)
           this.observe({ type: 'update', update })
           this.change()
         },
@@ -483,6 +502,7 @@ export class Session {
     if (active) {
       this.turnFailed = false
       this.turnStartedAt = Date.now()
+      void this.tree?.changes()
       if (this.status === 'idle') this.set('running')
       return
     }
@@ -760,6 +780,7 @@ export class Session {
     this.turnFailed = false
     this.turnStartedAt = Date.now()
     this.mayHaveHistory = true
+    void this.tree?.changes()
     this.model.begin(shown, attachments?.labels)
     this.turn = new AbortController()
     this.set('running')

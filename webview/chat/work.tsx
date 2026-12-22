@@ -98,6 +98,7 @@ export function StepRow({ item, previewGroup, latest, ...props }: Props & { item
         {item.output && !shell && <pre tabIndex={0}><Text tab={tab} text={item.output}/></pre>}
         {item.images?.map(({ label, revision }, index) =>
           <ImagePreview key={index + ':' + revision} {...source(item, tab)} {...{ index, label }}/>)}
+        {shell && !!diffs?.length && <small class="observed">{t.observed}</small>}
         {diffs?.map((diff, index) => <Changes key={diff.diffId} {...{ diff, ...source(item, tab), index }}/>)}
       </>}
     </div>

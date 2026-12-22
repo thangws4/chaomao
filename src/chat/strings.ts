@@ -146,7 +146,7 @@ export function chatStrings() {
       read: l10n.t('Read this?'), search: l10n.t('Run this search?'), fetch: l10n.t('Open this address?'), other: l10n.t('Allow this action?') } as Partial<Record<string, string>> & { other: string },
     bookmark: l10n.t('Bookmark response'), removeBookmark: l10n.t('Remove bookmark'), bookmarks: l10n.t('Bookmarks'), goToResponse: l10n.t('Go to response'),
     noBookmarks: l10n.t('No bookmarks yet. Use the bookmark button under a response.'), expand: l10n.t('Maximize or restore chat'),
-    openOutput: l10n.t('Open in editor'), moreLines: l10n.t('{0} more lines', '{0}'), changedFiles: l10n.t('Files changed in this conversation'),
+    observed: l10n.t('Files that changed while this command ran'), openOutput: l10n.t('Open in editor'), moreLines: l10n.t('{0} more lines', '{0}'), changedFiles: l10n.t('Files changed in this conversation'),
     status: { starting: l10n.t('Connecting'), running: l10n.t('Responding'), permission: l10n.t('Waiting for approval'),
       idle: l10n.t('Ready'), stopping: l10n.t('Stopping'), failed: l10n.t('Failed') },
     tool: { pending: l10n.t('Pending'), in_progress: l10n.t('Running'), completed: l10n.t('Completed'), failed: l10n.t('Failed') },

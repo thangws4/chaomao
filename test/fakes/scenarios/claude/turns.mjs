@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
+
 // Replay the C0 call up to the permission boundary. Only rejection was
 // captured. The persistent option and both success paths are synthetic.
 function permission(expected) {
@@ -81,7 +84,23 @@ function command({ sessionId, send, update, done }) {
   }
 }
 
+// Files that a shell command writes. The CLI reports no diff for them, only for its own edit tool.
+async function shell({ update, done }) {
+  const step = async (toolCallId, kind, title, write, content = []) => {
+    await wait(400)
+    update({ sessionUpdate: 'tool_call', toolCallId, kind, title, status: 'pending', rawInput: kind === 'execute' ? { command: title, description: 'Update the page' } : {} })
+    write()
+    update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content })
+  }
+  await step('create', 'execute', 'cat > page.html', () => writeFileSync('page.html', '<h1>Hello</h1>\n<p>Text</p>\n'))
+  await step('edit', 'edit', 'Write notes.txt', () => writeFileSync('notes.txt', 'note\n'), [{ type: 'diff', path: process.cwd() + '/notes.txt', oldText: null, newText: 'note\n' }])
+  await step('change', 'execute', 'sed -i s/Text/New/ page.html', () => writeFileSync('page.html', '<h1>Hello</h1>\n<p>New</p>\n'))
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I created `page.html` in the project folder. Open it with `xdg-open page.html`. `missing.html` does not exist, and `src/index.ts:1` has a line.' } })
+  done('end_turn')
+}
+
 export default {
+  'claude-shell': shell,
   'claude-plan': review,
   'claude-command': command,
   'claude-write': write,

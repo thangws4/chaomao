@@ -105,6 +105,28 @@ export class Transcript {
     this.put({ kind: 'user', id: this.nextId, text, attachments })
   }
 
+  private measure(index: number, diff: ToolDiff) {
+    const { path, oldText, newText } = diff
+    const changes = diffLines(oldText, newText, { timeout: 25 })
+    if (!changes) return []
+    const diffId = index + '-' + this.diffSequence++
+    this.diffs.set(diffId, diff)
+    let added = 0, removed = 0
+    for (const change of changes) {
+      if (change.added) added += change.count
+      if (change.removed) removed += change.count
+    }
+    return [{ path, added, removed, diffId, preview: preview(path, changes, oldText, newText) }]
+  }
+
+  /** Adds changes that the CLI did not report with the tool call. */
+  attach(index: number, files: ToolDiff[]) {
+    const item = this.items[index]
+    if (item?.kind !== 'tool') return
+    const diffs = files.flatMap(file => this.measure(index, file))
+    if (diffs.length) this.put({ ...item, diffs: [...item.diffs ?? [], ...diffs] })
+  }
+
   update(u: SessionUpdate) {
     switch (u.sessionUpdate) {
       case 'available_commands_update': this.commands = u.availableCommands; return
@@ -151,17 +173,7 @@ export class Transcript {
         const output = u.content?.flatMap(c => c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []).join('\n')
         const diffs = u.content?.flatMap(c => {
           if (c.type !== 'diff') return []
-          const oldText = c.oldText ?? ''
-          const changes = diffLines(oldText, c.newText, { timeout: 25 })
-          if (!changes) return []
-          const diffId = index + '-' + this.diffSequence++
-          this.diffs.set(diffId, { path: c.path, oldText, newText: c.newText })
-          let added = 0, removed = 0
-          for (const change of changes) {
-            if (change.added) added += change.count
-            if (change.removed) removed += change.count
-          }
-          return [{ path: c.path, added, removed, diffId, preview: preview(c.path, changes, oldText, c.newText) }]
+          return this.measure(index, { path: c.path, oldText: c.oldText ?? '', newText: c.newText })
         })
         const input = toolInput(u.rawInput)
         const about = (u.kind ?? prior?.toolKind) === 'execute' && input.about || prior?.about

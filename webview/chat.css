@@ -131,7 +131,7 @@ article:is(.plan,.group,.thinking,.tool,.subagent,.permission,.question) { margi
 article + .user { margin-top: 24px }
 article:has(.reply) + .user { margin-top: 4px }
 .user { width: fit-content; max-width: 94%; margin-left: auto }
-.bubble { background: var(--soft); border-radius: 20px 20px 6px 20px; padding: 10px 16px }
+.bubble { width: fit-content; max-width: 100%; margin-left: auto; background: var(--soft); border-radius: 20px 20px 6px 20px; padding: 10px 16px }
 .plain { white-space: pre-wrap }
 .user .chip { margin: 4px 5px 0 0; display: inline-flex }
 .userActions { position: relative; z-index: 1; height: 24px; width: fit-content; margin-left: auto; padding-left: 6px;
@@ -264,6 +264,7 @@ article.image, .detail .response-image { display: block; }
 .chart .picture-caption { position: sticky; left: 0 }
 .chart summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-block-start: 5px; }
 .chart .code { margin: 6px 0 0; }
+.observed { display: block; margin: 8px 0 2px; color: var(--muted) }
 .code { background: color-mix(in srgb, var(--surface) 70%, var(--paper)); border-radius: 10px;
   border: 1px solid var(--vscode-contrastBorder, var(--edge)); overflow: hidden; margin: 16px 0 12px }
 .code .toolbar { padding: 3px 8px 3px 13px; gap: 2px; font-size: 12px; line-height: 16px; color: var(--muted);

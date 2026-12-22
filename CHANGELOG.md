@@ -2,6 +2,12 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.12.0
+
+- File names in a response, such as `index.html`, are links when the file exists. Select one to open it.
+- When an agent changes files with a shell command, the step shows the changes and a diff, as for its edit tools. This needs a Git repository.
+- The bubble of a short message fits its text.
+
 ## 0.11.1
 
 - The Marketplace page has screenshots, categories, and links to the source code and issues. The extension itself works as in 0.11.0.
