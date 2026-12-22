@@ -1,5 +1,6 @@
 # Chaomao
 
+Tên lấy từ chim chào mào (tiếng Anh: *red-whiskered bulbul*). Trước bản 0.10.0, extension này tên là Agent Accounts. Mã extension, các cài đặt `agentAccounts.*` và thư mục `~/.agent-accounts` vẫn giữ tên cũ để không mất dữ liệu của bạn.
 
 Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh bên của VS Code. Bấm tên tài khoản để mở **Agent Chat** trong **Secondary Side Bar** bên phải. Một cuộc hội thoại có thể dùng nhiều tài khoản CLI qua Agent Client Protocol (ACP). Bạn chọn tài khoản cho từng trợ lý phụ. Nút ▶ mở giao diện gốc của CLI trong terminal VS Code.
 
@@ -9,6 +10,7 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 1. Dùng VS Code từ **1.106.0**. Mở một thư mục bạn tin cậy. Trong **Restricted Mode**, hai thanh bên chỉ hiện thông báo về độ tin cậy. Extension không chạy CLI hoặc nạp phiên. Chat cũng cần một thư mục làm việc khi bạn mở cửa sổ trống.
 2. Cài những CLI cần dùng theo hướng dẫn [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli/) hoặc [Antigravity](https://antigravity.google/docs/cli/). Kiểm tra lệnh tương ứng có trong PATH của VS Code. Sau khi đổi PATH, có thể cần khởi động lại VS Code.
+3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `chaomao-0.10.0.vsix`. Khi nâng cấp từ 0.3.0, extension tự đóng các tab editor “Agent Chat” cũ lúc kích hoạt.
 4. Chọn biểu tượng **Chaomao** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
 
 Luồng đổi tài khoản và giao việc của bản 0.6.0 được kiểm thử với ACP giả trên Linux x64. **Chưa kiểm chứng Windows, macOS, Remote SSH, WSL hoặc Dev Container.** Trong môi trường Remote, extension và CLI cần nằm trên máy chạy workspace.

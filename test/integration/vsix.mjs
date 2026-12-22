@@ -6,6 +6,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises'
 import { host, versions } from './host.mjs'
 
 const manifest = JSON.parse(await readFile('package.json', 'utf8'))
+const vsix = resolve('chaomao-' + manifest.version + '.vsix')
 const { size } = await stat(vsix)
 if (size > 5_000_000) throw Error('VSIX vượt giới hạn 5 MB')
 console.log('VSIX · ' + size + ' bytes')

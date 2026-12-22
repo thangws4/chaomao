@@ -1,3 +1,5 @@
+# Expands $npm_package_version in scripts on Windows too.
+shellEmulator: true
 allowBuilds:
   esbuild: true
   keytar: false
