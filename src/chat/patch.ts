@@ -24,15 +24,18 @@ export function projectUsage({ plan, windows }: TabUsage): TabUsage {
   return result
 }
 
-// Host-side usage projection keeps provider keys: live updates may carry only the
-// windows that changed, so they are merged by key (replace, keep the rest in order).
+const modelGroup = ({ key }: UsageWindow) => Number(/^agy:(\d+):/.exec(key)?.[1] ?? 0)
+const generalWeek = ({ key, windowMinutes }: UsageWindow) => windowMinutes === 10080 && (key === 'seven_day' || key.startsWith('codex:'))
+
+// Live updates may carry only the windows that changed.
 export function mergeWindows(base: readonly UsageWindow[] = [], next: readonly UsageWindow[] = []): UsageWindow[] {
   const now = Date.now()
   const current = new Map<string, UsageWindow>()
   for (const w of [...base, ...next]) {
     if (w.resetsAt === undefined || w.resetsAt > now) current.set(w.key, w)
   }
-  return [...current.values()]
+  return [...current.values()].sort((a, b) => modelGroup(a) - modelGroup(b) ||
+    (a.windowMinutes ?? Infinity) - (b.windowMinutes ?? Infinity) || Number(generalWeek(b)) - Number(generalWeek(a)))
 }
 
 export function projectHeader(h: Header): Header {

@@ -69,6 +69,21 @@ it('groups finished edits by request and by the reason of the agent', () => {
   expect(open).toHaveBeenCalledOnce()
 })
 
+it('numbers repeated edits across steps and opens each one separately', () => {
+  const { changes, last, send, open } = view(), main = part('main')
+  main.user('Fix the timer')
+  main.edit('src/timer.ts', 'b\n')
+  main.agent('Adjust the delay')
+  main.edit('src/timer.ts', 'c\n')
+  changes.update([main.value])
+  const [group] = last().groups
+  expect(group.files).toBe('1 file')
+  expect(group.steps.map(step => step.edits[0].position)).toEqual(['1/2', '2/2'])
+  expect(group.steps.map(step => step.edits[0].positionLabel)).toEqual(['Edit 1 of 2 in this file', 'Edit 2 of 2 in this file'])
+  for (const step of group.steps) send(step.edits[0].key)
+  expect(open.mock.calls.map(([edit]) => edit.id)).toEqual(['1', '3'])
+})
+
 it('sends the changes when the page is ready and when the edits differ', () => {
   const { changes, postMessage, last, send } = view(), { value, edit, agent } = part('a')
   send('ready')

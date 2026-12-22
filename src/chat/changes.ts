@@ -11,7 +11,7 @@ import type { Session } from './session'
 
 /** One edit in the transcript of a session. `id` and `index` find its diff. */
 export interface Edit { session: Session; id: string; index: number }
-interface Row { key: string; name: string; folder: string; added: number; removed: number }
+interface Row { key: string; name: string; folder: string; added: number; removed: number; position?: string; positionLabel?: string }
 /** The changes of one request. Each step has the reason that the agent gave for its edits. */
 export interface ChangeGroup {
   key: string; title: string; provider: ProviderId; agent: string; files: string
@@ -94,7 +94,20 @@ export class Changes implements WebviewViewProvider {
     }
     for (const same of own) seen.add(same)
     for (const group of groups) {
-      const n = new Set(group.steps.flatMap(s => s.edits).map(e => join(e.folder, e.name))).size
+      const files = new Map<string, Row[]>()
+      for (const edit of group.steps.flatMap(s => s.edits)) {
+        const path = join(edit.folder, edit.name)
+        const rows = files.get(path)
+        if (rows) rows.push(edit)
+        else files.set(path, [edit])
+      }
+      for (const rows of files.values()) {
+        if (rows.length > 1) rows.forEach((row, i) => {
+          row.position = `${i + 1}/${rows.length}`
+          row.positionLabel = l10n.t('Edit {0} of {1} in this file', i + 1, rows.length)
+        })
+      }
+      const n = files.size
       group.files = n === 1 ? l10n.t('1 file') : l10n.t('{0} files', n)
     }
     return groups

@@ -5,6 +5,19 @@ vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
 
 afterEach(() => vi.restoreAllMocks())
 
+it('orders saved and incoming limits by length, keeping model limits in order after the general week', () => {
+  const live = new LiveUsage()
+  const week = { key: 'seven_day', label: '', windowMinutes: 10080 }
+  const sonnet = { ...week, key: 'seven_day_sonnet', label: 'sonnet' }
+  const opus = { ...week, key: 'seven_day_opus', label: 'opus' }
+  const five = { key: 'five_hour', label: '', windowMinutes: 300 }
+  const extra = { key: 'extra_usage', label: 'extra usage' }
+  const saved = { accountId: 'a', status: 'ok' as const, fetchedAt: 1, windows: [extra, sonnet, week, five] }
+  expect(live.snapshot('a', saved)?.windows).toEqual([five, week, sonnet, extra])
+  live.report('a', { windows: [opus] })
+  expect(live.snapshot('a', saved)?.windows).toEqual([five, week, sonnet, opus, extra])
+})
+
 it('tier agy không tạo lần đọc giả, giữ lỗi và còn sau polling v1', () => {
   const live = new LiveUsage()
   live.report('a', { plan: 'Starter' })

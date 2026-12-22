@@ -1,50 +1,70 @@
 * { box-sizing: border-box; min-width: 0 }
-body { margin: 0; padding: 0 0 8px; font: var(--vscode-font-size)/1.4 var(--vscode-font-family); color: var(--vscode-foreground);
-  --muted: var(--vscode-descriptionForeground); --line: var(--vscode-contrastBorder, color-mix(in srgb, currentColor 14%, transparent)) }
-body > p { margin: 8px 12px; color: var(--muted) }
-details + details { border-top: 1px solid var(--line) }
-summary { position: relative; display: block; padding: 8px 12px 6px 26px; cursor: pointer }
-summary::before { content: ''; position: absolute; left: 11px; top: 14px; width: 5px; height: 5px;
-  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
-[open] > summary::before { transform: rotate(45deg); top: 12px }
-strong, p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
-strong { font-weight: 600 }
-.meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: .9em; color: var(--muted) }
-.meta i { flex: none; width: 7px; height: 7px; border-radius: 50% }
-.meta .claude { background: var(--vscode-charts-orange) }
-.meta .codex { background: var(--vscode-charts-blue) }
-.meta .antigravity { background: var(--vscode-charts-purple) }
-section { margin: 0 8px 8px 26px; padding-left: 8px; border-left: 2px solid var(--line) }
-section p { margin: 0 0 2px; padding: 1px 4px; font-weight: 500 }
-button { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 3px 4px; border: 0; border-radius: 4px;
-  font: inherit; color: inherit; text-align: start; background: none; cursor: pointer }
-button:hover, summary:hover { background: var(--vscode-list-hoverBackground) }
-:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
-.name, .folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.name { flex: 0 1 auto }
-.folder { flex: 0 1000 auto; font-size: .9em; color: var(--muted) }
-.counts { flex: none; margin-left: auto; font-size: .9em; font-variant-numeric: tabular-nums }
-.counts b { font-weight: 600 }
-.added { color: var(--vscode-gitDecoration-addedResourceForeground) }
-.removed { color: var(--vscode-gitDecoration-deletedResourceForeground) }
+body { margin: 0; padding: 8px; display: grid; align-content: start; gap: 8px; font: var(--vscode-font-size)/1.4 var(--vscode-font-family);
+  color: var(--vscode-foreground); --muted: color-mix(in srgb, var(--vscode-descriptionForeground) 85%, var(--vscode-foreground)) }
+body > p { margin: 0 10px; color: var(--muted); overflow-wrap: anywhere }
+header, details { border-radius: 8px }
+details { padding: 0 10px; background: color-mix(in srgb, currentColor 4%, transparent);
+  outline: 1px solid var(--vscode-contrastBorder, transparent); outline-offset: -1px }
+details[open] { padding-bottom: 8px }
+summary { position: relative; display: block; margin: 0 -10px; padding: 8px 10px; border-radius: 8px; cursor: pointer }
+summary::after { content: ''; position: absolute; right: 13px; top: calc(8px + .45em); width: 5px; height: 5px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+[open] > summary::after { transform: rotate(45deg) }
+summary:hover::after { border-color: currentColor }
+strong, section p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+strong { margin-right: 16px; font-weight: 500 }
+.meta, .counts { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px }
+.meta { margin-top: 3px; font-size: .85em; color: var(--muted) }
+.provider i { display: inline-block; vertical-align: middle; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor }
+.claude { color: var(--vscode-charts-orange) }
+.codex { color: var(--vscode-charts-blue) }
+.antigravity { color: var(--vscode-charts-purple) }
+.counts { flex: none; max-width: 100%; margin-left: auto; justify-content: flex-end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.added { color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green)) }
+.removed { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red)) }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .counts > :is(.added, .removed) { color: var(--vscode-foreground) }
+.ratio { display: flex; gap: 2px; margin-left: 2px; color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent) }
+.ratio i { width: 5px; height: 5px; border-radius: 1px; background: currentColor }
 
-header { padding: 4px 12px 6px; border-bottom: 1px solid var(--line); font-size: .85em; color: var(--muted) }
-.sky { position: relative; height: 56px; margin: 2px -4px 0; overflow: hidden; container-type: size }
-.bird { --x: calc((100cqw - 34px) * var(--at)); position: absolute; top: calc((100cqh - 30px) * var(--lane)); width: 34px; height: 30px;
-  transform: translateX(var(--x)); animation: fly var(--time) linear var(--delay) infinite }
+section + section { margin-top: 8px }
+section p { margin: 0 0 2px; font-size: .9em; color: var(--muted) }
+button { display: flex; align-items: baseline; gap: 5px; width: calc(100% + 8px); min-height: 24px; margin: 0 -4px; padding: 2px 4px;
+  border: 0; border-radius: 5px; font: inherit; color: inherit; text-align: start; background: none; cursor: pointer }
+button:hover { background: var(--vscode-list-hoverBackground) }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+.badge { flex: none; align-self: center; width: 24px; overflow: hidden; white-space: nowrap; border-radius: 4px; text-align: center; font: 700 8.5px/16px var(--vscode-editor-font-family, monospace);
+  background: color-mix(in srgb, var(--tint) 14%, transparent); color: color-mix(in srgb, var(--tint) 45%, var(--vscode-foreground)) }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .badge {
+  color: var(--vscode-foreground); background: none; outline: 1px solid var(--vscode-contrastBorder); outline-offset: -1px }
+.name, .folder, .provider, header > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The container has no external baseline, so give it the same line box as the name. */
+.folder { position: relative; flex: 1 1 0; align-self: flex-start; container-type: inline-size; color: var(--muted) }
+.folder span { font-size: .9em }
+@container (width < 3.6ch) { .folder span { position: absolute; opacity: 0 } }
+.position { flex: none; color: var(--muted); font-size: .85em }
+button .counts { max-width: 50%; font-size: .9em }
+@media (width < 240px) {
+  .ratio { display: none }
+  button, .counts { column-gap: 3px }
+  .position ~ .counts { max-width: 36% }
+}
+
+header { position: relative; height: 54px; padding: 4px 9px; font-size: .85em; color: var(--muted);
+  border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)) }
+.sky { position: absolute; inset: auto 8px 7px; height: 27px; overflow: hidden; container-type: inline-size;
+  border-bottom: 1px dashed var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 26%, transparent)) }
+.bird { --travel: calc(100cqw - 26px); position: absolute; top: calc(2px + 4px * var(--lane)); width: 26px; height: 23px;
+  transform: translateX(calc(var(--travel) * var(--at))); animation: fly var(--time) linear var(--delay) infinite }
 .bird svg { display: block; width: 100%; height: 100%; overflow: visible; animation: bob 1.7s ease-in-out var(--delay) infinite alternate }
 .wing { transform-origin: 0 13px; animation: flap .32s ease-in-out var(--delay) infinite alternate }
-.bird.claude { color: var(--vscode-charts-orange) }
-.bird.codex { color: var(--vscode-charts-blue) }
-.bird.antigravity { color: var(--vscode-charts-purple) }
-.idle { color: var(--vscode-descriptionForeground); top: auto; bottom: 0 }
+.idle { width: 34px; height: 30px; left: 50%; top: 0; transform: translateX(-50%) }
 .idle, .idle * { animation: none !important }
 .idle .wing { transform: rotate(-12deg) scaleY(-.35) }
 .idle .far { display: none }
 @keyframes fly {
   0% { transform: translateX(0) scaleX(1) }
-  47% { transform: translateX(calc(100cqw - 34px)) scaleX(1) }
-  50% { transform: translateX(calc(100cqw - 34px)) scaleX(-1) }
+  47% { transform: translateX(var(--travel)) scaleX(1) }
+  50% { transform: translateX(var(--travel)) scaleX(-1) }
   97% { transform: translateX(0) scaleX(-1) }
   100% { transform: translateX(0) scaleX(1) }
 }
