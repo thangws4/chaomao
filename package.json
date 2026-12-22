@@ -16,7 +16,21 @@
     "url": "https://github.com/thangws4/chaomao/issues"
   },
   "categories": [
-    "Other"
+    "AI",
+    "Chat"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "codex",
+    "antigravity",
+    "ai agent",
+    "coding agent",
+    "subagents",
+    "multiple accounts",
+    "account switcher",
+    "usage limits",
+    "acp"
   ],
   "engines": {
     "vscode": "^1.106.0"
