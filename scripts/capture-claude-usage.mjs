@@ -47,7 +47,7 @@ async function capture() {
   const response = await fetch('https://api.anthropic.com/api/oauth/usage', {
     method: 'GET', signal: AbortSignal.timeout(15000), redirect: 'error',
     headers: { Authorization: 'Bearer ' + oauth.accessToken, 'anthropic-beta': 'oauth-2025-04-20',
-      'User-Agent': 'claude-code/2.1.337 (Agent Accounts)' }
+      'User-Agent': 'claude-code/2.1.337 (Chaomao)' }
   })
   if (response.status !== 200) {
     console.error('HTTP ' + response.status + '. Không ghi fixture.')

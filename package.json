@@ -1,9 +1,9 @@
 {
   "name": "agent-accounts",
   "private": true,
-  "displayName": "Agent Accounts",
+  "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "publisher": "agent-accounts",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -39,7 +39,7 @@
       "activitybar": [
         {
           "id": "agentAccounts",
-          "title": "Agent Accounts",
+          "title": "Chaomao",
           "icon": "media/accounts.svg"
         }
       ],
@@ -71,60 +71,60 @@
       {
         "command": "agentAccounts.openChat",
         "title": "%openChat%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "icon": "$(comment-discussion)",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.chat.sendSelection",
         "title": "%selection%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "enablement": "isWorkspaceTrusted && editorHasSelection"
       },
       {
         "command": "agentAccounts.chat.resume",
         "title": "%resume%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "enablement": "isWorkspaceTrusted && agentAccounts.chatVisible"
       },
       {
         "command": "agentAccounts.openTerminal",
         "title": "%open%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "icon": "$(terminal)",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.addAccount",
         "title": "%add%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "icon": "$(add)",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.remove",
         "title": "%remove%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.refresh",
         "title": "%refresh%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "icon": "$(refresh)",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.sort",
         "title": "%sort%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "icon": "$(list-ordered)",
         "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "agentAccounts.openTestTerminal",
         "title": "%testTerminal%",
-        "category": "Agent Accounts",
+        "category": "Chaomao",
         "enablement": "isWorkspaceTrusted"
       }
     ],
@@ -168,7 +168,7 @@
       }
     ],
     "configuration": {
-      "title": "Agent Accounts",
+      "title": "Chaomao",
       "properties": {
         "agentAccounts.defaultOpenMode": {
           "type": "string",

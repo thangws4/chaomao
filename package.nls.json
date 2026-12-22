@@ -1,6 +1,6 @@
 {
   "description": "Manage accounts, track usage limits, and open chats or terminals for Claude Code, Codex, and Antigravity.",
-  "trust": "Agent Accounts disables chat and terminals in untrusted workspaces because CLI tools can run commands and edit files.",
+  "trust": "Chaomao disables chat and terminals in untrusted workspaces because CLI tools can run commands and edit files.",
   "defaultOpenMode": "Choose whether clicking an account name, using the editor toolbar button, or pressing Ctrl+Esc (Cmd+Esc on macOS) opens chat or a terminal.",
   "accounts": "Accounts",
   "chatView": "Chat",
@@ -9,7 +9,7 @@
   "resume": "Open Chat in Terminal",
   "enter": "Send chat messages with Enter. When disabled, use Ctrl+Enter or Cmd+Enter.",
   "notifications": "Show a message when an agent needs an answer or finishes while the chat is out of sight.",
-  "traffic": "Log ACP operation names to the Agent Accounts output channel without content or identifiers.",
+  "traffic": "Log ACP operation names to the Chaomao output channel without content or identifiers.",
   "open": "Open Terminal",
   "testTerminal": "Open Test Terminal",
   "add": "Add Account",

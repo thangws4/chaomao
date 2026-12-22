@@ -1,5 +1,9 @@
 # Nhật ký phiên bản
 
+## 0.10.0
+
+- Extension đổi tên từ Agent Accounts thành **Chaomao** và có logo mới: chim chào mào. Tài khoản, phiên chat và cài đặt giữ nguyên.
+
 ## 0.9.2
 
 - Khi chọn tài khoản để giao việc, agent chính thấy rõ hạn mức nào là 5 giờ, hạn mức nào là tuần.

@@ -61,7 +61,7 @@ export class ClaudeAdapter implements ProviderAdapter {
       const response = await fetch('https://api.anthropic.com/api/oauth/usage', {
         method: 'GET', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         headers: { Authorization: 'Bearer ' + accessToken, 'anthropic-beta': 'oauth-2025-04-20',
-          'User-Agent': 'claude-code/2.1.337 (Agent Accounts)' }
+          'User-Agent': 'claude-code/2.1.337 (Chaomao)' }
       })
       if (response.status !== 200) {
         void response.body?.cancel().catch(() => {})

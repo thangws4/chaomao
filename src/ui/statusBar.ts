@@ -8,7 +8,7 @@ import { sidebarStrings } from './strings'
 export function statusBar(state: () => StateMessage, active: () => string | undefined): Disposable & { update(): void } {
   const item = window.createStatusBarItem(StatusBarAlignment.Left, 20)
   const text = sidebarStrings()
-  item.name = 'Agent Accounts'
+  item.name = 'Chaomao'
   item.command = 'agentAccounts.sidebar.focus'
   const hasData = (s?: UsageSnapshot) => s?.windows.some(w =>
     !w.disabled && (w.usedPercent !== undefined || w.remainingAmount !== undefined))

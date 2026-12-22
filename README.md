@@ -1,4 +1,6 @@
-# Agent Accounts
+# Chaomao
+
+Tên lấy từ chim chào mào (tiếng Anh: *red-whiskered bulbul*). Trước bản 0.10.0, extension này tên là Agent Accounts. Mã extension, tên file VSIX, các cài đặt `agentAccounts.*` và thư mục `~/.agent-accounts` vẫn giữ tên cũ để không mất dữ liệu của bạn.
 
 Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh bên của VS Code. Bấm tên tài khoản để mở **Agent Chat** trong **Secondary Side Bar** bên phải. Một cuộc hội thoại có thể dùng nhiều tài khoản CLI qua Agent Client Protocol (ACP). Bạn chọn tài khoản cho từng trợ lý phụ. Nút ▶ mở giao diện gốc của CLI trong terminal VS Code.
 
@@ -8,22 +10,22 @@ Theo dõi hạn mức Claude Code, Codex và Antigravity trong cùng một thanh
 
 1. Dùng VS Code từ **1.106.0**. Mở một thư mục bạn tin cậy. Trong **Restricted Mode**, hai thanh bên chỉ hiện thông báo về độ tin cậy. Extension không chạy CLI hoặc nạp phiên. Chat cũng cần một thư mục làm việc khi bạn mở cửa sổ trống.
 2. Cài những CLI cần dùng theo hướng dẫn [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli/) hoặc [Antigravity](https://antigravity.google/docs/cli/). Kiểm tra lệnh tương ứng có trong PATH của VS Code. Sau khi đổi PATH, có thể cần khởi động lại VS Code.
-3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `agent-accounts-0.6.0.vsix`. Khi nâng cấp từ 0.3.0, extension tự đóng các tab editor “Agent Chat” cũ lúc kích hoạt.
-4. Chọn biểu tượng **Agent Accounts** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
+3. Trong Extensions, chọn **⋯ → Install from VSIX…** rồi chọn `agent-accounts-0.10.0.vsix`. Khi nâng cấp từ 0.3.0, extension tự đóng các tab editor “Agent Chat” cũ lúc kích hoạt.
+4. Chọn biểu tượng **Chaomao** ở thanh hoạt động bên trái. Bấm **+**, chọn nhà cung cấp và nhập tên dễ nhận biết. Tránh dùng email hay bí mật làm tên vì tên xuất hiện trên tab và được lưu vào cấu hình tài khoản.
 
 Luồng đổi tài khoản và giao việc của bản 0.6.0 được kiểm thử với ACP giả trên Linux x64. **Chưa kiểm chứng Windows, macOS, Remote SSH, WSL hoặc Dev Container.** Trong môi trường Remote, extension và CLI cần nằm trên máy chạy workspace.
 
 ## Mở chat hoặc terminal
 
-Bấm **💬** bên cạnh tài khoản để mở Agent Chat ở thanh bên phải. Nếu thanh này đang ẩn, nhấn **Ctrl+Alt+B** rồi chọn **Agent Chat**. Bạn cũng có thể nhấn **F1** và chọn **Agent Accounts → Mở trò chuyện**.
+Bấm **💬** bên cạnh tài khoản để mở Agent Chat ở thanh bên phải. Nếu thanh này đang ẩn, nhấn **Ctrl+Alt+B** rồi chọn **Agent Chat**. Bạn cũng có thể nhấn **F1** và chọn **Chaomao → Mở trò chuyện**.
 
 | Thao tác | Kết quả |
 |---|---|
 | Ctrl+Alt+B | Bật/tắt Secondary Side Bar. Ẩn thanh bên vẫn giữ các phiên đang chạy. |
 | Bấm tên tài khoản | Mở phiên mới trong Agent Chat theo mặc định. |
 | Ctrl+Esc (macOS dùng Cmd+Esc) từ trình soạn thảo, danh sách tài khoản hoặc ô nhập chat, hay nút trên thanh tiêu đề trình soạn thảo | Chọn tài khoản rồi mở theo `agentAccounts.defaultOpenMode`. Giá trị `terminal` đổi cả ba cách mở, gồm bấm tên tài khoản. |
-| 💬 hoặc **Agent Accounts → Open Chat** | Luôn mở chat. |
-| ▶ hoặc **Agent Accounts → Open Terminal** | Luôn mở terminal. Giữ Shift khi bấm ▶ hoặc tên tài khoản để tạo terminal mới. |
+| 💬 hoặc **Chaomao → Open Chat** | Luôn mở chat. |
+| ▶ hoặc **Chaomao → Open Terminal** | Luôn mở terminal. Giữ Shift khi bấm ▶ hoặc tên tài khoản để tạo terminal mới. |
 | Alt+K khi đang chọn mã | Thêm văn bản vào nháp của tab chat hiện tại. Nếu chưa có tab, chọn tài khoản trước. Bạn kiểm tra rồi gửi. |
 
 ## Agent Chat
@@ -116,7 +118,7 @@ Bấm **⋯ → Manage plugins**. Danh sách thuộc về tài khoản của h�
 
 Bấm **⋯ → Session history** khi tab rảnh để chọn cuộc trò chuyện cùng tài khoản và thư mục. Nếu CLI không trả danh sách, danh sách chỉ hiện các phiên đang mở có mã phiên. Khi tải lại cửa sổ, Agent Chat nạp lịch sử của các tab còn khớp tài khoản và thư mục. Tab chưa gửi tin được mở lại ở trạng thái trống. Nếu CLI xác nhận không còn phiên cũ, Agent Chat mở phiên mới trong cùng tab, không tự gửi lại yêu cầu. Hãy lưu riêng phần nháp quan trọng trước khi tải lại.
 
-Khi Agent Chat đang hiện và phiên rảnh, bấm **⋯ → Open in terminal** hoặc chọn **Agent Accounts → Open Chat in Terminal** trong Command Palette. Extension đóng đoạn đang chọn, giữ tab nếu còn đoạn khác hoặc trợ lý phụ, đợi adapter thoát rồi mở lại phiên Claude hoặc Codex trong terminal mới cùng tài khoản và thư mục. Codex cô lập luôn dùng `--no-daemon` khi tiếp tục phiên. Nút này bị khóa với agy do chưa xác minh được việc mở đúng lịch sử trong terminal. Chat agy chỉ hỗ trợ **System default**, kể cả khi bật thử nghiệm cô lập cho terminal (M2).
+Khi Agent Chat đang hiện và phiên rảnh, bấm **⋯ → Open in terminal** hoặc chọn **Chaomao → Open Chat in Terminal** trong Command Palette. Extension đóng đoạn đang chọn, giữ tab nếu còn đoạn khác hoặc trợ lý phụ, đợi adapter thoát rồi mở lại phiên Claude hoặc Codex trong terminal mới cùng tài khoản và thư mục. Codex cô lập luôn dùng `--no-daemon` khi tiếp tục phiên. Nút này bị khóa với agy do chưa xác minh được việc mở đúng lịch sử trong terminal. Chat agy chỉ hỗ trợ **System default**, kể cả khi bật thử nghiệm cô lập cho terminal (M2).
 
 ## Dùng thanh bên
 

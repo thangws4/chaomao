@@ -1,4 +1,4 @@
-Agent Accounts · Personal use only
+Chaomao · Personal use only
 Do not publish this VSIX to Marketplace or redistribute it publicly.
 The project's MIT license does not cover the following third-party code.
 

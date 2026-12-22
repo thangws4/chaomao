@@ -52,7 +52,7 @@ export async function activate(context: vscode.ExtensionContext) {
         waiting.set(view, name)
         view.onDidDispose(() => waiting.delete(view))
         const notice = l10n.t('Trust this workspace to use {0}. CLI tools can run commands and edit files.',
-          name === 'chat' ? 'Agent Chat' : 'Agent Accounts')
+          name === 'chat' ? 'Agent Chat' : 'Chaomao')
         new SidebarProvider(context.extensionUri, [], notice).resolveWebviewView(view)
       }
     }
@@ -64,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 async function activateTrusted(context: vscode.ExtensionContext) {
-  const log = new Log(window.createOutputChannel('Agent Accounts'))
+  const log = new Log(window.createOutputChannel('Chaomao'))
   context.subscriptions.push(log)
   const emails = new Map<string, string>()
   const setEmail = (id: string, email?: string) => {

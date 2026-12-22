@@ -11,7 +11,7 @@ exports.run = async () => {
   const api = await extension.activate()
   const command = vscode.commands.executeCommand
   const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content:
-    '# Agent Accounts\n\n## Work session\n\n- Choose an account in the sidebar.\n- Press Shift + Enter to open a new tab.\n- Use Alt + ↑ or ↓ to reorder.\n\nSample data · Simulated CLI\n' })
+    '# Chaomao\n\n## Work session\n\n- Choose an account in the sidebar.\n- Press Shift + Enter to open a new tab.\n- Use Alt + ↑ or ↓ to reorder.\n\nSample data · Simulated CLI\n' })
   await vscode.window.showTextDocument(doc, vscode.ViewColumn.One)
   await command('agentAccounts.sidebar.focus')
   await wait(400)
