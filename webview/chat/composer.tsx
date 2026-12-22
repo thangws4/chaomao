@@ -6,6 +6,7 @@ import { openRequests } from './reader'
 import { Request, Tray } from './tray'
 import { format, Icon, send, t } from './common'
 import { Glyph } from './glyph'
+import { Picture } from './image'
 import { Choices, Help, Picker, type Setting } from './picker'
 import { commandList, route, type LocalCommand } from '../../src/chat/commands'
 import { fileName, imageBytes, trigger, type Conversation } from './state'
@@ -157,6 +158,14 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
   // A command needs a turn of its own.
   const canSteer = status === 'running' && !!header.steer && !session.handoff && !text.trimStart().startsWith('/')
   const ready = !pending && !reading && (!!text.trim() || !!attachments.length)
+  const suggestion = !text && !pending && !request && status === 'idle' ? header.suggestion : undefined
+  function accept(value: string) {
+    change(value, value.length, false)
+    const node = input.current!
+    node.focus()
+    node.value = value
+    node.setSelectionRange(value.length, value.length)
+  }
   function submit(now = false) {
     if (!ready || request) return
     const command = route(text, header.commands)
@@ -208,10 +217,13 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
       <div class="chips">
         {attachments.map((a, i) => {
           const label = a.type === 'file' ? fileName(a) : t.image + ' ' + (i + 1) + ' · ' + a.mimeType.slice(6)
-          return <button class="chip" title={label} aria-label={t.remove + ' · ' + label} disabled={pending || reading}
-            onClick={() => { session.attachments = attachments.filter((_, n) => n !== i); session.error = ''; refresh() }}>
-            <Icon name={a.type === 'file' ? 'file' : 'file-media'}/><span>{label}</span><Icon name="close"/>
-          </button>
+          const remove = { 'aria-label': t.remove + ' · ' + label, disabled: pending || reading,
+            onClick: () => { session.attachments = attachments.filter((_, n) => n !== i); session.error = ''; refresh() } }
+          if (a.type === 'file') return <button class="chip" title={label} {...remove}>
+            <Icon name="file"/><span>{label}</span><Icon name="close"/></button>
+          return <span class="chip">
+            <Picture tab={current.id} src={'data:' + a.mimeType + ';base64,' + a.data} label={label}><Icon name="file-media"/><span>{label}</span></Picture>
+            <button title={t.remove} {...remove}><Icon name="close"/></button></span>
         })}
       </div>
       {session.remind && <small>{t.remind}</small>}
@@ -220,7 +232,7 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
         title={[enterToSend ? t.enter : t.ctrlEnter, header.image && t.paste].filter(Boolean).join(' · ')}
         aria-autocomplete="list" aria-controls={picker ? 'suggestions' : undefined}
         aria-activedescendant={picker && active >= 0 ? 'option-' + active : undefined}
-        placeholder={format(t.ask, providerNames[header.provider])} onInput={e => change(e.currentTarget.value, e.currentTarget.selectionStart)}
+        placeholder={suggestion ?? format(t.ask, providerNames[header.provider])} onInput={e => change(e.currentTarget.value, e.currentTarget.selectionStart)}
         onClick={() => setPicker(undefined)} onBlur={() => setPicker(undefined)}
         onPaste={e => {
           const images = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'))
@@ -234,6 +246,11 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
               !picker && !pending && !reading && !request && configurable && (header.modes?.length ?? 0) > 1) {
             e.preventDefault()
             if (!e.repeat) setSetting('mode')
+            return
+          }
+          if (suggestion && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+            e.preventDefault()
+            accept(suggestion)
             return
           }
           if (picker) {
@@ -270,6 +287,8 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
             if (!e.repeat) submit()
           }
         }}/>
+      {suggestion && <button class="suggestion" title={t.acceptSuggestion} aria-label={t.acceptSuggestion + ' · ' + suggestion}
+        onClick={() => accept(suggestion)}><kbd>Tab</kbd></button>}
       <div class="toolbar">
         <Choices current={current} setting={setting} disabled={settingsDisabled}
           open={name => { setPicker(undefined); setSetting(name) }}

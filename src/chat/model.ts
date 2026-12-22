@@ -12,7 +12,8 @@ export type ToolDiff = { path: string; oldText: string; newText: string }
 export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
   'cancelled' | 'disconnected' | 'unknown'
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[] }
+  /** `fork` and `rewind` say that the conversation can continue, or the code can return, to before this message. */
+  | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[]; fork?: boolean; rewind?: boolean }
   | { kind: 'assistant'; id: string; markdown: string; streaming: boolean; bookmark?: boolean }
   | { kind: 'image'; id: string; label?: string }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }
@@ -23,7 +24,9 @@ export type ChatItem =
       /** The title of a plan. The text is in `Transcript.plans`. */
       plan?: string;
       images?: { label?: string; revision: number }[];
-      diffs?: { path: string; added: number; removed: number; diffId: string; preview?: DiffPreview }[] }
+      diffs?: { path: string; added: number; removed: number; diffId: string; preview?: DiffPreview;
+        /** The user took this change back. */
+        rewound?: boolean }[] }
   | { kind: 'plan'; id: string; entries: Pick<PlanEntry, 'content' | 'priority' | 'status'>[] }
   /** `external` marks a form that comes from an MCP server instead of the agent. */
   | { kind: 'question'; id: string; message: string; fields: QuestionField[]; external?: boolean; state?: 'answered' | 'skipped'; answers?: string[] }
@@ -65,6 +68,12 @@ export class Transcript {
   readonly diffs = new Map<string, ToolDiff>()
   /** Complete plans, by the index of their item. */
   readonly plans = new Map<number, string>()
+  /** What the session can do with the messages of the user. */
+  can: { fork?: 'cursor' | 'reply' | false; rewind?: boolean } = {}
+  /** The ID of the last response to the newest message of the user. */
+  private reply?: string
+  /** The place before a message in the history of the CLI, and the ID of the message, by the index of its item. */
+  readonly marks = new Map<number, { cursor?: string; message?: string }>()
   private diffSequence = 0
   private plan?: number
   private chunk?: { index: number; messageId?: string | null }
@@ -72,6 +81,8 @@ export class Transcript {
   commands: AvailableCommand[] = []
   usage?: { used: number; size: number }
   mode?: string
+  /** The next message that the agent expects from the user. */
+  suggestion?: string
   constructor(private readonly change: (index: number) => void) {}
 
   get nextId() { return String(this.items.length) }
@@ -92,6 +103,27 @@ export class Transcript {
     this.change(index)
   }
 
+  private putUser(index: number, text: string, attachments: AttachmentLabel[]) {
+    if (index === this.items.length) {
+      if (this.can.fork === 'reply' && this.reply) this.marks.set(index, { cursor: this.reply })
+      this.reply = undefined
+    }
+    const mark = this.marks.get(index)
+    // Nothing is before the first message, so its fork is a new conversation.
+    const fork = this.can.fork && (mark?.cursor || !this.items.slice(0, index).some(item => item.kind === 'user'))
+    this.put({ kind: 'user', id: String(index), text, attachments, ...(fork && { fork: true }), ...(this.can.rewind && mark?.message && { rewind: true }) })
+  }
+
+  /** Adds what the CLI says about the newest message of the user. The first value stays. */
+  mark(value: { cursor?: string; message?: string }) {
+    let index = this.items.length - 1
+    while (index > 0 && this.items[index].kind !== 'user') index--
+    const item = this.items[index]
+    if (item?.kind !== 'user') return
+    this.marks.set(index, { ...value, ...this.marks.get(index) })
+    this.putUser(index, item.text, item.attachments)
+  }
+
   finish() {
     if (!this.chunk) return
     const item = this.items[this.chunk.index]
@@ -102,7 +134,8 @@ export class Transcript {
   begin(text: string, attachments: AttachmentLabel[] = []) {
     this.finish()
     this.plan = undefined
-    this.put({ kind: 'user', id: this.nextId, text, attachments })
+    this.suggestion = undefined
+    this.putUser(this.items.length, text, attachments)
   }
 
   private measure(index: number, diff: ToolDiff) {
@@ -127,15 +160,32 @@ export class Transcript {
     if (diffs.length) this.put({ ...item, diffs: [...item.diffs ?? [], ...diffs] })
   }
 
+  /** The files are back at their content before an item, so later changes are gone and earlier ones are there. */
+  rewind(index: number, restored: (path: string) => boolean) {
+    for (const item of this.items) {
+      if (item.kind !== 'tool' || !item.diffs?.some(diff => restored(diff.path))) continue
+      this.put({ ...item, diffs: item.diffs.map(({ rewound, ...diff }) =>
+        (restored(diff.path) ? Number(item.id) > index : rewound) ? { ...diff, rewound: true } : diff) })
+    }
+  }
+
   update(u: SessionUpdate) {
     switch (u.sessionUpdate) {
       case 'available_commands_update': this.commands = u.availableCommands; return
       case 'usage_update': this.usage = { used: u.used, size: u.size }; return
       case 'config_option_update': this.configOptions = u.configOptions; return
       case 'current_mode_update': this.mode = u.currentModeId; return
+      case 'cursor_update':
+        // Both adapters name the place before a message like this. Their other cursors follow a response.
+        if (u.capabilities?.fork && u.cursorId.startsWith('before:')) this.mark({ cursor: u.cursorId })
+        return
+      case 'prompt_suggestions_update':
+        this.suggestion = u.suggestions[0]?.prompt.flatMap(c => c.type === 'text' ? [c.text] : []).join('\n').trim().slice(0, 2000) || undefined
+        return
       case 'agent_message_chunk':
       case 'user_message_chunk':
       case 'agent_thought_chunk': {
+        if (u.sessionUpdate !== 'user_message_chunk' && u.messageId) this.reply = u.messageId
         if (u.content.type !== 'text') {
           if (u.sessionUpdate !== 'agent_message_chunk') return
           const id = this.nextId
@@ -157,7 +207,8 @@ export class Transcript {
         this.chunk = { index: Number(id), messageId: u.messageId }
         if (kind === 'user') {
           this.plan = undefined
-          this.put({ id, kind, text, attachments: [] })
+          this.putUser(Number(id), text, [])
+          if (u.messageId) this.mark({ message: u.messageId })
         } else if (kind === 'assistant') this.put({ id, kind, markdown: text, streaming: true })
         else this.put({ id, kind, text, streaming: true })
         return

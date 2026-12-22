@@ -102,7 +102,7 @@ it('thay plan theo toolCallId và không để thẻ tool rỗng sau update_step
 }))
 
 function observer() {
-  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), working: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn() }
   const spec = factory()
   return { sink, notify: (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink),
     thread: (codex: unknown) => spec.observe!({ type: 'update', update: { sessionUpdate: 'session_info_update', _meta: { codex } } }, sink) }

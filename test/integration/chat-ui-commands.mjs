@@ -11,6 +11,8 @@ export async function run({ contexts, evaluate, until, send }) {
   assert.ok(frame, 'Thiếu chat')
   const run = expr => evaluate(expr, frame)
   const check = (expr, reason) => until(expr, reason, frame)
+  // VS Code shows the size once the picture has loaded. Another picture opens in the same tab and would stop the loading.
+  const opened = (size, reason) => until(`document.querySelector('.statusbar')?.textContent.includes('${size}')`, reason)
   const click = selector => run(`document.querySelector('${selector}').click()`)
   const type = text => run(`(() => {
     const input = document.querySelector('textarea')
@@ -159,7 +161,7 @@ export async function run({ contexts, evaluate, until, send }) {
       const chevron = box('.work > .glyph')
       const hit = document.elementFromPoint(chevron.left + 7, chevron.top + 7)
       return ['.work', '.step .glyph', '.code'].every(selector => Math.abs(box(selector).left - left) < 1) &&
-        box('.group').top - box('.bubble').bottom < 8 && box('.assistant').top - box('.group').bottom === 20 &&
+        box('.group').top >= box('.userActions').bottom && box('.group').top - box('.bubble').bottom < 30 && box('.assistant').top - box('.group').bottom === 20 &&
         document.querySelectorAll('.group .glyph-failed, .group .glyph-loading').length === 0 && !!hit.closest('.work')
     })()`), 'The response is not aligned with the reading column')
     const move = async selector => {
@@ -192,10 +194,11 @@ export async function run({ contexts, evaluate, until, send }) {
     }
     await run('draft.focus()')
     if (!theme) {
+      assert.ok(await run('!!document.querySelector(".preview .diff .line.add")'), 'A closed group hides its changes')
       await click('.preview .step:has(.counts)')
-      await check('!!document.querySelector(".diff") && document.querySelectorAll(".steps .step").length === 5', 'Không mở diff từ xem trước')
+      await check('!!document.querySelector(".detail:not([hidden])") && document.querySelectorAll(".steps .step").length === 5', 'Không mở diff từ xem trước')
       await click('.summary')
-      await check('!document.querySelector(".diff") && !!document.querySelector(".steps.preview .thought-preview")',
+      await check('!document.querySelector(".detail:not([hidden])") && !!document.querySelector(".diff") && !!document.querySelector(".steps.preview .thought-preview")',
         'Collapsing the work group did not hide the output and restore the thought preview')
     }
     await type('/')
@@ -277,8 +280,7 @@ export async function run({ contexts, evaluate, until, send }) {
       await run('gantt.querySelector("summary").click(); gantt.scrollIntoView({block:"center"})')
       await capture('gantt')
       await run('gantt.querySelector(".picture-open").click()')
-      await check('gantt.querySelector("dialog[open] img")?.clientWidth === 580', 'Cannot inspect the full-size Gantt')
-      await run('gantt.querySelector(".picture-caption button").click()')
+      await opened('580x', 'Cannot inspect the full-size Gantt')
       await run('gantt.querySelector(".copy").click(); gantt.querySelector("summary").click()')
     }
     await click('.chart:last-of-type summary')
@@ -289,11 +291,7 @@ export async function run({ contexts, evaluate, until, send }) {
     await click('.markdown p .response-image:nth-child(1) .preview-image')
     await check(decoded('.markdown .response-image .picture-open img') + ' === 1', 'Encoded local path did not open')
     await click('.markdown .response-image .picture-open')
-    await check('document.querySelector("dialog.picture-viewer[open]")?.getAttribute("aria-label") === "Local chart"',
-      'Preview cannot be enlarged')
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    await check('!document.querySelector(".picture-viewer[open]")', 'Escape did not close the preview')
+    await opened('128x64', 'Preview cannot be enlarged')
     await click('.markdown .preview-image')
     await check('document.querySelector(".markdown .image-status")?.textContent.includes("Outside workspace")',
       'Workspace-external image was not rejected')

@@ -2,6 +2,31 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.14.1
+
+- **AI Diff** is more compact: each request has one line with its title and its added and removed lines. The color of the dot shows the agent: orange for Claude Code, blue for Codex, and purple for Antigravity. Point at the line to see the full title, the agent, and the number of files. The reason for the edits also takes one line; point at it to read all of it.
+- The resting bird is redrawn as a red-whiskered bulbul ("chào mào") with a crest, a red cheek and a pale breast.
+- Select an image or a diagram in the chat to open it in an editor tab, where it has more room and you can zoom. Before, it opened in a small box inside the chat.
+
+## 0.14.0
+
+- **AI Diff** shows each request in a card with file type badges, numbered edits for repeated files, and a summary of added and removed lines.
+- The Explorer has a **Chaomao** section with a flying bird for each running agent: orange for Claude Code, blue for Codex, and purple for Antigravity. When no agent runs, one gray bird rests. The changes of the agents (**AI Diff**) are now below the birds in the same section.
+- After a response, Claude suggests your next message in the empty message box. Press **Tab** to use it, or type your own. It uses a little of your limit. To turn it off, set `"promptSuggestionEnabled": false` in the settings of Claude Code.
+- The **↶** button under your message goes back to that point, as in the Claude Code extension. **Fork session from here** opens a new tab with everything before the message and puts the message in its box. **Rewind code to here** restores the files that Claude edited since then, after it shows you the list (Claude). **Fork session and rewind code** does both. The original conversation stays. After that, **AI Diff** and the counts leave out the changes that you took back, and the chat marks them.
+- The row under your message is clearer: the time first, then buttons without boxes. Times use the 24-hour clock.
+- **AI Diff** groups the changes by your request, newest first. Above the files is the reason that the agent gave for the edits.
+- A response shows the changes of each finished edit directly, up to 40 lines per file instead of 10. **Open diff** shows all of it. Commands and their output stay closed until you select the step.
+- Fixed: a Claude or Codex conversation in Auto went back to Manual or Read-only after you reloaded the window or opened it from the history. It now stays in Auto. A conversation in another mode does not change to Auto.
+- Fixed: Claude accounts could show the weekly limit above the 5-hour limit. All accounts now show the shorter limit first.
+- Fixed: the time and the buttons under your message could cover the first line of the answer.
+- Fixed: the package did not contain the page for reviewing Claude's plans, so the plan tab stayed empty.
+
+## 0.13.0
+
+- The Explorer has an **AI Diff** section. It lists the files that the agents changed in the open conversations, with the added and removed lines. Select a file to open its diff.
+- Select an attached image in the message box to open it. Only the **✕** removes it now.
+
 ## 0.12.0
 
 - File names in a response, such as `index.html`, are links when the file exists. Select one to open it.

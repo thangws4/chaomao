@@ -29,6 +29,8 @@ export const antigravity: Agent = (cli, _bundle, env) => {
   return {
     file: cli, args: ['acp'], mode: 'default', env,
     allowedModes: ['default', 'accept-edits', 'plan'],
+    // agy 1.6.1 ignores cursors, but documents this key for every client.
+    forkAfter: messageId => ({ jetbrains: { air: { fork: { messageId } } } }),
     permissionMode(tool, option) {
       if (tool.kind !== 'switch_mode') return
       if (option.kind !== 'allow_once') return null

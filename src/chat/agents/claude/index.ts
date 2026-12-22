@@ -1,4 +1,6 @@
+import { dirname, join } from 'node:path'
 import { l10n } from 'vscode'
+import { exec } from '../../../core/exec'
 import { LaunchError, record } from '../common'
 import type { Agent } from '../../agents'
 import { ClaudeUsage } from './usage'
@@ -32,12 +34,13 @@ const exitModes: Record<string, string | undefined> = {
 }
 
 export const claude: Agent = (cli, bundle, env) => {
+  const launch = { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: cli }
   const usage = new ClaudeUsage()
   const children = new Subagents()
   const turns = new ClaudeTurns()
   return {
     allowedModes: ['default', 'acceptEdits', 'plan', 'auto'], classify,
-    sessionNotices: true, questions: true, newConversationMode: 'auto',
+    sessionNotices: true, questions: true, cursors: true, newConversationMode: 'auto',
     autoModeFallback: {
       // The SDK can report Manual; the ACP adapter can switch to Accept Edits.
       modes: ['default', 'acceptEdits'],
@@ -58,12 +61,19 @@ export const claude: Agent = (cli, bundle, env) => {
       if (name === 'ExitPlanMode' || (optionId === 'allow-with-updates' && (tool.kind === 'edit' ||
           name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || tool.title === 'NotebookEdit'))) return null
     },
-    file: process.execPath, args: [bundle], mode: 'default',
-    env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: cli },
+    file: process.execPath, args: [bundle], mode: 'default', env: launch,
+    async rewind(session, message, cwd, apply) {
+      const { code, stdout } = await exec(process.execPath, [join(dirname(bundle), 'rewind.mjs'), session, message, ...(apply ? ['apply'] : [])],
+        { cwd, env: launch, timeoutMs: 30_000 })
+      if (code !== 0) throw new Error('rewind')
+      const result: unknown = JSON.parse(stdout)
+      if (!record(result) || result.canRewind !== true) return
+      return Array.isArray(result.filesChanged) ? result.filesChanged.filter(file => typeof file === 'string') : []
+    },
     // Pass only the display flag. The adapter's CLAUDE_CODE_THINKING_DISPLAY also
     // turns thinking on for users who disabled it.
     meta: { claudeCode: { emitRawSDKMessages: turnMessages, options: {
-      allowDangerouslySkipPermissions: false, extraArgs: { 'thinking-display': 'summarized' } } } },
+      allowDangerouslySkipPermissions: false, enableFileCheckpointing: true, extraArgs: { 'thinking-display': 'summarized' } } } },
     mapUpdate: u => children.isAgent(u) ? null : undefined,
     tasks: () => turns.tasks(),
     observe(event, sink) {

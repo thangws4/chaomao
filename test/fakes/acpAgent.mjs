@@ -44,7 +44,7 @@ if (permission && startup === 'missing') {
 const models = [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }]
 if (permission && provider === 'claude') models.push({ value: 'compatible', name: 'Auto-compatible' })
 let model = 'small', level = effort?.currentValue, mode = permission?.currentValue
-let server, notices
+let server, notices, suggests, cursors, prompts = 0
 let sessionId, pending, safe = false, onResponse
 const config = () => [{ id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: model,
   options: [{ group: 'test', name: 'Test', options: models }] },
@@ -65,8 +65,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (method === 'initialize') {
     const client = params.clientCapabilities
     notices = client.session?.notices != null
+    suggests = client.session?.promptSuggestions != null
     if (Object.keys(client).some(key => key !== 'session' && key !== 'elicitation') ||
-      (client.session && (!notices || Object.keys(client.session).length !== 1))) process.exit(2)
+      (client.session && Object.keys(client.session).some(key => !['notices', 'promptSuggestions', 'cursors'].includes(key)))) process.exit(2)
+    cursors = client.session?.cursors != null
+    if (cursors || provider === 'antigravity') load[0].result.agentCapabilities.sessionCapabilities = { ...load[0].result.agentCapabilities.sessionCapabilities, fork: {} }
     if (mcp) load[0].result.agentCapabilities.mcpCapabilities.acp = true
     if (steerable) load[0].result._meta = { ...load[0].result._meta, steering: { supported: true } }
     reply(id, load[0].result)
@@ -89,6 +92,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (method === 'session/load') {
       if (!/^fake-\d+$/.test(params.sessionId)) process.exit(4)
       sessionId = params.sessionId
+      if (permission) mode = process.env.FAKE_RESUMED ?? mode
       if (sessionId === 'fake-902') {
         send({ id, error: { code: -32000, message: 'Authentication required' } })
         continue
@@ -117,6 +121,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       process.on('exit', () => { try { unlinkSync(file) } catch { /* another process has it */ } })
     }
     reply(id, { sessionId, modes: permission ? undefined : legacy, configOptions: config() })
+  } else if (method === 'session/fork') {
+    params.cursorId ??= params._meta?.jetbrains?.air?.fork?.messageId
+    if (provider === 'antigravity' ? !params.cursorId : !cursors || !params.cursorId.startsWith('before:')) process.exit(7)
+    if (routing) appendFileSync(routing, JSON.stringify({ provider, method, cursor: params.cursorId, sessionId: params.sessionId }) + '\n')
+    if (params.cursorId === 'before:gone') send({ id, error: { code: -32602, message: 'no cursor' } })
+    else reply(id, { sessionId: 'fake-' + process.pid })
   } else if (method === 'session/set_mode') {
     if (process.env.FAKE_NO_ANSWER && pending !== undefined) continue
     mode = params.modeId
@@ -169,8 +179,14 @@ for await (const line of createInterface({ input: process.stdin })) {
     const text = params.prompt[0].text
     if (routing) appendFileSync(routing, JSON.stringify({ provider, method, text, sessionId, mode, tools: !!server }) + '\n')
     pending = id
+    if (cursors) {
+      const uuid = '00000000-0000-4000-8000-' + String(++prompts).padStart(12, '0')
+      if (provider === 'claude') send({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'command_lifecycle', state: 'queued', command_uuid: uuid } } })
+      // The CLI has no place before its first message.
+      if (prompts > 1) update({ sessionUpdate: 'cursor_update', cursorId: 'before:' + uuid, capabilities: { fork: {} }, anchor: { type: 'agent_message', messageId: 'last', position: 'after' } })
+    }
     const handler = scenarios.get(text) ?? scenarios.get('*')
-    onResponse = await handler({ server, sessionId, id, params, update, done, send, fixture, synthetic, gate,
+    onResponse = await handler({ server, suggests, sessionId, id, params, update, done, send, fixture, synthetic, gate,
       fail: error => { send({ id, error }); pending = undefined } })
   } else if (method === '_session/steering') {
     if (!steerable || params._meta?.steering?.idleBehavior !== 'promptRequired') process.exit(6)

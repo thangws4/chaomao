@@ -76,7 +76,7 @@ export class Plans {
         if (m.type === 'comment' || m.type === 'uncomment') return this.change(m)
         // Pictures of the workspace belong to the chat, which knows who may read them.
         if (m.type === 'image') return void webview.postMessage({ type: 'image', tab: m.tab, request: m.request } satisfies HostMessage)
-        if (m.type === 'link' || m.type === 'copy' || m.type === 'insert') this.receive(m, shown.session)
+        if (m.type === 'link' || m.type === 'openImage' || m.type === 'copy' || m.type === 'insert') this.receive(m, shown.session)
       })
       const resource = (name: string) => webview.asWebviewUri(Uri.joinPath(dist, name))
       webview.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">

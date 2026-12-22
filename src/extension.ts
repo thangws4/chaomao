@@ -7,7 +7,9 @@ import { Log } from './core/log'
 import { homeRoot } from './core/paths'
 import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
+import { Changes } from './chat/changes'
 import { LiveUsage } from './chat/liveUsage'
+import { viewerScheme } from './chat/ui/viewer'
 import { ChatView, chatViewId } from './chat/view'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
@@ -27,9 +29,10 @@ export async function deactivate() {
 }
 
 export async function activate(context: vscode.ExtensionContext) {
-  // VS Code can restore a 0.3 editor for which there is no longer a serializer.
+  // VS Code can restore a 0.3 editor for which there is no longer a serializer, and pictures of a chat that are gone.
   const stale = window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
-    tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('agentAccounts.chat'))
+    (tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('agentAccounts.chat')) ||
+    (tab.input instanceof vscode.TabInputCustom && tab.input.uri.scheme === viewerScheme))
   if (stale.length) await window.tabGroups.close(stale, true)
 
   type Views = Awaited<ReturnType<typeof activateTrusted>>
@@ -196,6 +199,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       if (snapshot) usage.record(id, snapshot)
       update()
     }, snapshotFor)
+  const changes = new Changes(context.extensionUri, edit => chat.openChange(edit))
   context.subscriptions.push(chat)
   const run = accountCommands({
     closeChat: id => chat.closeAccount(id),
@@ -298,6 +302,10 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       lifetime.abort()
       for (const request of identities.values()) request.controller.abort()
     } },
+    window.registerWebviewViewProvider('agentAccounts.changes', changes),
+    chat.onTranscripts(parts => {
+      changes.update(parts)
+    }),
     chat.onActivity(() => sidebar.update()),
     chat.onTurnEnded(id => usage.turnEnded(id)),
     usage.onDidChange(update),

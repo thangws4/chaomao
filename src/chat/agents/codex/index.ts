@@ -21,7 +21,7 @@ export const codex: Agent = (cli, bundle, env, version) => {
     classify: error => quota(error) ? 'quota' : undefined,
     // 2.16.1 can report read-only but omit sandbox and reviewer at turn/start
     // until set_mode clears restoredPermissions, including after session/load.
-    confirmMode: true, questions: true, newConversationMode: 'agent',
+    confirmMode: true, questions: true, cursors: true, newConversationMode: 'agent',
     mapUpdate: update => mapUpdate(update, steps),
     observe(event, sink) {
       if (event.type === 'notification') {

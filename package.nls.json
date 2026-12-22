@@ -4,6 +4,7 @@
   "defaultOpenMode": "Choose whether clicking an account name, using the editor toolbar button, or pressing Ctrl+Esc (Cmd+Esc on macOS) opens chat or a terminal.",
   "accounts": "Accounts",
   "chatView": "Chat",
+  "changes": "Chaomao",
   "openChat": "Open Chat",
   "selection": "Add Selection to Chat Input",
   "resume": "Open Chat in Terminal",

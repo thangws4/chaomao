@@ -35,6 +35,7 @@ exports.run = async () => {
     for (const name of ['claude', 'codex']) assert.ok(files.includes('dist/agents/' + name + '.mjs'))
     assert.doesNotMatch(fs.readFileSync(path.join(extension.extensionPath, 'dist/agents/claude.mjs'), 'utf8'), /Anthropic PBC/)
     assert.ok(files.includes('dist/webview/diagram.html'), 'Missing bundled Mermaid renderer')
+    for (const page of ['chat', 'changes', 'main', 'plan']) for (const type of ['js', 'css']) assert.ok(files.includes(`dist/webview/${page}.${type}`), 'Missing page ' + page)
     for (const font of ['Geist', 'IoskeleyMono']) assert.ok(files.includes('webview/fonts/' + font + '-OFL.txt'))
     assert.doesNotMatch(guide, /docs\/reviews\//)
     assert.deepEqual(files.filter(file => file.endsWith('.png')), ['media/icon.png'])

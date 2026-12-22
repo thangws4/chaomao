@@ -24,15 +24,18 @@ export function projectUsage({ plan, windows }: TabUsage): TabUsage {
   return result
 }
 
-// Host-side usage projection keeps provider keys: live updates may carry only the
-// windows that changed, so they are merged by key (replace, keep the rest in order).
+const modelGroup = ({ key }: UsageWindow) => Number(/^agy:(\d+):/.exec(key)?.[1] ?? 0)
+const generalWeek = ({ key, windowMinutes }: UsageWindow) => windowMinutes === 10080 && (key === 'seven_day' || key.startsWith('codex:'))
+
+// Live updates may carry only the windows that changed.
 export function mergeWindows(base: readonly UsageWindow[] = [], next: readonly UsageWindow[] = []): UsageWindow[] {
   const now = Date.now()
   const current = new Map<string, UsageWindow>()
   for (const w of [...base, ...next]) {
     if (w.resetsAt === undefined || w.resetsAt > now) current.set(w.key, w)
   }
-  return [...current.values()]
+  return [...current.values()].sort((a, b) => modelGroup(a) - modelGroup(b) ||
+    (a.windowMinutes ?? Infinity) - (b.windowMinutes ?? Infinity) || Number(generalWeek(b)) - Number(generalWeek(a)))
 }
 
 export function projectHeader(h: Header): Header {
@@ -41,7 +44,7 @@ export function projectHeader(h: Header): Header {
   return {
     account: display(h.account), provider: h.provider,
     mode: h.mode && display(h.mode), modes: h.modes?.map(choice), image: h.image,
-    steer: h.steer, model: h.model && display(h.model), models: h.models?.map(choice), modelOption: h.modelOption && display(h.modelOption),
+    suggestion: h.suggestion && displayText(h.suggestion), steer: h.steer, model: h.model && display(h.model), models: h.models?.map(choice), modelOption: h.modelOption && display(h.modelOption),
     effort: effort && { id: display(effort.id), current: display(effort.current), choices: effort.choices.map(choice) },
     commands: h.commands?.map(({ name, description }) => ({ name: display(name), description: display(description) })),
     context: h.context && { used: h.context.used, size: h.context.size },
@@ -58,7 +61,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
   switch (item.kind) {
     case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown), ...(item.bookmark && { bookmark: true }) }
     case 'image': return { id, kind: item.kind, ...(item.label !== undefined && { label: display(item.label) }) }
-    case 'user': return { id, kind: item.kind, text: displayText(item.text),
+    case 'user': return { id, kind: item.kind, text: displayText(item.text), ...(item.fork && { fork: true }), ...(item.rewind && { rewind: true }),
       attachments: item.attachments.map(({ type, name }) => ({ type, name: display(name, [cwd, ...folders]) })) }
     case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
     case 'notice': return { id, kind: item.kind, text: displayText(item.text) }
@@ -85,10 +88,10 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
         const name = local(path)
         return name ? [{ path: name, line }] : []
       }),
-      diffs: item.diffs?.flatMap(({ path, added, removed, diffId, preview }) => {
+      diffs: item.diffs?.flatMap(({ path, added, removed, diffId, preview, rewound }) => {
         const name = local(path)
         if (!name || /[\\\p{Cc}]/u.test(name)) return []
-        return [{ path: name, added, removed, diffId, preview: validPreview(preview) ? preview : undefined }]
+        return [{ path: name, added, removed, diffId, preview: validPreview(preview) ? preview : undefined, ...(rewound && { rewound }) }]
       })
     }
     case 'plan': return { id, kind: item.kind, entries: item.entries.map(({ content, priority, status }) =>

@@ -185,6 +185,7 @@ export class ChatState {
           const parts = session.pending ? [session.text, message.text] : [message.text, session.text]
           session.text = parts.filter(Boolean).join('\n')
           const { attachments = [] } = message
+          if (message.remind) session.remind = true
           // Keep everything, also above the limits. The user decides what to remove.
           session.attachments = session.pending ? [...session.attachments, ...attachments] : [...attachments, ...session.attachments]
           session.error = session.text.length > 100000 ? 'tooLong' : session.attachments.length > 16 ? 'limit' : ''

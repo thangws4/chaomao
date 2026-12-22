@@ -11,7 +11,7 @@ import { canResume } from '../../src/core/terminalManager'
 vi.mock('vscode', () => ({ l10n: { t: (s: string, value: string) => s.replace('{0}', value) } }))
 
 const spec = () => agents.antigravity('', '', {})
-const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn(), working: vi.fn() })
+const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn() })
 
 async function withAgent(run: (session: Session) => Promise<void>, load?: string) {
   const session = new Session(home, vi.fn(), vi.fn())
@@ -150,3 +150,31 @@ it('agy chỉ nhận mode plan đã duyệt trên thẻ switch_mode', () => with
   await s.prompt('ui-header')
   expect(s.status).toBe('idle')
 }))
+
+it('forks after the response before a message, because agy has no cursors', async () => {
+  const team = { agents: () => '', propose: () => ({ error: '' }), read: () => '' }
+  const request = vi.fn()
+  const start = async (fork?: { sessionId: string; at: string }) => {
+    const session = new Session(home, vi.fn(), request, vi.fn(), undefined, team)
+    session.start(Promise.resolve({ ...spec(), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')] }), undefined, undefined, fork)
+    await vi.waitFor(() => expect(session.status).toBe('idle'), { timeout: 5000 })
+    return session
+  }
+  const original = await start()
+  const { model } = original
+  const say = (messageId: string) => model.update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: 'ok' } })
+  model.begin('one')
+  say('step-1')
+  say('step-3')
+  model.begin('two')
+  // A turn without a response has no place to fork at.
+  model.begin('three')
+  expect(model.items.map(item => 'fork' in item && item.fork)).toEqual([true, false, false, true, false])
+  expect(model.marks.get(3)).toEqual({ cursor: 'step-3' })
+  const copy = await start({ sessionId: original.sessionId!, at: 'step-3' })
+  expect(request).toHaveBeenCalledWith('→ session/fork')
+  expect(copy.sessionId).not.toBe(original.sessionId)
+  expect(copy.model.items).toMatchObject([{ kind: 'user' }, { kind: 'assistant' }])
+  await original.dispose()
+  await copy.dispose()
+})

@@ -1,0 +1,67 @@
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; padding: 8px; display: grid; align-content: start; gap: 8px; font: var(--vscode-font-size)/1.4 var(--vscode-font-family);
+  color: var(--vscode-foreground); --muted: color-mix(in srgb, var(--vscode-descriptionForeground) 85%, var(--vscode-foreground)) }
+body > p { margin: 0 10px; color: var(--muted); overflow-wrap: anywhere }
+header, details { border-radius: 8px }
+details { padding: 0 10px; background: color-mix(in srgb, currentColor 4%, transparent);
+  outline: 1px solid var(--vscode-contrastBorder, transparent); outline-offset: -1px }
+details[open] { padding-bottom: 8px }
+summary { display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 8px 10px; border-radius: 8px; cursor: pointer }
+summary::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 2px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
+[open] > summary::after { transform: rotate(45deg) }
+summary:hover::after { border-color: currentColor }
+strong { flex: 1; font-weight: 500 }
+summary i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; outline: 1px solid var(--vscode-contrastBorder, transparent) }
+.claude { color: var(--vscode-charts-orange) }
+.codex { color: var(--vscode-charts-blue) }
+.antigravity { color: var(--vscode-charts-purple) }
+.counts { display: flex; align-items: center; gap: 2px 5px; flex: none; font-variant-numeric: tabular-nums }
+summary .counts { font-size: .85em; color: var(--muted); white-space: nowrap }
+.added { color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green)) }
+.removed { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red)) }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .counts > :is(.added, .removed) { color: var(--vscode-foreground) }
+
+section + section { margin-top: 8px }
+section p { margin: 0 0 2px; font-size: .9em; color: var(--muted) }
+button { display: flex; align-items: baseline; gap: 5px; width: calc(100% + 8px); min-height: 24px; margin: 0 -4px; padding: 2px 4px;
+  border: 0; border-radius: 5px; font: inherit; color: inherit; text-align: start; background: none; cursor: pointer }
+button:hover { background: var(--vscode-list-hoverBackground) }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+.badge { flex: none; align-self: center; width: 24px; overflow: hidden; white-space: nowrap; border-radius: 4px; text-align: center; font: 700 8.5px/16px var(--vscode-editor-font-family, monospace);
+  background: color-mix(in srgb, var(--tint) 14%, transparent); color: color-mix(in srgb, var(--tint) 45%, var(--vscode-foreground)) }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .badge {
+  color: var(--vscode-foreground); background: none; outline: 1px solid var(--vscode-contrastBorder); outline-offset: -1px }
+strong, section p, .name, .folder, header > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The container has no external baseline, so give it the same line box as the name. */
+.folder { position: relative; flex: 1 1 0; align-self: flex-start; container-type: inline-size; color: var(--muted) }
+.folder span { font-size: .9em }
+@container (width < 3.6ch) { .folder span { position: absolute; opacity: 0 } }
+.position { flex: none; color: var(--muted); font-size: .85em }
+button .counts { max-width: 50%; font-size: .9em; margin-left: auto; justify-content: flex-end; flex-wrap: wrap; overflow-wrap: anywhere }
+@media (width < 240px) {
+  button, .counts { column-gap: 3px }
+  .position ~ .counts { max-width: 36% }
+}
+
+header { position: relative; height: 54px; padding: 4px 9px; font-size: .85em; color: var(--muted);
+  border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 18%, transparent)) }
+.sky { position: absolute; inset: auto 8px 7px; height: 27px; overflow: hidden; container-type: inline-size;
+  border-bottom: 1px dashed var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 26%, transparent)) }
+.bird { --travel: calc(100cqw - 26px); position: absolute; top: calc(2px + 4px * var(--lane)); width: 26px; height: 23px;
+  transform: translateX(calc(var(--travel) * var(--at))); animation: fly var(--time) linear var(--delay) infinite }
+.bird svg { display: block; width: 100%; height: 100%; overflow: visible; animation: bob 1.7s ease-in-out var(--delay) infinite alternate }
+.wing { transform-origin: 0 13px; animation: flap .32s ease-in-out var(--delay) infinite alternate }
+.idle { width: 34px; height: 30px; left: 50%; top: 0; transform: translateX(-50%) }
+.idle, .idle * { animation: none !important }
+@keyframes fly {
+  0% { transform: translateX(0) scaleX(1) }
+  47% { transform: translateX(var(--travel)) scaleX(1) }
+  50% { transform: translateX(var(--travel)) scaleX(-1) }
+  97% { transform: translateX(0) scaleX(-1) }
+  100% { transform: translateX(0) scaleX(1) }
+}
+@keyframes bob { from { transform: translateY(-2px) } to { transform: translateY(2px) } }
+@keyframes flap { from { transform: scaleY(1) } to { transform: scaleY(-.7) } }
+body.vscode-reduce-motion * { animation: none !important }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } }

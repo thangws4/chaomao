@@ -101,6 +101,13 @@ async function shell({ update, done }) {
 
 export default {
   'claude-shell': shell,
+  // The CLI predicts the next message after the end of the turn.
+  async 'claude-suggest'({ suggests, update, done }) {
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tests pass.' } })
+    done('end_turn')
+    await wait(50)
+    if (suggests) update({ sessionUpdate: 'prompt_suggestions_update', suggestions: [{ prompt: [{ type: 'text', text: 'Commit the change and open a pull request' }] }] })
+  },
   'claude-plan': review,
   'claude-command': command,
   'claude-write': write,

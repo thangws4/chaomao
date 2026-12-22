@@ -21,6 +21,8 @@ export interface Header {
   context?: { used: number; size: number }
   commands?: { name: string; description: string }[]
   image?: boolean
+  /** The next message that the agent expects from the user. */
+  suggestion?: string
   /** The running turn accepts another message. */
   steer?: boolean
   background?: { id: string; name: string; startedAt: number }[]
@@ -112,6 +114,10 @@ export type ClientMessage =
   | { type: 'rejectTask'; tab: string; id: string }
   | { type: 'runTask'; tab: string; id: string; account: string; value: Task; access: 'read' | 'write' } & TaskSettings
   | { type: 'newSession'; tab: string }
+  /** Continues in a new session from before a message of the user. */
+  | { type: 'fork'; tab: string; id: string }
+  /** Restores the files to before a message of the user. */
+  | { type: 'rewind'; tab: string; id: string; fork: boolean }
   /** Opens the CLI again with the same conversation. */
   | { type: 'restart'; tab: string }
   | { type: 'select'; tab: string }
@@ -179,6 +185,8 @@ export function validate(m: unknown): m is ClientMessage {
     case 'runTask': return count === 6 + Number('model' in m) + Number('effort' in m) && key(m.id) && key(m.account) && validTask(m.value) &&
       (m.access === 'read' || m.access === 'write') && (!('model' in m) || setting(m.model)) && (!('effort' in m) || setting(m.effort))
     case 'newSession': case 'restart': case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
+    case 'fork': return count === 3 && item(m.id)
+    case 'rewind': return count === 4 && item(m.id) && typeof m.fork === 'boolean'
     case 'setMode': return count === 3 && identifier(m.mode)
     case 'setOption': return count === 4 && identifier(m.id) && identifier(m.value)
     case 'unqueue': return count === 3 && typeof m.now === 'boolean'

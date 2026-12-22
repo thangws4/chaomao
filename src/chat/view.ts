@@ -1,15 +1,17 @@
 import { Conversation, issue, type Segment, type Job } from './conversation'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { commands, l10n, Uri, window, workspace, type ExtensionContext, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId, type UsageSnapshot } from '../core/types'
 import { ChangeEvent } from '../core/event'
+import { inside, realFolder } from '../core/safePath'
 import { launchSpec } from './agents'
 import { AgentMap } from './agentMap'
 import { Attention } from './attention'
 import { Bookmarks } from './bookmarks'
 import { Catalogs, findChoice } from './catalog'
+import type { Edit } from './changes'
 import { ClaudeSdk } from './claudeSdk'
 import { FollowUps } from './followUps'
 import { allowCommand, configurePlugin } from './pluginOptions'
@@ -22,7 +24,7 @@ import { validate, type AccountChoice, type HostMessage, type ClientMessage, typ
 import type { ProposalResult } from './proposals'
 import type { Proposal } from './validation'
 import { ChatTabs, owner } from './tabs'
-import { Session, type Draft, type SessionPurpose } from './session'
+import { Session, type Draft, type ForkPoint, type SessionPurpose } from './session'
 import { chatStrings } from './strings'
 import { canResume, type Resume } from '../core/terminalManager'
 import { ChatUi } from './ui'
@@ -40,6 +42,9 @@ export class ChatView implements WebviewViewProvider {
   private readonly turns = new ChangeEvent<string>()
   readonly onActivity = this.activity.subscribe
   readonly onTurnEnded = this.turns.subscribe
+  private readonly transcripts = new ChangeEvent<Segment[]>()
+  /** Gives the parts of the open conversations after their transcripts or states changed. */
+  readonly onTranscripts = this.transcripts.subscribe
 
   private view?: WebviewView
   private readonly ui = new ChatUi(message => { void this.view?.webview.postMessage(message) })
@@ -77,7 +82,7 @@ export class ChatView implements WebviewViewProvider {
     private readonly usage: (id: string) => UsageSnapshot | undefined) {
     this.tabs = new ChatTabs(context.workspaceState)
     this.plans = new Plans(context.extensionUri, message => { void this.view?.webview.postMessage(message) },
-      (m, session) => { if (m.type === 'link' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
+      (m, session) => { if (m.type === 'link' || m.type === 'openImage' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
     this.catalogs = new Catalogs(context.globalState)
     this.bookmarks = new Bookmarks(context.workspaceState)
     this.claudeSdk = new ClaudeSdk(join(context.globalStorageUri.fsPath, 'claude-agent-sdk'))
@@ -164,7 +169,7 @@ export class ChatView implements WebviewViewProvider {
 
   private name({ account }: Segment) { return providerNames[account.provider] + ' · ' + display(account.label) }
 
-  private returnDraft(tab: string, draft: Draft) {
+  private returnDraft(tab: string, draft: Draft & { remind?: boolean }) {
     this.drafts.push({ tab, ...draft })
     this.flushDrafts()
   }
@@ -191,6 +196,10 @@ export class ChatView implements WebviewViewProvider {
       if (account.id === accountId && session.running) return true
     }
     return false
+  }
+
+  openChange({ session, id, index }: Edit) {
+    void this.ui.receive({ type: 'openDiff', tab: '', id, index }, session, [], () => {})
   }
 
   refresh() {
@@ -379,26 +388,85 @@ export class ChatView implements WebviewViewProvider {
     return { id: proposal, state: c.pending.has(proposal) ? 'pending' : 'started', report: c.report }
   }
 
-  private start(c: Conversation, part: Segment, load?: string, purpose?: SessionPurpose) {
+  private start(c: Conversation, part: Segment, load?: string, purpose?: SessionPurpose, fork?: ForkPoint) {
     if (!this.valid(c, part)) return Promise.resolve(false)
     const { account, session } = part
     const spec = launchSpec(this.context.extensionPath, account, this.providers.get(account.provider)!, session.lifetime.signal,
       () => this.claudeSdk.load())
       .then(value => this.valid(c, part) ? value : undefined)
-    session.start(spec, load, purpose)
+    session.start(spec, load, purpose, fork)
     void session.opened.then(ok => { if (ok) this.catalogs.learn(account.provider, session.header) })
     return session.opened
   }
 
-  private add(account: Account, cwd: string, id: string, load?: string) {
+  private add(account: Account, cwd: string, id: string, load?: string, fork?: ForkPoint) {
     if (!this.available().some(a => owner(a) === owner(account))) return
     const c = this.conversation(id, cwd)
     this.entries.set(id, c)
     const part = this.segment(c, account, id, 'parent')
     c.segments.push(part)
     this.active = id
-    void this.start(c, part, load, load ? undefined : 'new-primary')
+    void this.start(c, part, load, fork ? undefined : load ? 'restore-primary' : 'new-primary', fork)
     this.queue.schedule()
+    return part.session
+  }
+
+  /** Gives a session the settings of an earlier one. The user has already allowed its mode in this conversation. */
+  private async adopt(session: Session, { model, effort, mode }: Session['header']) {
+    if (model && session.header.models?.some(m => m.id === model)) await session.prepare({ model, effort: effort?.current })
+    if (mode && mode !== session.header.mode) await session.configure({ mode }, () => Promise.resolve(true))
+  }
+
+  /** Opens a new conversation with everything before a message, and puts the message in its input box. */
+  private async fork({ account, session }: Segment, index: number) {
+    const { model: { items, marks }, sessionId, cwd, header } = session
+    const item = items[index]
+    if (item?.kind !== 'user' || !item.fork || !sessionId) return
+    const at = marks.get(index)?.cursor
+    const id = randomUUID()
+    const next = this.add(account, cwd, id, undefined, at ? { sessionId, at } : undefined)
+    if (!next) return
+    // The chat must know the new tab before its draft arrives.
+    this.send(new Map())
+    this.returnDraft(id, { text: item.text, remind: !!item.attachments.length })
+    if (await next.opened) await this.adopt(next, header)
+  }
+
+  /** Restores the files that Claude edited since a message, after the user has seen which ones. */
+  private async rewind(c: Conversation, part: Segment, index: number, fork: boolean) {
+    const { session } = part
+    const item = session.model.items[index]
+    if (item?.kind !== 'user' || !item.rewind) return
+    const ready = () => {
+      if (!this.valid(c, part) || c.current !== part || c.archived) return false
+      if (this.free(c, part) && !session.mayWrite) return true
+      void window.showWarningMessage(l10n.t('Wait until the agents finish, or stop them, before you rewind the code.'))
+      return false
+    }
+    if (!ready()) return
+    try {
+      const paths = await session.rewind(index)
+      if (!paths) return void window.showWarningMessage(l10n.t('Claude Code has no saved files for this message, so the code cannot be rewound to it.'))
+      if (paths.length) {
+        // The CLI can name the folder without its links.
+        const folder = await realFolder(c.cwd)
+        const local = (path: string) => [c.cwd, folder].filter(root => inside(root, path)).map(root => relative(root, path))[0] ?? path
+        const files = paths.map(local)
+        const action = l10n.t('Rewind code')
+        const list = [...files.slice(0, 15), ...(files.length > 15 ? [l10n.t('… and {0} more', files.length - 15)] : [])].join('\n')
+        if (await window.showWarningMessage(l10n.t('Rewind these files to before this message?'), { modal: true,
+          detail: list + '\n\n' + l10n.t('All later changes in these files are lost, also your own. Other files stay as they are, for example files that only a shell command changed.') }, action) !== action || !ready()) return
+        // No prompt can start while the files change.
+        c.submitting = true
+        try { if (!await session.rewind(index, true)) throw new Error('rewind') }
+        finally { c.submitting = false }
+        // shortcut: a reload replays the history without this mark. Save it with the tab if that confuses users.
+        session.model.rewind(index, path => files.includes(local(resolve(c.cwd, path))))
+        session.model.put({ kind: 'notice', id: session.model.nextId, text: l10n.t('Rewound the code. Restored files:') + '\n' + list })
+        this.followUps.deliver(c)
+      } else if (!fork) void window.showInformationMessage(l10n.t('Claude has not edited any files since this message.'))
+    } catch { return void window.showErrorMessage(l10n.t('Could not rewind the code.')) }
+    if (fork) await this.fork(part, index)
   }
 
   /** Opens the same conversation again, for example to load changed plugins. */
@@ -419,11 +487,7 @@ export class ChatView implements WebviewViewProvider {
     for (const job of c.jobs) if (job.parent === current.id) job.parent = next.id
     for (const [id, author] of c.authors) if (author === current.id) c.authors.set(id, next.id)
     this.send()
-    const { session } = next
-    const { model, effort, mode } = header
-    if (model && session.header.models?.some(m => m.id === model)) await session.prepare({ model, effort: effort?.current })
-    // The user has already allowed this mode in this conversation.
-    if (mode && mode !== session.header.mode) await session.configure({ mode }, () => Promise.resolve(true))
+    await this.adopt(next.session, header)
     this.followUps.moved(c)
   }
 
@@ -700,7 +764,7 @@ export class ChatView implements WebviewViewProvider {
       if (m.type === 'openPlan') return this.plans.open(part.id, session, m.id)
       if (m.type === 'bookmark') return this.bookmarks.set(account, session, Number(m.id), m.on)
       if (m.type === 'expand') return void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
-      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
+      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'openImage' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
         return void this.ui.receive(m, session, [], () => {})
       }
       if (!this.valid(c, part) || (!primary && !job)) return
@@ -748,6 +812,8 @@ export class ChatView implements WebviewViewProvider {
         case 'runTask': return void this.run(c, m)
         case 'rejectTask': c.pending.delete(m.id); c.authors.delete(m.id); return this.queue.schedule()
         case 'newSession': return void this.open(account.id, session.cwd)
+        case 'fork': return void this.fork(part, Number(m.id))
+        case 'rewind': return void this.rewind(c, part, Number(m.id), m.fork)
         case 'restart': return void this.restart(c)
         case 'login': case 'resume': return void this.terminalAction(m.type)
         case 'setOption': return void session.configure(m)
@@ -810,8 +876,9 @@ export class ChatView implements WebviewViewProvider {
   private send(batch?: Map<string, Set<number>>) {
     this.save()
     if (!workspace.isTrusted) return this.revoke()
-    if (!this.ready || !this.view) return
     const entries = [...this.entries.values()]
+    this.transcripts.fire(entries.flatMap(c => [...c.segments, ...c.jobs]))
+    if (!this.ready || !this.view) return
     const roots = folders()
     const catalogs = this.catalogs.all
     const tabs = entries.map(c => {
@@ -894,6 +961,7 @@ export class ChatView implements WebviewViewProvider {
     if (!this.disposed) { this.save(); this.ui.dispose(); this.plugins.dispose(); this.plans.dispose() }
     this.activity.dispose()
     this.turns.dispose()
+    this.transcripts.dispose()
     if (this.view) this.visibility(false)
     this.disposed = true
     this.view = undefined

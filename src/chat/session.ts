@@ -2,7 +2,7 @@ import { findChoice } from './catalog'
 import { proposals, type Team } from './proposals'
 import type { Answer, TaskSettings } from './validation'
 import { formContent, readForm } from './questions'
-import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
+import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ForkSessionResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
 import { realFolder } from '../core/safePath'
@@ -21,6 +21,8 @@ const answersPlan = (optionId: string) => optionId.startsWith('exit-plan-')
 export interface PromptAttachments { blocks: ContentBlock[]; labels: AttachmentLabel[] }
 /** What the user typed, so that an unsent message can go back to the input box. */
 export interface Draft { text: string; attachments?: Attachment[] }
+/** A place in another conversation of the same account. */
+export interface ForkPoint { sessionId: string; at: string }
 export type SessionPurpose = 'new-primary' | 'restore-primary' | 'restore-empty'
 
 function select(options: SessionConfigOption[], category: string) {
@@ -52,6 +54,8 @@ export class Session {
   private cliTurn = false
   private queued?: { text: string; attachments?: PromptAttachments; draft?: Draft }
   private steerable = false
+  /** The CLI has not said the ID of the last prompt. */
+  private unnamed = false
   /** Receives a queued message that was not sent. */
   onDraft?: (draft: Draft) => void
   private expectedMode?: string
@@ -86,6 +90,12 @@ export class Session {
     },
     usage: value => { this.onUsage(value); this.change() },
     working: (active, failed) => this.working(active, failed),
+    received: id => {
+      // Later IDs in the same turn belong to messages that were added to it.
+      if (!this.unnamed) return
+      this.unnamed = false
+      this.model.mark({ message: id })
+    },
     login: () => this.requireLogin(),
     fail: message => this.fail(message)
   }
@@ -134,6 +144,7 @@ export class Session {
     const available = this.extra.modes ?? this.modes ?? select(this.model.configOptions, 'mode')?.choices
     const allowed = (!this.analysisOnly && this.spec?.allowedModes) || [this.spec?.mode]
     return {
+      suggestion: this.status === 'idle' ? this.model.suggestion : undefined,
       steer: this.steerable && !!this.turn, model: model?.current, modelOption: model?.id, models: model?.choices,
       effort: select(this.model.configOptions, 'thought_level'),
       context: this.model.usage, commands: this.model.commands, ...this.extra,
@@ -330,10 +341,16 @@ export class Session {
     }
   }
 
-  start(launch: Promise<LaunchSpec | undefined>, load?: string, purpose?: SessionPurpose) {
+  start(launch: Promise<LaunchSpec | undefined>, load?: string, purpose?: SessionPurpose, fork?: ForkPoint) {
     this.sessionId = load
     this.mayHaveHistory = !!load && purpose !== 'restore-empty'
-    this.task = this.run(launch, load, purpose)
+    this.task = this.run(launch, load, purpose, fork)
+  }
+
+  /** Restores the files that the agent edited since a message. Without `apply`, it only lists them. */
+  async rewind(index: number, apply = false) {
+    const message = this.model.marks.get(index)?.message
+    if (message && this.sessionId) return await this.spec?.rewind?.(this.sessionId, message, this.cwd, apply)
   }
 
   private async initialMode(ctx: ClientContext, sessionId: string, spec: LaunchSpec, preferAuto: boolean) {
@@ -370,9 +387,9 @@ export class Session {
     }
   }
 
-  private async run(launch: Promise<LaunchSpec | undefined>, load: string | undefined, purpose?: SessionPurpose) {
+  private async run(launch: Promise<LaunchSpec | undefined>, load: string | undefined, purpose?: SessionPurpose, fork?: ForkPoint) {
     const { signal } = this.lifetime
-    const reopen = purpose === 'restore-empty' ? undefined : load
+    let reopen = purpose === 'restore-empty' ? undefined : load
     let boundId = reopen
     try {
       // This can wait for an answer from the user.
@@ -410,13 +427,19 @@ export class Session {
           this.observe({ type: 'notification', method, params })
         }
       }, signal, async (ctx, mcp) => {
+        const cursors = spec.cursors && !!this.team
         const init = await ctx.request('initialize', { protocolVersion: 1,
-          clientCapabilities: { ...(spec.sessionNotices && { session: { notices: {} } }), ...(spec.questions && { elicitation: { form: {} } }) } })
+          clientCapabilities: { ...((spec.sessionNotices || cursors) && { session: { ...(spec.sessionNotices && { notices: {} }),
+            // Each suggestion costs a request, and a task has no input box to show it.
+            ...(spec.sessionNotices && this.team && { promptSuggestions: {} }), ...(cursors && { cursors: {} }) } }), ...(spec.questions && { elicitation: { form: {} } }) } })
         if (init.protocolVersion !== 1 || (reopen && !init.agentCapabilities?.loadSession)) throw Error('ACP')
         this.extra.image = init.agentCapabilities?.promptCapabilities?.image === true
         const steering = init._meta?.steering
         this.steerable = !!steering && typeof steering === 'object' && 'supported' in steering && steering.supported === true
         this.canList = !!init.agentCapabilities?.sessionCapabilities?.list && !!init.agentCapabilities.loadSession
+        const forks = !!this.team && !!init.agentCapabilities?.sessionCapabilities?.fork && !!init.agentCapabilities.loadSession
+        this.model.can = { fork: forks && (spec.forkAfter ? 'reply' : cursors && 'cursor'),
+          rewind: !!this.team && !!spec.rewind }
         this.observe({ type: 'initialize', result: init })
         if (signal.aborted) return
         const { team } = this
@@ -428,6 +451,12 @@ export class Session {
           }) : undefined
         if (server) signal.addEventListener('abort', () => { void server.dispose() }, { once: true })
         const params = { cwd: this.cwd, mcpServers: server ? [server.declaration] : [], _meta: spec.meta }
+        if (fork) {
+          // Only a load shows the messages of the copy.
+          reopen = boundId = (await ctx.request<ForkSessionResponse>('session/fork', { ...params, sessionId: fork.sessionId,
+            ...(spec.forkAfter ? { _meta: { ...spec.meta, ...spec.forkAfter(fork.at) } } : { cursorId: fork.at }) })).sessionId
+          if (signal.aborted) return
+        }
         let restored = reopen
         let result: LoadSessionResponse | NewSessionResponse | undefined
         if (reopen) {
@@ -460,7 +489,11 @@ export class Session {
         if (signal.aborted) return
         this.modes = result?.modes?.availableModes.map(({ id, name }) => ({ id, name }))
         this.model.mode = result?.modes?.currentModeId ?? this.model.mode
-        await this.initialMode(ctx, sessionId, spec, purpose === 'new-primary' && !load && !this.analysisOnly)
+        // The CLI opens a conversation in its last mode. Keep Auto there, but never give it to one that had another mode.
+        const last = select(this.model.configOptions, 'mode')?.current ?? this.model.mode
+        const auto = restored ? purpose === 'restore-primary' && last === spec.newConversationMode :
+          purpose === 'new-primary' || purpose === 'restore-empty'
+        await this.initialMode(ctx, sessionId, spec, auto && !this.analysisOnly)
         if (signal.aborted) return
         if (reopen && !restored) this.sink.put({ kind: 'notice',
           text: l10n.t('The CLI could not find the previous session. Started a new session in this tab.') })
@@ -482,7 +515,7 @@ export class Session {
         return this.fail(l10n.t('Usage limit reached. You can choose another account.'))
       }
       if (error instanceof LaunchError) return this.fail(error.message)
-      this.fail(load ? l10n.t('Could not restore the session. Open a new session.') :
+      this.fail(fork ? l10n.t('Could not fork the conversation here. The original is unchanged.') : load ? l10n.t('Could not restore the session. Open a new session.') :
         l10n.t('Could not open the session. Check the CLI, sign-in status, and permission mode.'))
     } finally {
       clearTimeout(this.timeout)
@@ -782,6 +815,7 @@ export class Session {
     this.mayHaveHistory = true
     void this.tree?.changes()
     this.model.begin(shown, attachments?.labels)
+    this.unnamed = true
     this.turn = new AbortController()
     this.set('running')
     let ended = false, proceed = false

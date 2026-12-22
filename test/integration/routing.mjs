@@ -19,6 +19,11 @@ await host(process.env.VSCODE_VERSION ?? '1.106.0', 'suite.cjs', async dir => {
   for (const name of ['claude', 'codex']) {
     await writeFile(dir('demo/dist/agents', name + '.mjs'), 'await import(process.env.FAKE_AGENT)\n')
   }
+  await writeFile(dir('demo/dist/agents/rewind.mjs'), `import { writeFileSync } from 'node:fs'
+const [, , , , apply] = process.argv
+if (apply) writeFileSync('rewound.txt', '')
+console.log(JSON.stringify({ canRewind: true, ...(!apply && { filesChanged: [process.cwd() + '/page.html', process.cwd() + '/rewound.txt'] }) }))
+`)
   await cp(dir('demo/dist/extension.cjs'), dir('demo/dist/production.cjs'))
   await cp(resolve('test/integration/routing-seed.cjs'), dir('demo/dist/extension.cjs'))
   return dir('demo')

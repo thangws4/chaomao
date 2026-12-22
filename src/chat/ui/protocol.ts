@@ -14,8 +14,8 @@ export type UiReply =
   | { type: 'plan'; tab: string; id: string; text: string; open: boolean; comments: PlanComment[]; strings: Strings }
   | { type: 'reveal'; tab: string; part: string }
   | { type: 'selection'; tab: string; text: string }
-  /** A queued message that was not sent. */
-  | { type: 'draft'; tab: string; text: string; attachments?: Attachment[] }
+  /** A queued message that was not sent, or a message to send again. `remind` asks to attach its files again. */
+  | { type: 'draft'; tab: string; text: string; attachments?: Attachment[]; remind?: boolean }
   | { type: 'settings'; enterToSend: boolean }
   /** The names from a `paths` request that are files. */
   | { type: 'paths'; tab: string; found: string[] }
@@ -72,6 +72,8 @@ export type UiMessage =
   | { type: 'paths'; tab: string; paths: string[] }
   | { type: 'openDiff'; tab: string; id: string; index: number }
   | { type: 'openPlan' | 'openOutput'; tab: string; id: string }
+  /** Shows a picture of the page in an editor tab. */
+  | { type: 'openImage'; tab: string; src: string; label: string }
   | { type: 'bookmark'; tab: string; id: string; on: boolean }
   /** Gives the chat the whole window, or takes it back. */
   | { type: 'expand'; tab: string }
@@ -111,6 +113,8 @@ export function validateUi(m: Record<string, unknown>, count: number) {
       m.paths.every(p => typeof p === 'string' && !!p && p.length <= 512 && !/[\p{Cc}"]/u.test(p))
     case 'openDiff': return count === 4 && item(m.id) && index(m.index)
     case 'openPlan': case 'openOutput': return count === 3 && item(m.id)
+    case 'openImage': return count === 4 && typeof m.label === 'string' && m.label.length <= 4096 && typeof m.src === 'string' &&
+      m.src.length <= 7_100_000 && /^data:image\/(?:(?:png|jpeg|webp|gif);base64|svg\+xml;charset=utf-8),/.test(m.src)
     case 'bookmark': return count === 4 && item(m.id) && typeof m.on === 'boolean'
     case 'expand': return count === 2
     case 'comment': return count === 5 && item(m.id) && typeof m.quote === 'string' && !!m.quote.trim() && m.quote.length <= 4000 &&
