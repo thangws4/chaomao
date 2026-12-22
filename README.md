@@ -4,7 +4,6 @@
 
 Chaomao runs the official command-line tools that you install and sign in to yourself. It is named after the *chào mào*, the red-whiskered bulbul.
 
-<!-- screenshots -->
 ![Accounts with their usage limits in the sidebar](docs/screenshots/accounts.png)
 
 ![Comment on a plan before you accept it](docs/screenshots/plan.png)
@@ -12,7 +11,6 @@ Chaomao runs the official command-line tools that you install and sign in to you
 | Approve a command | Read the result |
 |---|---|
 | ![Permission card with the full command](docs/screenshots/permission.png) | ![A finished response in Agent Chat](docs/screenshots/response.png) |
-<!-- /screenshots -->
 
 ## Features
 

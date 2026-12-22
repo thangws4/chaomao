@@ -7,6 +7,14 @@
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
+  "homepage": "https://github.com/thangws4/chaomao#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thangws4/chaomao.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thangws4/chaomao/issues"
+  },
   "categories": [
     "Other"
   ],
@@ -269,7 +277,7 @@
     "test:integration": "pnpm build && node test/integration/run.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
-    "package": "pnpm build && vsce package --out chaomao-$npm_package_version.vsix --readme-path dist/README.md --no-dependencies --allow-missing-repository"
+    "package": "pnpm build && vsce package --out chaomao-$npm_package_version.vsix --no-dependencies"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",

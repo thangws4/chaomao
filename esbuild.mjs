@@ -71,9 +71,3 @@ await Promise.all(entries.map(async entry => {
   if (watch) await (await context(options)).watch()
   else await build(options)
 }))
-
-// The review screenshots are available only in the source tree.
-if (!watch) {
-  const readme = await readFile('README.md', 'utf8')
-  await writeFile('dist/README.md', readme.replace(/<!-- screenshots -->[\s\S]*?<!-- \/screenshots -->\s*/, ''))
-}

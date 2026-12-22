@@ -12,7 +12,7 @@
 !dist/webview/main.css
 !dist/webview/chat.css
 !dist/webview/*.ttf
-!dist/README.md
+!README.md
 !ThirdPartyNotices.txt
 !webview/fonts/*-OFL.txt
 !scripts/verify-agy-isolation.sh

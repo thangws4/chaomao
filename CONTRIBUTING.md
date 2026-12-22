@@ -8,7 +8,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm package
 ```
 
-`pnpm package` writes `chaomao-<version>.vsix` to the root folder. The README inside the package leaves out the block between the `screenshots` comments, because its images are only in this repository.
+`pnpm package` writes `chaomao-<version>.vsix` to the root folder. The images in the README load from this repository on GitHub, so push new ones before you publish.
 
 ## Before you distribute a package
 
