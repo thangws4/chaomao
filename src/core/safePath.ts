@@ -1,10 +1,21 @@
-import { realpath, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileLinks } from './links'
 
 export function inside(root: string, path: string) {
   const rel = relative(root, path)
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
+}
+
+/** The folder without links. A CLI records this path, also when the user opened the folder through a link. */
+export const realFolder = (path: string) => realpath(path).catch(() => path)
+
+/** Opens a file for reading, but does not follow a link or block on a pipe that another process put there. */
+export async function openPlain(path: string) {
+  // Windows has no O_NOFOLLOW.
+  if (!constants.O_NOFOLLOW && (await lstat(path)).isSymbolicLink()) throw new Error('ELOOP')
+  return open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
 }
 
 export async function safePath(value: string, cwd: string, folders: string[]) {

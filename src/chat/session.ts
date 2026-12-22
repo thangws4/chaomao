@@ -5,6 +5,7 @@ import { formContent, readForm } from './questions'
 import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
+import { realFolder } from '../core/safePath'
 import { connect } from './acpClient'
 import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from './agents'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -156,7 +157,8 @@ export class Session {
   async list() {
     if (!this.canList || !this.ctx || this.status !== 'idle') return []
     const result = await this.ctx.request<ListSessionsResponse>('session/list', { cwd: this.cwd })
-    return result.sessions.filter(s => s.cwd === this.cwd && s.sessionId && s.sessionId.length <= 512)
+    const folder = await realFolder(this.cwd)
+    return result.sessions.filter(s => (s.cwd === this.cwd || s.cwd === folder) && s.sessionId && s.sessionId.length <= 512)
   }
 
   /** The CLI takes new settings also while it answers. */

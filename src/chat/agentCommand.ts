@@ -30,6 +30,9 @@ export function codexHomes(command: string, home = homedir()) {
 
 /** The first absolute file that receives the output of a command. */
 export function redirect(command: string) {
-  const match = /(?<![0-9&<])>{1,2}\s*(?:"(\/[^"$`]+)"|'(\/[^']+)'|(\/[^\s;&|)$`"']+))/g
-  for (const [, a, b, c] of command.matchAll(match)) if (!(a ?? b ?? c).startsWith('/dev/')) return a ?? b ?? c
+  const match = /(?<![0-9&<])>{1,2}\s*(?:"([^"$`]+)"|'([^']+)'|([^\s;&|)$`"']+))/g
+  for (const [, a, b, c] of command.matchAll(match)) {
+    const file = a ?? b ?? c
+    if (isAbsolute(file) && !file.startsWith('/dev/')) return file
+  }
 }

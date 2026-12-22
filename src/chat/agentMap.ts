@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import { realFolder } from '../core/safePath'
 import type { Account, ProviderId } from '../core/types'
 import { agentCommand, codexHomes, redirect } from './agentCommand'
 import { ClaudeLog, CodexLog, tail, type Step } from './agentLogs'
@@ -138,7 +139,7 @@ export class AgentMap {
     if (!sessionId || !/^[\w-]+$/.test(sessionId) || !/^[\w-]+$/.test(id)) return
     let log = this.claude.get(id)
     if (!log) this.claude.set(id, log = new ClaudeLog(join(account.homeDir ?? join(homedir(), '.claude'), 'projects',
-      cwd.replace(/[^a-zA-Z0-9]/g, '-'), sessionId, 'subagents', 'agent-' + id + '.jsonl')))
+      (await realFolder(cwd)).replace(/[^a-zA-Z0-9]/g, '-'), sessionId, 'subagents', 'agent-' + id + '.jsonl')))
     await log.update()
     return log
   }
@@ -147,6 +148,7 @@ export class AgentMap {
   private async runs(task: Work, claimed: Set<string>) {
     const from = task.startedAt - 2000, to = (task.endedAt ?? Date.now()) + 2000
     const found: { log: CodexLog; home: string }[] = []
+    const { cwd } = this.part.session, folder = await realFolder(cwd)
     for (const home of codexHomes(task.command!)) {
       const day = new Date(from)
       day.setHours(12, 0, 0, 0)
@@ -161,7 +163,7 @@ export class AgentMap {
           if (!log) this.codex.set(path, log = new CodexLog(path))
           await log.update()
           // Only non-interactive runs in this folder can belong to the command.
-          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== this.part.session.cwd && !(log.cwd && task.command!.includes(log.cwd)))) continue
+          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && task.command!.includes(log.cwd)))) continue
           claimed.add(path)
           found.push({ log, home })
         }

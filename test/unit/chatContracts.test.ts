@@ -248,6 +248,17 @@ it('chỉ cho phép mode và model đã quảng bá, cập nhật context và l�
   expect((await s.list()).map(r => r.title)).toEqual(['History'])
 }))
 
+it.skipIf(process.platform === 'win32')('lists earlier sessions of a folder that was opened through a link', async () => {
+  const link = join(home, 'linked-project')
+  await symlink(home, link)
+  const s = new Session(link, vi.fn(), vi.fn())
+  s.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {} }))
+  try {
+    await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 5000 })
+    await vi.waitFor(async () => expect((await s.list()).map(r => r.title)).toEqual(['History']))
+  } finally { await s.dispose() }
+})
+
 it('provider thay item theo khóa, cập nhật usage và xử lý lỗi mà không lộ payload', async () => {
   const report = vi.fn()
   const usage = { plan: 'Test', windows: [{ key: 'primary', label: '5 giờ', usedPercent: 68 }] }

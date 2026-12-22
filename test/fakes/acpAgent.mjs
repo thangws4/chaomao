@@ -1,7 +1,11 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+
+function running(pid) {
+  try { return process.kill(pid, 0) } catch { return false }
+}
 
 function fixture(name) {
   return readFileSync(new URL('../fixtures/chat/' + name + '.jsonl', import.meta.url), 'utf8')
@@ -72,7 +76,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === 'session/new' || method === 'session/load') {
     // Codex lets one process write to a conversation.
     const lock = process.env.FAKE_LOCK && params.sessionId && resolve(process.env.FAKE_LOCK, params.sessionId)
-    if (lock && existsSync(lock) && existsSync('/proc/' + readFileSync(lock, 'utf8'))) {
+    if (lock && existsSync(lock) && running(Number(readFileSync(lock, 'utf8')))) {
       send({ id, error: { code: -32600, message: 'already has an active writer' } })
       continue
     }
@@ -81,7 +85,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (server && (!mcp || server.type !== 'acp')) process.exit(25)
     if (routing) appendFileSync(routing, JSON.stringify({ method, provider, load: params.sessionId, tools: !!server,
       claude: process.env.CLAUDE_CONFIG_DIR, codex: process.env.CODEX_HOME }) + '\n')
-    if (resolve(params.cwd) !== resolve(process.cwd())) process.exit(3)
+    if (realpathSync(params.cwd) !== realpathSync(process.cwd())) process.exit(3)
     if (method === 'session/load') {
       if (!/^fake-\d+$/.test(params.sessionId)) process.exit(4)
       sessionId = params.sessionId

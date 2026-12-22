@@ -1,6 +1,6 @@
-import { constants } from 'node:fs'
-import { open, type FileHandle } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { stripVTControlCharacters } from 'node:util'
+import { openPlain } from '../core/safePath'
 import { record } from './agents/common'
 
 export type Step = { kind: 'command' | 'tool' | 'message'; text: string; failed?: boolean }
@@ -12,7 +12,7 @@ const text = (value: unknown) => typeof value === 'string' && value.trim() ? val
 // Do not follow links, block on pipes, or read files of another user.
 async function read<T>(path: string, use: (file: FileHandle, size: number, modified: number) => Promise<T>) {
   try {
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const file = await openPlain(path)
     try {
       const info = await file.stat()
       if (!info.isFile() || (process.getuid && info.uid !== process.getuid())) return

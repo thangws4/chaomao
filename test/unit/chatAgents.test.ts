@@ -1,5 +1,5 @@
-import { appendFile, mkdir, symlink, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { appendFile, mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agentCommand, codexHomes, redirect } from '../../src/chat/agentCommand'
 import { AgentMap } from '../../src/chat/agentMap'
@@ -46,7 +46,7 @@ it('detects agent CLIs and their settings, but not questions about the CLI', () 
   expect(agentCommand('agy -p "hi"')?.provider).toBe('antigravity')
   for (const text of ['which codex && codex --version', 'codex exec --help', 'cat docs/codex-exec.md', 'claude --version', 'echo claude; ls -p'])
     expect(agentCommand(text)).toBeUndefined()
-  expect(codexHomes('codex exec a', '/h')).toEqual(['/h/.codex'])
+  expect(codexHomes('codex exec a', '/h')).toEqual([join('/h', '.codex')])
   expect(codexHomes('CODEX_HOME=~/a codex exec x & CODEX_HOME="$HOME/b b" codex exec y', '/h')).toEqual(['/h/a', '/h/b b'])
   expect(redirect('codex review > /tmp/out.txt 2>&1; echo "exit $?"')).toBe('/tmp/out.txt')
   expect(redirect('x 2>/dev/null >/dev/null')).toBeUndefined()
@@ -61,7 +61,7 @@ it('merges a single Codex run into its command and names its model, effort, acco
   await rollout(join(home, '.codex'), 'elsewhere', start + 1000, { cwd: '/other' }, 'gpt-x', 'low')
   await rollout(join(home, '.codex'), 'interactive', start + 1000, { originator: 'codex_tui' }, 'gpt-x', 'low')
   await rollout(join(home, '.codex'), 'earlier', start - 600000, {}, 'gpt-x', 'low')
-  await symlink(path, join(dirname(path), parent.split('/').at(-1)!.replace('review-request', 'linked')))
+  await symlink(path, join(dirname(path), basename(parent).replace('review-request', 'linked')))
   const agents = map([command('t1', 'codex review --uncommitted > /tmp/none.txt', start)])
   expect(await agents.nodes([])).toEqual([expect.objectContaining({ id: 't1', kind: 'agent', provider: 'codex', name: 'Command t1', model: 'gpt-6.2-sol',
     effort: 'high', account: 'Codex default', state: 'running' })])
@@ -115,6 +115,17 @@ it('reads the model, effort and steps of a Claude subagent from its transcript',
     expect.objectContaining({ id: 'new', model: 'claude-haiku-4-5', effort: undefined })])
   expect((await agents.detail('abe2'))?.steps.slice(0, 2)).toEqual([{ kind: 'command', text: 'ls' }, { kind: 'tool', text: 'Read a.ts' }])
   expect(agents.target('abe2')).toMatchObject({ subagent: true })
+})
+
+it.skipIf(process.platform === 'win32')('finds the Codex log of a folder that was opened through a link', async () => {
+  const real = join(await realpath(home), 'real-project'), link = join(home, 'link-project')
+  await mkdir(real)
+  await symlink(real, link)
+  const start = Date.now() - 30000, codexHome = join(home, 'linked-codex')
+  await rollout(codexHome, 'linked-run', start + 1000, { cwd: real }, 'gpt-6.2-sol')
+  const work = [command('l1', `CODEX_HOME=${codexHome} codex exec "a"`, start)]
+  const agents = new AgentMap({ id: 's', account: main, session: { cwd: link, sessionId: 'session-1', tasks: () => work, model: { items: [] } } } as unknown as Segment, () => accounts)
+  expect((await agents.nodes([]))[0]).toMatchObject({ id: 'l1', model: 'gpt-6.2-sol' })
 })
 
 it('keeps subagent cards of other providers and never offers to steer a finished one', async () => {

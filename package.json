@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "agent-accounts",
   "icon": "media/icon.png",
   "license": "MIT",

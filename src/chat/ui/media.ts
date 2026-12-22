@@ -1,9 +1,8 @@
 import type { ContentBlock, ToolCallContent } from '@agentclientprotocol/sdk/unstable'
-import { constants } from 'node:fs'
-import { open, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { safePath } from '../../core/safePath'
+import { openPlain, safePath } from '../../core/safePath'
 
 const imageLimit = 5 * 1024 * 1024
 const retainedLimit = 20 * 1024 * 1024
@@ -188,7 +187,7 @@ export async function imageDataUrl(source: ImageSource, cwd: string, current: ()
     const path = await safePath(source.path, cwd, [])
     if (!path || !isLocalPath(path) || !current()) return
     // Do not follow a newly substituted link at the final path, or block on a substituted pipe.
-    const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const fd = await openPlain(path)
     try {
       if (!current()) return
       const info = await fd.stat()

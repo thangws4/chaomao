@@ -1,5 +1,10 @@
 # Nhật ký phiên bản
 
+## 0.10.1
+
+- Lịch sử phiên và Agent map hoạt động đúng khi bạn mở dự án qua một liên kết (symlink).
+- Trên Windows, Agent map nhận ra file kết quả có đường dẫn ổ đĩa và không đọc file qua liên kết.
+
 ## 0.10.0
 
 - Extension đổi tên từ Agent Accounts thành **Chaomao** và có logo mới: chim chào mào. Tài khoản, phiên chat và cài đặt giữ nguyên.
