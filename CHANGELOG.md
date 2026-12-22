@@ -2,6 +2,12 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.14.1
+
+- **AI Diff** is more compact: each request has one line with its title and its added and removed lines. The color of the dot shows the agent: orange for Claude Code, blue for Codex, and purple for Antigravity. Point at the line to see the full title, the agent, and the number of files. The reason for the edits also takes one line; point at it to read all of it.
+- The resting bird is redrawn as a red-whiskered bulbul ("chào mào") with a crest, a red cheek and a pale breast.
+- Select an image or a diagram in the chat to open it in an editor tab, where it has more room and you can zoom. Before, it opened in a small box inside the chat.
+
 ## 0.14.0
 
 - **AI Diff** shows each request in a card with file type badges, numbered edits for repeated files, and a summary of added and removed lines.

@@ -21,15 +21,12 @@ function Badge({ name }: { name: string }) {
   return <span class="badge" aria-hidden="true" style={{ '--tint': tint }}>{ext.slice(0, 4) || '•'}</span>
 }
 
-function Counts({ edits, total }: { edits: { added: number; removed: number }[]; total?: boolean }) {
+function Counts({ edits }: { edits: { added: number; removed: number }[] }) {
   const added = edits.reduce((n, e) => n + e.added, 0), removed = edits.reduce((n, e) => n + e.removed, 0)
   if (!added && !removed) return null
-  const filled = Math.min(5, added + removed), addedSquares = Math.round(filled * added / (added + removed))
   return <span class="counts">
     {added > 0 && <span class="added">+{added}</span>}
     {removed > 0 && <span class="removed">−{removed}</span>}
-    {total && <span class="ratio" aria-hidden="true">{[0, 1, 2, 3, 4].map(i =>
-      <i key={i} class={i < addedSquares ? 'added' : i < filled ? 'removed' : ''}/>)}</span>}
   </span>
 }
 
@@ -41,12 +38,10 @@ function List({ groups, empty }: Pick<ChangesMessage, 'groups' | 'empty'>) {
       else closed.add(key)
       api.setState([...closed])
     }}>
-      <summary>
-        <strong title={title}>{title}</strong>
-        <span class="meta">
-          <span class="provider"><i class={provider} aria-hidden="true"/>{agent} · {files}</span>
-          <Counts edits={steps.flatMap(s => s.edits)} total/>
-        </span>
+      <summary title={`${title}\n${agent} · ${files}`}>
+        <i class={provider} role="img" aria-label={agent}/>
+        <strong>{title}</strong>
+        <Counts edits={steps.flatMap(s => s.edits)}/>
       </summary>
       {steps.map(({ note, edits }) => <section key={edits[0].key}>
         {note && <p id={edits[0].key} title={note}>{note}</p>}

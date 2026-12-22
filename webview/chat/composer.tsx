@@ -222,7 +222,7 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
           if (a.type === 'file') return <button class="chip" title={label} {...remove}>
             <Icon name="file"/><span>{label}</span><Icon name="close"/></button>
           return <span class="chip">
-            <Picture src={'data:' + a.mimeType + ';base64,' + a.data} label={label}><Icon name="file-media"/><span>{label}</span></Picture>
+            <Picture tab={current.id} src={'data:' + a.mimeType + ';base64,' + a.data} label={label}><Icon name="file-media"/><span>{label}</span></Picture>
             <button title={t.remove} {...remove}><Icon name="close"/></button></span>
         })}
       </div>

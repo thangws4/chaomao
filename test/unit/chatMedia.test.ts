@@ -73,6 +73,11 @@ it('accepts only unambiguous image and chart asset requests', () => {
   expect(validate({ ...image, path: 'plot.png', id: '0' })).toBe(false)
   expect(validate({ ...image, id: '01' })).toBe(false)
   expect(validate({ ...image, id: '1', index: -1 })).toBe(false)
+  const open = { type: 'openImage', tab: randomUUID(), label: 'Chart' }
+  for (const src of ['data:image/png;base64,iVBORw==', 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E']) expect(validate({ ...open, src })).toBe(true)
+  for (const src of ['https://a.b/c.png', 'file:///c.png', 'data:text/html;base64,AAAA', 'data:image/png;base64,' + 'A'.repeat(7_100_000)]) {
+    expect(validate({ ...open, src })).toBe(false)
+  }
   const diagram = { type: 'diagram:load', request: randomUUID() }
   expect(validate(diagram)).toBe(true)
   expect(validate({ ...diagram, path: 'other.html' })).toBe(false)

@@ -8,13 +8,16 @@ const host = vi.hoisted(() => {
   class TabInputWebview {
     constructor(readonly viewType: string) {}
   }
+  class TabInputCustom {
+    constructor(readonly uri: { scheme: string }) {}
+  }
   return {
-    TabInputWebview,
+    TabInputWebview, TabInputCustom,
     commands: { registerCommand: vi.fn(() => disposable) },
     window: {
       tabGroups: {
-        all: [{ tabs: [{ input: new TabInputWebview('mainThreadWebview-agentAccounts.chat') }] },
-          { tabs: [{ input: new TabInputWebview('agentAccounts.chatView') }, { input: { viewType: 'agentAccounts.chat' } }] }],
+        all: [{ tabs: [{ input: new TabInputWebview('mainThreadWebview-agentAccounts.chat') }, { input: new TabInputCustom({ scheme: 'agent-accounts-image' }) }] },
+          { tabs: [{ input: new TabInputCustom({ scheme: 'file' }) }, { input: new TabInputWebview('agentAccounts.chatView') }, { input: { viewType: 'agentAccounts.chat' } }] }],
         close: vi.fn()
       },
       createOutputChannel: () => disposable,

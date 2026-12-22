@@ -119,7 +119,7 @@ function Code({ tab, text, language }: { tab: string; text: string; language: st
 function Chart({ tab, text, streaming }: { tab: string; text: string; streaming: boolean }) {
   if (streaming) return <Code tab={tab} text={text} language="mermaid"/>
   return <section class="chart">
-    <Diagram text={text} title={t.diagram} failed={t.invalidDiagram}/>
+    <Diagram tab={tab} text={text} title={t.diagram} failed={t.invalidDiagram}/>
     <details><summary>{t.diagramSource}</summary><Code tab={tab} text={text} language="mermaid"/></details>
   </section>
 }

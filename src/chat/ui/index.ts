@@ -11,6 +11,7 @@ import { folders } from '../workspace'
 import { Diffs } from './diff'
 import { excludePattern, file, prepare, searchPattern } from './files'
 import { imageDataUrl, localImagePath } from './media'
+import { Viewer } from './viewer'
 import type { AgentMessage, ImageRequest } from './protocol'
 
 function canSuggest({ path }: FileAttachment) {
@@ -19,6 +20,7 @@ function canSuggest({ path }: FileAttachment) {
 
 export class ChatUi {
   private readonly diffs = new Diffs()
+  private readonly viewer = new Viewer()
   private readonly searches = new WeakMap<Session, { query: string; exclude: string; at: number; complete: boolean; files: FileAttachment[] }>()
   private readonly history = new WeakMap<Session, Map<string, string>>()
 
@@ -141,6 +143,7 @@ export class ChatUi {
           if (visible?.kind === 'tool') await this.diffs.show(l10n.t('Command output') + '.txt', '$ ' + visible.title + '\n\n' + (visible.output ?? ''))
           break
         }
+        case 'openImage': return await this.viewer.open(m.src, m.label)
         case 'paths': {
           const files = await Promise.all(m.paths.map(path => safePath(path, cwd, folders()).catch(() => undefined)))
           if (workspace.isTrusted) this.post({ type: 'paths', tab, found: m.paths.filter((_, i) => files[i]) })
@@ -161,5 +164,8 @@ export class ChatUi {
     }
   }
 
-  dispose() { this.diffs.dispose() }
+  dispose() {
+    this.diffs.dispose()
+    this.viewer.dispose()
+  }
 }

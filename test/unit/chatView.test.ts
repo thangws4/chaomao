@@ -23,12 +23,12 @@ const host = vi.hoisted(() => {
   return {
     /** Added to each launch. */
     spec: {} as Partial<LaunchSpec>,
-    view, Uri: { joinPath: () => 'resource' }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
+    view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource' }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
     window: { showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
-      state: { focused: true }, onDidChangeWindowState: subscription },
+      state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription },
     workspace: {
       isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[],
-      registerTextDocumentContentProvider: subscription, onDidCloseTextDocument: subscription,
+      registerTextDocumentContentProvider: subscription, registerFileSystemProvider: subscription, onDidCloseTextDocument: subscription,
       onDidChangeConfiguration: subscription, getConfiguration: () => ({ get: (_: string, value: boolean) => value })
     }
   }

@@ -256,21 +256,14 @@ main[data-running]::after { content: ''; display: block; width: 26px; height: 6p
 .response-image { display: inline-block; vertical-align: middle; max-width: 100%; }
 article.image, .detail .response-image { display: block; }
 .detail .response-image + .response-image { margin-block-start: 8px; }
-.picture { display: block; }
 .picture-open, .preview-image { max-width: 100%; border: 1px solid var(--edge); border-radius: 8px; }
 .picture-open { padding: 4px; cursor: zoom-in; background: var(--surface); }
 .picture-open img { display: block; max-width: 100%; max-height: 300px; object-fit: contain; border-radius: 4px; }
 .preview-image { display: inline-flex; padding: 4px 8px; text-align: start; flex-wrap: wrap; justify-content: start; }
 .preview-image span, .image-status, .diagram-status { color: var(--muted); font-size: .9em; }
-.picture-viewer { width: min(880px, 94vw); max-height: 90vh; padding: 10px; overflow: auto; }
-.picture-viewer::backdrop { background: color-mix(in srgb, var(--vscode-editor-background) 73%, transparent); }
-.picture-viewer img { display: block; margin-inline: auto; max-width: 100%; }
-.picture-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
 .chart { margin-block: 16px 12px }
 .chart .picture-open { padding: 0; border: 0; background: transparent; margin-inline: auto }
 .chart .picture-open img { max-height: 50vh }
-.chart .picture-viewer img { max-width: none }
-.chart .picture-caption { position: sticky; left: 0 }
 .chart summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-block-start: 5px; }
 .chart .code { margin: 6px 0 0; }
 .observed { display: block; margin: 8px 0 2px; color: var(--muted) }

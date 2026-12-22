@@ -4,19 +4,10 @@ import { Icon, format, send, t } from './common'
 
 type Reference = { tab: string; label?: string } & ({ path: string } | { id: string; index?: number })
 
-/** Opens an image in a dialog. `children` replace the thumbnail on the button. */
-export function Picture({ src, label, onError, children }: { src: string; label: string; onError?: () => void; children?: ComponentChildren }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  return <span class="picture">
-    <button class="picture-open" title={t.enlargeImage} aria-label={format(t.enlargeNamedImage, label)}
-      onClick={() => dialog.current?.showModal()}>{children ?? <img src={src} alt={label} onError={onError}/>}</button>
-    <dialog ref={dialog} closedby="any" class="picture-viewer" aria-label={label}>
-      <span class="picture-caption"><strong>{label}</strong>
-        <button aria-label={t.dismiss} title={t.dismiss} onClick={() => dialog.current?.close()}><Icon name="close"/></button>
-      </span>
-      <img src={src} alt={label} loading="lazy"/>
-    </dialog>
-  </span>
+/** Opens an image in an editor tab. `children` replace the thumbnail on the button. */
+export function Picture({ tab, src, label, onError, children }: { tab: string; src: string; label: string; onError?: () => void; children?: ComponentChildren }) {
+  return <button class="picture-open" title={t.enlargeImage} aria-label={format(t.enlargeNamedImage, label)}
+    onClick={() => send({ type: 'openImage', tab, src, label })}>{children ?? <img src={src} alt={label} onError={onError}/>}</button>
 }
 
 export function ImagePreview({ tab, label = t.image, ...reference }: Reference) {
@@ -58,7 +49,7 @@ export function ImagePreview({ tab, label = t.image, ...reference }: Reference) 
   return <span class="response-image" ref={anchor}>
     {!requested ? <button class="preview-image" title={t.previewImage} onClick={() => request(true)}>
       <Icon name="file-media"/>{label} <span>{t.previewImage}</span></button> :
-      src ? <Picture src={src} label={label} onError={() => setSrc(null)}/> :
+      src ? <Picture tab={tab} src={src} label={label} onError={() => setSrc(null)}/> :
         <span class="image-status" role="status">{src === null ? format(t.unavailableImage, label) : t.loading}</span>}
   </span>
 }

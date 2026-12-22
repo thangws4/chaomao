@@ -82,7 +82,7 @@ export class ChatView implements WebviewViewProvider {
     private readonly usage: (id: string) => UsageSnapshot | undefined) {
     this.tabs = new ChatTabs(context.workspaceState)
     this.plans = new Plans(context.extensionUri, message => { void this.view?.webview.postMessage(message) },
-      (m, session) => { if (m.type === 'link' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
+      (m, session) => { if (m.type === 'link' || m.type === 'openImage' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
     this.catalogs = new Catalogs(context.globalState)
     this.bookmarks = new Bookmarks(context.workspaceState)
     this.claudeSdk = new ClaudeSdk(join(context.globalStorageUri.fsPath, 'claude-agent-sdk'))
@@ -764,7 +764,7 @@ export class ChatView implements WebviewViewProvider {
       if (m.type === 'openPlan') return this.plans.open(part.id, session, m.id)
       if (m.type === 'bookmark') return this.bookmarks.set(account, session, Number(m.id), m.on)
       if (m.type === 'expand') return void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
-      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
+      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'openImage' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
         return void this.ui.receive(m, session, [], () => {})
       }
       if (!this.valid(c, part) || (!primary && !job)) return

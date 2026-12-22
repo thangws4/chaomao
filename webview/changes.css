@@ -6,25 +6,21 @@ header, details { border-radius: 8px }
 details { padding: 0 10px; background: color-mix(in srgb, currentColor 4%, transparent);
   outline: 1px solid var(--vscode-contrastBorder, transparent); outline-offset: -1px }
 details[open] { padding-bottom: 8px }
-summary { position: relative; display: block; margin: 0 -10px; padding: 8px 10px; border-radius: 8px; cursor: pointer }
-summary::after { content: ''; position: absolute; right: 13px; top: calc(8px + .45em); width: 5px; height: 5px;
+summary { display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 8px 10px; border-radius: 8px; cursor: pointer }
+summary::after { content: ''; flex: none; width: 5px; height: 5px; margin: 0 2px;
   border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg) }
 [open] > summary::after { transform: rotate(45deg) }
 summary:hover::after { border-color: currentColor }
-strong, section p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
-strong { margin-right: 16px; font-weight: 500 }
-.meta, .counts { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px }
-.meta { margin-top: 3px; font-size: .85em; color: var(--muted) }
-.provider i { display: inline-block; vertical-align: middle; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor }
+strong { flex: 1; font-weight: 500 }
+summary i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; outline: 1px solid var(--vscode-contrastBorder, transparent) }
 .claude { color: var(--vscode-charts-orange) }
 .codex { color: var(--vscode-charts-blue) }
 .antigravity { color: var(--vscode-charts-purple) }
-.counts { flex: none; max-width: 100%; margin-left: auto; justify-content: flex-end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.counts { display: flex; align-items: center; gap: 2px 5px; flex: none; font-variant-numeric: tabular-nums }
+summary .counts { font-size: .85em; color: var(--muted); white-space: nowrap }
 .added { color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green)) }
 .removed { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red)) }
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .counts > :is(.added, .removed) { color: var(--vscode-foreground) }
-.ratio { display: flex; gap: 2px; margin-left: 2px; color: color-mix(in srgb, var(--vscode-foreground) 18%, transparent) }
-.ratio i { width: 5px; height: 5px; border-radius: 1px; background: currentColor }
 
 section + section { margin-top: 8px }
 section p { margin: 0 0 2px; font-size: .9em; color: var(--muted) }
@@ -36,15 +32,14 @@ button:hover { background: var(--vscode-list-hoverBackground) }
   background: color-mix(in srgb, var(--tint) 14%, transparent); color: color-mix(in srgb, var(--tint) 45%, var(--vscode-foreground)) }
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .badge {
   color: var(--vscode-foreground); background: none; outline: 1px solid var(--vscode-contrastBorder); outline-offset: -1px }
-.name, .folder, .provider, header > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+strong, section p, .name, .folder, header > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 /* The container has no external baseline, so give it the same line box as the name. */
 .folder { position: relative; flex: 1 1 0; align-self: flex-start; container-type: inline-size; color: var(--muted) }
 .folder span { font-size: .9em }
 @container (width < 3.6ch) { .folder span { position: absolute; opacity: 0 } }
 .position { flex: none; color: var(--muted); font-size: .85em }
-button .counts { max-width: 50%; font-size: .9em }
+button .counts { max-width: 50%; font-size: .9em; margin-left: auto; justify-content: flex-end; flex-wrap: wrap; overflow-wrap: anywhere }
 @media (width < 240px) {
-  .ratio { display: none }
   button, .counts { column-gap: 3px }
   .position ~ .counts { max-width: 36% }
 }
@@ -59,8 +54,6 @@ header { position: relative; height: 54px; padding: 4px 9px; font-size: .85em; c
 .wing { transform-origin: 0 13px; animation: flap .32s ease-in-out var(--delay) infinite alternate }
 .idle { width: 34px; height: 30px; left: 50%; top: 0; transform: translateX(-50%) }
 .idle, .idle * { animation: none !important }
-.idle .wing { transform: rotate(-12deg) scaleY(-.35) }
-.idle .far { display: none }
 @keyframes fly {
   0% { transform: translateX(0) scaleX(1) }
   47% { transform: translateX(var(--travel)) scaleX(1) }

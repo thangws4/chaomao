@@ -9,6 +9,7 @@ import { TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
 import { Changes } from './chat/changes'
 import { LiveUsage } from './chat/liveUsage'
+import { viewerScheme } from './chat/ui/viewer'
 import { ChatView, chatViewId } from './chat/view'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
@@ -28,9 +29,10 @@ export async function deactivate() {
 }
 
 export async function activate(context: vscode.ExtensionContext) {
-  // VS Code can restore a 0.3 editor for which there is no longer a serializer.
+  // VS Code can restore a 0.3 editor for which there is no longer a serializer, and pictures of a chat that are gone.
   const stale = window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
-    tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('agentAccounts.chat'))
+    (tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('agentAccounts.chat')) ||
+    (tab.input instanceof vscode.TabInputCustom && tab.input.uri.scheme === viewerScheme))
   if (stale.length) await window.tabGroups.close(stale, true)
 
   type Views = Awaited<ReturnType<typeof activateTrusted>>

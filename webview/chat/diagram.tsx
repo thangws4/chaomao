@@ -110,7 +110,7 @@ function requestPreview(text: string, finish: Job['finish']) {
   return () => { pending.delete(id) }
 }
 
-export function Diagram({ text, title, failed }: { text: string; title: string; failed: string }) {
+export function Diagram({ tab, text, title, failed }: { tab: string; text: string; title: string; failed: string }) {
   const [result, setResult] = useState<{ text: string; image: string | null }>()
   useEffect(() => {
     let cancel: (() => void) | undefined
@@ -126,6 +126,6 @@ export function Diagram({ text, title, failed }: { text: string; title: string; 
 
   if (result?.text !== text) return null
   return result.image
-    ? <Picture label={title} src={result.image} onError={() => setResult({ text, image: null })}/>
+    ? <Picture tab={tab} label={title} src={result.image} onError={() => setResult({ text, image: null })}/>
     : <p class="diagram-status" role="status">{failed}</p>
 }
