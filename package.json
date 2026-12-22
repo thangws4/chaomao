@@ -274,7 +274,6 @@
     "test:integration": "pnpm build && node test/integration/run.mjs",
     "test:visual": "pnpm build && node test/integration/screenshots.mjs",
     "test:vsix": "node test/integration/vsix.mjs",
-    "package": "pnpm build && vsce package --readme-path dist/README.md --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.36",
