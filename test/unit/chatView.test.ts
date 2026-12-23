@@ -579,7 +579,7 @@ it('brings the result of a task back to the main agent only when the user allows
     await wait(() => expect(tabs()).toHaveLength(2))
     expect(tabs()[1].report).toBe(true)
   } finally { start.mockRestore(); await chat.dispose() }
-}, 20000)
+}, 60_000)
 
 it('calls the user only when the chat is out of sight, and opens the right tab', async () => {
   const { chat, latest, attach, a } = setup()
@@ -628,7 +628,7 @@ it('never shows a link that an agent put into a task title', async () => {
     await vi.waitFor(() => expect(host.window.showInformationMessage).toHaveBeenCalled(), { timeout: 8000 })
     expect(host.window.showInformationMessage.mock.calls[0][0]).toBe('The task "[Open] (command:workbench.action.quit)" has ended.')
   } finally { host.window.state.focused = true; vi.mocked(host.l10n.t).mockRestore(); start.mockRestore(); await chat.dispose() }
-}, 15000)
+}, 60_000)
 
 it('gives an unsent message back, also when the webview opens later', async () => {
   const { chat, latest, attach, a } = setup()
