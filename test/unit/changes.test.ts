@@ -10,6 +10,7 @@ import type { ProviderId } from '../../src/core/types'
 import { home } from './helpers'
 
 vi.mock('vscode', () => ({
+  commands: { executeCommand: vi.fn() },
   l10n: { t: (s: string, ...args: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(args[i])) },
   Uri: { joinPath: () => '' }
 }))
@@ -67,7 +68,7 @@ it('groups finished edits by request and by the reason of the agent', () => {
       { note: 'Update the page', edits: [{ name: 'page.html' }] }] }
   ])
   send(last().groups[2].steps[0].edits[1].key)
-  expect(open).toHaveBeenCalledExactlyOnceWith({ session: main.value.session, id: '3', index: 0 })
+  expect(open).toHaveBeenCalledExactlyOnceWith({ session: main.value.session, id: '3', index: 0 }, ' (4/5)')
   send('main/99/0')
   expect(open).toHaveBeenCalledOnce()
 })
@@ -85,6 +86,31 @@ it('numbers repeated edits across steps and opens each one separately', () => {
   expect(group.steps.map(step => step.edits[0].positionLabel)).toEqual(['Edit 1 of 2 in this file', 'Edit 2 of 2 in this file'])
   for (const step of group.steps) send(step.edits[0].key)
   expect(open.mock.calls.map(([edit]) => edit.id)).toEqual(['1', '3'])
+})
+
+it('goes through the changes in the order of the list, also from one that is not listed', () => {
+  const { changes, open } = view(), main = part('main'), { session } = main.value
+  main.user('First')
+  main.edit('a.ts', 'b\n')
+  changes.step(undefined, 1)
+  expect(open).not.toHaveBeenCalled()
+  changes.update([main.value])
+  // The only change is already open.
+  changes.step({ session, id: '1', index: 0 }, 1)
+  expect(open).not.toHaveBeenCalled()
+  main.edit('b.ts', 'b\n')
+  main.user('Second')
+  main.edit('c.ts', 'b\n')
+  changes.update([main.value])
+  // The newest request is on top.
+  const step = (id: string, by: 1 | -1) => {
+    changes.step({ session, id, index: 0 }, by)
+    const [edit, position] = open.mock.lastCall as [{ id: string }, string]
+    return edit.id + position
+  }
+  expect([step('4', 1), step('1', 1), step('2', 1)]).toEqual(['1 (2/3)', '2 (3/3)', '4 (1/3)'])
+  expect([step('4', -1), step('2', -1), step('1', -1)]).toEqual(['2 (3/3)', '1 (2/3)', '4 (1/3)'])
+  expect([step('99', 1), step('99', -1)]).toEqual(['4 (1/3)', '2 (3/3)'])
 })
 
 it('sends the changes when the page is ready and when the edits differ', () => {

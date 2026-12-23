@@ -13,6 +13,7 @@ import type { Attachment, FileAttachment, HostMessage, UiMessage } from '../prot
 import type { Session } from '../session'
 import { folders } from '../workspace'
 import { Diffs } from './diff'
+import type { Edit } from '../changes'
 import { excludePattern, file, lineRange, prepare, searchPattern } from './files'
 import { imageDataUrl, localImagePath } from './media'
 import { Viewer } from './viewer'
@@ -64,6 +65,19 @@ export class ChatUi {
     const place = editor && this.place(cwd, editor.document.uri, editor.selection.isEmpty ? undefined : editor.selection)
     return place && { ...place, open: true }
   }
+
+  async openDiff(edit: Edit, position?: string) {
+    const { session, id, index } = edit
+    const item = session.model.items[Number(id)]
+    if (item?.kind !== 'tool') return
+    const visible = project(item, session.cwd)
+    const entry = visible.kind === 'tool' && visible.diffs?.[index]
+    const diff = entry && session.model.diffs.get(entry.diffId)
+    if (diff) await this.diffs.open(diff, edit, position)
+  }
+
+  /** The change that a diff page shows. */
+  editAt(uri: Uri) { return this.diffs.edit(uri) }
 
   settings(where: Place) {
     const config = workspace.getConfiguration('agentAccounts.chat')
@@ -194,6 +208,8 @@ export class ChatUi {
             if (session.lifetime.signal.aborted || !workspace.isTrusted) return
             const files = results.filter(uri => inside(cwd, uri.fsPath)).map(uri => file(cwd, uri.fsPath))
               .filter(canSuggest)
+              // VS Code finds files in a different order each time.
+              .sort((a, b) => a.path.length - b.path.length || a.path.localeCompare(b.path))
             cache = { query, exclude, at: Date.now(), complete: results.length < 100, files }
             this.searches.set(session, cache)
           }
@@ -239,15 +255,7 @@ export class ChatUi {
               !await editor.edit(edit => edit.replace(editor.selection, m.text))) throw Error('editor')
           break
         }
-        case 'openDiff': {
-          const item = session.model.items[Number(m.id)]
-          if (item?.kind !== 'tool') return
-          const visible = project(item, cwd)
-          const entry = visible.kind === 'tool' && visible.diffs?.[m.index]
-          const diff = entry && session.model.diffs.get(entry.diffId)
-          if (diff) await this.diffs.open(diff)
-          break
-        }
+        case 'openDiff': await this.openDiff({ session, id: m.id, index: m.index }); break
         case 'openOutput': {
           const item = session.model.items[Number(m.id)]
           const visible = item?.kind === 'tool' ? project(item, cwd) : undefined

@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -205,6 +205,20 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "agentAccounts.previousChange",
+        "title": "%previousChange%",
+        "category": "Chaomao",
+        "icon": "$(arrow-left)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.nextChange",
+        "title": "%nextChange%",
+        "category": "Chaomao",
+        "icon": "$(arrow-right)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "agentAccounts.chat.acceptEdit",
         "title": "%acceptEdit%",
         "category": "Chaomao",
@@ -244,6 +258,16 @@
           "when": "isWorkspaceTrusted && agentAccounts.hasAccounts && !isInDiffEditor && !isMergeEditor && resource in git.mergeChanges"
         },
         {
+          "command": "agentAccounts.previousChange",
+          "group": "navigation@-20",
+          "when": "resourceScheme == agent-accounts-diff && isInDiffEditor && agentAccounts.changes > 1"
+        },
+        {
+          "command": "agentAccounts.nextChange",
+          "group": "navigation@-19",
+          "when": "resourceScheme == agent-accounts-diff && isInDiffEditor && agentAccounts.changes > 1"
+        },
+        {
           "command": "agentAccounts.chat.acceptEdit",
           "group": "navigation@-20",
           "when": "resourceScheme == agent-accounts-edit && isInDiffEditor"
@@ -271,6 +295,14 @@
         {
           "command": "agentAccounts.chat.addCell",
           "when": "activeEditor == 'workbench.editor.notebook'"
+        },
+        {
+          "command": "agentAccounts.previousChange",
+          "when": "resourceScheme == agent-accounts-diff && isInDiffEditor && agentAccounts.changes > 1"
+        },
+        {
+          "command": "agentAccounts.nextChange",
+          "when": "resourceScheme == agent-accounts-diff && isInDiffEditor && agentAccounts.changes > 1"
         },
         {
           "command": "agentAccounts.chat.acceptEdit",

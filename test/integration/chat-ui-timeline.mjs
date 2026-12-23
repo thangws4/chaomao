@@ -93,6 +93,13 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelectorAll(".chips .chip").length === 2', 'Thiếu ảnh')
   await click('.chips .picture-open')
   await until('[...document.querySelectorAll(".tab .label-name")].some(e => /\\.png$/.test(e.textContent))', 'The image chip did not open the image')
+  // Older versions of VS Code show an image in a webview, and log an error if it closes before its files have loaded.
+  const loaded = async () => {
+    if (await evaluate('!!document.querySelector(".image-viewer img")')) return true
+    for (const ctx of contexts) if (await evaluate('!!document.body?.matches(".container.image:not(.loading)")', ctx).catch(() => false)) return true
+  }
+  for (let i = 0; i < 80 && !await loaded(); i++) await wait(100)
+  assert.ok(await loaded(), 'The image did not load')
   // The picture covers the file that takes the inserted code later.
   await evaluate('[...document.querySelectorAll(".tab")].find(tab => tab.textContent.includes("sample.txt")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))')
   await until('document.querySelector(".tab.active")?.textContent.includes("sample.txt")', 'The file did not come back to the front')

@@ -32,6 +32,8 @@
   "fixTest": "Fix Failing Test with an Agent",
   "addCell": "Add Cell to Chat",
   "resolveConflicts": "Resolve Merge Conflicts with an Agent",
+  "previousChange": "Previous Change in AI Diff",
+  "nextChange": "Next Change in AI Diff",
   "acceptEdit": "Accept Edit",
   "rejectEdit": "Reject Edit",
   "useMessage": "Put Text Back in Chat",

@@ -28,7 +28,8 @@ socket.addEventListener('message', event => {
     else call.resolve(result)
     calls.delete(id)
   }
-  if (method === 'Target.attachedToTarget') void enable(params.sessionId)
+  // A page that closes at once is gone before the answer.
+  if (method === 'Target.attachedToTarget') enable(params.sessionId).catch(() => {})
   if (method === 'Runtime.executionContextCreated' && params.context.auxData?.isDefault) {
     contexts.push({ sessionId, id: params.context.id })
   }

@@ -224,9 +224,11 @@ export class ChatView implements WebviewViewProvider {
     return false
   }
 
-  openChange({ session, id, index }: Edit) {
-    void this.ui.receive({ type: 'openDiff', tab: '', id, index }, session)
+  openChange(edit: Edit, position: string) {
+    this.ui.openDiff(edit, position).catch(() => window.showWarningMessage(l10n.t('Could not complete this action in chat.')))
   }
+
+  editAt(uri: Uri) { return this.ui.editAt(uri) }
 
   refresh() {
     if (!workspace.isTrusted) return this.revoke()

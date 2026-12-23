@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { ExtensionContext, WebviewPanel, WebviewView } from 'vscode'
 import { expect, it, vi } from 'vitest'
+import { ChatUi } from '../../src/chat/ui'
 import { ChatView } from '../../src/chat/view'
 import { Session } from '../../src/chat/session'
 import { createProviders } from '../../src/providers'
@@ -26,10 +27,11 @@ const host = vi.hoisted(() => {
     /** Added to each launch. */
     spec: {} as Partial<LaunchSpec>,
     view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource', file: (path: string) => ({ fsPath: path }) }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
-    ViewColumn: { Beside: -2, One: 1 },
+    ViewColumn: { Beside: -2, One: 1 }, RelativePattern: class {},
     window: { createWebviewPanel: vi.fn(), showQuickPick: vi.fn(), showInputBox: vi.fn(), showOpenDialog: vi.fn<() => Promise<{ fsPath: string }[] | undefined>>(async () => undefined), showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
       state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription },
     workspace: {
+      findFiles: vi.fn<() => Promise<{ fsPath: string }[]>>(),
       isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[],
       registerTextDocumentContentProvider: subscription, registerFileSystemProvider: subscription, onDidCloseTextDocument: subscription,
       onDidChangeConfiguration: subscription, getConfiguration: () => ({ get: (_: string, value: boolean) => value })
@@ -999,4 +1001,14 @@ it('forks before a message into a new tab, and rewinds files only after the user
     host.spec = {}
     await chat.dispose()
   }
+})
+
+it('lists found files in the same order each time, the shortest path first', async () => {
+  const names = ['sample.txt', 'b/sample.ts', 'sample chart.png', 'a/sample.ts'], orders: string[][] = []
+  for (const found of [names, [...names].reverse()]) {
+    host.workspace.findFiles.mockResolvedValueOnce(found.map(name => ({ fsPath: join(home, name) })))
+    const ui = new ChatUi(m => { if (m.type === 'files') orders.push(m.files.map(f => f.path)) })
+    await ui.receive({ type: 'files', tab: 'a', query: 'sam' }, { cwd: home, lifetime: new AbortController() } as unknown as Session)
+  }
+  expect(orders).toEqual(Array(2).fill(['sample.txt', 'a/sample.ts', 'b/sample.ts', 'sample chart.png']))
 })

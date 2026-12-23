@@ -222,7 +222,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       if (snapshot) usage.record(id, snapshot)
       update()
     }, snapshotFor)
-  const changes: Changes = new Changes(context.extensionUri, edit => chat.openChange(edit), names => icons.get(names))
+  const changes: Changes = new Changes(context.extensionUri, (edit, position) => chat.openChange(edit, position), names => icons.get(names))
   const icons = new IconTheme(() => changes.post())
   context.subscriptions.push(chat, icons)
   const run = accountCommands({
@@ -351,6 +351,9 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     window.onDidChangeTextEditorSelection(() => chat.editorChanged()),
     workspace.onDidSaveTextDocument(() => chat.editorChanged()),
     commands.registerCommand('agentAccounts.chat.sendSelection', () => chat.sendSelection()),
+    ...([['previousChange', -1], ['nextChange', 1]] as const).map(([name, by]) =>
+      commands.registerCommand('agentAccounts.' + name, (uri = window.activeTextEditor?.document.uri) =>
+        changes.step(uri instanceof vscode.Uri ? chat.editAt(uri) : undefined, by))),
     commands.registerCommand('agentAccounts.chat.openInEditor', () => chat.place('editor')),
     commands.registerCommand('agentAccounts.chat.openInWindow', () => chat.place('window')),
     commands.registerCommand('agentAccounts.chat.openInSideBar', () => chat.place('side')),

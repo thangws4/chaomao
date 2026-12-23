@@ -2,6 +2,11 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.5
+
+- A change that you open from **AI Diff** has the buttons **←** and **→**. They open the previous or next change of the list in the same tab, and the title shows the place, such as `timer.ts (2/7)`.
+- Fixed: the files that **@** finds came in a different order each time, so **Enter** could attach another file than before. The shortest path is now first.
+
 ## 0.16.4
 
 - **AI Diff** shows only changes that are not committed yet. A change leaves the list after you commit or discard it, also from a terminal. Before, some committed changes came back after a reload and others did not. Folders without Git still show all changes.

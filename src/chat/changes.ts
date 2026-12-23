@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
-import { l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { commands, l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type ProviderId } from '../core/types'
 import { runningAgents } from './birds'
 import type { Segment } from './conversation'
@@ -47,8 +47,10 @@ export class Changes implements WebviewViewProvider {
   /** Edits that the last commit has. */
   private settled = new Set<string>()
   private checks = 0
+  /** The number of changes that the buttons of the diff page know. */
+  private count = 0
 
-  constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void,
+  constructor(private readonly root: Uri, private readonly open: (edit: Edit, position: string) => void,
     private readonly icons: (names: string[]) => FileIcons) {}
 
   /** Runs for each piece of a response, so it does the work only when the edits or the running agents differ. */
@@ -147,9 +149,34 @@ export class Changes implements WebviewViewProvider {
     return groups
   }
 
+  /** The changes from top to bottom of the list. */
+  private get rows() { return this.groups.flatMap(g => g.steps).flatMap(s => s.edits) }
+
+  /** Opens the change after or before `from` in the list. After the last one comes the first. */
+  step(from: Edit | undefined, by: 1 | -1) {
+    const { rows } = this
+    const at = rows.findIndex(({ key }) => {
+      const edit = this.edits.get(key)
+      return edit?.session === from?.session && edit?.id === from?.id && edit?.index === from?.index
+    })
+    // A change that is committed now has no place in the list.
+    const next = at < 0 ? (by > 0 ? 0 : rows.length - 1) : (at + by + rows.length) % rows.length
+    if (next !== at) this.show(rows[next]?.key)
+  }
+
+  private show(key?: string) {
+    const { rows } = this
+    const edit = key !== undefined && this.edits.get(key)
+    if (edit) this.open(edit, rows.length > 1 ? ` (${rows.findIndex(row => row.key === key) + 1}/${rows.length})` : '')
+  }
+
   post() {
+    const { rows } = this
+    if (rows.length !== this.count) {
+      this.count = rows.length
+      void commands.executeCommand('setContext', 'agentAccounts.changes', rows.length)
+    }
     if (!this.view) return
-    const rows = this.groups.flatMap(g => g.steps).flatMap(s => s.edits)
     const sum = (key: 'added' | 'removed') => rows.reduce((n, row) => n + row[key], 0)
     this.view.description = rows.length ? `AI Diff +${sum('added')} −${sum('removed')}` : ''
     const running = [...new Set(this.birds)].map(id => `${providerNames[id]} × ${this.birds.filter(b => b === id).length}`).join(' · ')
@@ -164,8 +191,7 @@ export class Changes implements WebviewViewProvider {
     // The page starts again each time the view is shown, and then asks for the changes.
     webview.onDidReceiveMessage((message: unknown) => {
       if (message === 'ready') return this.post()
-      const edit = typeof message === 'string' && this.edits.get(message)
-      if (edit) this.open(edit)
+      if (typeof message === 'string') this.show(message)
     })
     view.onDidDispose(() => { if (this.view === view) this.view = undefined })
     const resource = (file: string) => webview.asWebviewUri(Uri.joinPath(dist, file))

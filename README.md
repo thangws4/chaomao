@@ -21,7 +21,7 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **Plan review.** Claude's plans open in an editor tab. Select text to comment, then accept the plan or send your comments back.
 - **Edit before you approve.** Open a proposed change as a diff, change it or take back single parts, and then allow your version.
 - **From the editor to the chat.** Send a problem, a failed test, a notebook cell or merge conflicts to the agent.
-- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave. A change leaves the list when you commit it.
+- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave. Open one and go through the rest with **←** and **→** at the top of the diff. A change leaves the list when you commit it.
 - **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
 - **Plugins.** Find, install, update and turn off plugins for each account.

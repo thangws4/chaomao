@@ -127,6 +127,21 @@ exports.run = async ({ until, command, interact }) => {
   await command('agentAccounts.changes.focus')
   await ui(...say('ui-permission-diff'), ['click', '.request [data-kind=allow_once]'], ready, ['page', 'details .file-icon'],
     ['check', '(e => e.matches("span") && e.textContent.length > 0 && getComputedStyle(e).fontFamily.includes("icons-seti") && [...document.fonts].some(f => f.family.includes("icons-seti") && f.status === "loaded"))(document.querySelector("details .file-icon"))', 'Not the icon of the theme'], ['shot', 'icons'])
+  // The arrows of the diff page go through the list, in one tab.
+  await ui(...say('ui-permission-diff'), ['click', '.request [data-kind=allow_once]'], ready, ['page', 'details .file-icon'],
+    ['check', 'document.querySelectorAll("details button").length > 1', 'The list needs two changes'], ['click', 'details button'])
+  const place = () => vscode.window.tabGroups.activeTabGroup.activeTab?.label.match(/^(.+) \((\d+)\/(\d+)\)$/)
+  await until(() => place()?.[2] === '1', 'The first change did not open')
+  const open = tabs().length, last = place()[3]
+  const arrow = name => ['click', '.editor-group-container.active .codicon-arrow-' + name]
+  await ui(['page', 'workbench'], ['shot', 'arrows'], arrow('right'))
+  await until(() => place()?.[2] === '2', 'The next change did not open')
+  await ui(['page', 'workbench'], arrow('left'))
+  await until(() => place()?.[2] === '1', 'The previous change did not open')
+  await ui(['page', 'workbench'], arrow('left'))
+  await until(() => place()?.[2] === last, 'The first change does not lead to the last one')
+  assert.equal(tabs().length, open)
+
   // A commit from outside takes the change out of the list.
   git('add', '-A')
   git('commit', '-qm', 'all')

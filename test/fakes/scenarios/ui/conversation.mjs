@@ -160,11 +160,11 @@ export default {
     return () => { if (++answers === 2) done('end_turn') }
   },
   'ui-permission-diff'({ sessionId, send, update, done }) {
-    const edit = { toolCallId: 'edit-1', kind: 'edit', title: 'Edit sample.txt' }
+    const edit = { toolCallId: 'edit-' + Date.now(), kind: 'edit', title: 'Edit sample.txt' }
     update({ sessionUpdate: 'tool_call', ...edit, status: 'pending', locations: [{ path: 'sample.txt' }],
       content: [{ type: 'diff', path: 'sample.txt', oldText: 'one\ntwo\nthree\n', newText: 'one\n2\nthree\nfour\n' }] })
     send({ ...ask(sessionId, 601, 'Edit sample.txt'), params: { ...ask(sessionId, 601, '').params, toolCall: edit } })
-    return () => { update({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' }); done('end_turn') }
+    return () => { update({ sessionUpdate: 'tool_call_update', toolCallId: edit.toolCallId, status: 'completed' }); done('end_turn') }
   },
   'ui-math'({ update, done }) {
     update(reply('The root is $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, and it costs $5 or $10 in $HOME/$USER.\n\n' +
