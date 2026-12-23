@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { createTwoFilesPatch } from 'diff'
 import { findChoice } from './catalog'
 import { proposals, type Team } from './proposals'
 import type { Answer, TaskSettings } from './validation'
@@ -5,12 +7,13 @@ import { formContent, readForm } from './questions'
 import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ForkSessionResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
-import { realFolder } from '../core/safePath'
+import { realFolder, viaFolder } from '../core/safePath'
 import { connect } from './acpClient'
 import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from './agents'
 import { setTimeout as sleep } from 'node:timers/promises'
+import type { FileEdit } from './edits'
 import { toolInput, Transcript, type AttachmentLabel, type ChatItem } from './model'
-import type { Attachment, Choice, Header, Status, TabUsage } from './protocol'
+import { queueLimit, type Attachment, type Choice, type Header, type Status, type TabUsage } from './protocol'
 import { WorkingTree } from './workingTree'
 
 const cancelled = { outcome: { outcome: 'cancelled' } } as const
@@ -52,12 +55,15 @@ export class Session {
   private turn?: AbortController
   // The CLI runs a turn. Without `turn`, it started that turn on its own.
   private cliTurn = false
-  private queued?: { text: string; attachments?: PromptAttachments; draft?: Draft }
+  /** Messages that wait for the end of the turn. Each one gets a turn of its own, in this order. */
+  private queue: { id: string; text: string; attachments?: PromptAttachments; draft?: Draft }[] = []
   private steerable = false
   /** The CLI has not said the ID of the last prompt. */
   private unnamed = false
   /** Receives a queued message that was not sent. */
   onDraft?: (draft: Draft) => void
+  /** Opens the CLI with its browser tools. Set it before the start. */
+  browser = false
   private expectedMode?: string
   /** A setting that changes during a turn. The next turn waits for it. */
   private changing?: { mode?: string; done: Promise<void> }
@@ -67,6 +73,8 @@ export class Session {
   redirecting?: Promise<unknown>
   private modes?: Choice[]
   private canList = false
+  canRename = false
+  canRemove = false
   private readonly extra: Partial<Header> = {}
   private readonly keys = new Map<string, string>()
   private readonly sink: AgentSink = {
@@ -104,14 +112,16 @@ export class Session {
   get busy() {
     return !!this.task && !this.lifetime.signal.aborted && this.status !== 'idle' && this.status !== 'failed'
   }
-  get hasQueuedPrompt() { return this.queued !== undefined }
-  get queuedText() { return this.queued && (this.queued.draft?.text ?? this.queued.text) }
+  get hasQueuedPrompt() { return !!this.queue.length }
+  get queued() { return this.queue.map(({ id, text, draft }) => ({ id, text: draft?.text ?? text })) }
   /** A background command can still edit files while the session is idle. */
   get mayWrite() {
     return this.busy || (!this.lifetime.signal.aborted && (!!this.extra.background?.length ||
       this.tasks().some(task => task.kind === 'agent' && task.state === 'running')))
   }
   private readonly pending = new Map<string, (answer?: number | Answer[]) => void>()
+  /** What the tools of the open permission requests got from the agent, and what the user made of it. */
+  private readonly inputs = new Map<string, { sent: unknown; edited?: Record<string, unknown> }>()
   private task?: Promise<void>
   private readonly tree?: WorkingTree
   private timeout?: NodeJS.Timeout
@@ -121,7 +131,7 @@ export class Session {
     private readonly turnEnded?: () => void,
     private readonly team?: Team, private readonly analysisOnly = false,
     private readonly canPrompt: () => boolean = () => true) {
-    this.model = new Transcript(change)
+    this.model = new Transcript(change, path => viaFolder(cwd, path))
     // A read-only task cannot change files.
     if (!analysisOnly) this.tree = new WorkingTree(cwd)
   }
@@ -187,6 +197,18 @@ export class Session {
     const result = await this.ctx.request<ListSessionsResponse>('session/list', { cwd: this.cwd })
     const folder = await realFolder(this.cwd)
     return result.sessions.filter(s => (s.cwd === this.cwd || s.cwd === folder) && s.sessionId && s.sessionId.length <= 512)
+  }
+
+  async rename(id: string, title: string) {
+    if (!this.canRename || !this.ctx || this.status !== 'idle' || this.lifetime.signal.aborted) return false
+    await this.ctx.request('session/set_title', { sessionId: id, title })
+    return true
+  }
+
+  async remove(id: string) {
+    if (!this.canRemove || !this.ctx || this.status !== 'idle' || this.lifetime.signal.aborted || id === this.sessionId) return false
+    await this.ctx.request('session/delete', { sessionId: id })
+    return true
   }
 
   /** The CLI takes new settings also while it answers. */
@@ -429,7 +451,7 @@ export class Session {
       }, signal, async (ctx, mcp) => {
         const cursors = spec.cursors && !!this.team
         const init = await ctx.request('initialize', { protocolVersion: 1,
-          clientCapabilities: { ...((spec.sessionNotices || cursors) && { session: { ...(spec.sessionNotices && { notices: {} }),
+          clientCapabilities: { ...((spec.sessionNotices || cursors) && { session: { ...(spec.sessionNotices && { notices: {}, compaction: {} }),
             // Each suggestion costs a request, and a task has no input box to show it.
             ...(spec.sessionNotices && this.team && { promptSuggestions: {} }), ...(cursors && { cursors: {} }) } }), ...(spec.questions && { elicitation: { form: {} } }) } })
         if (init.protocolVersion !== 1 || (reopen && !init.agentCapabilities?.loadSession)) throw Error('ACP')
@@ -437,6 +459,8 @@ export class Session {
         const steering = init._meta?.steering
         this.steerable = !!steering && typeof steering === 'object' && 'supported' in steering && steering.supported === true
         this.canList = !!init.agentCapabilities?.sessionCapabilities?.list && !!init.agentCapabilities.loadSession
+        this.canRename = !!init.agentCapabilities?.sessionCapabilities?.title
+        this.canRemove = !!init.agentCapabilities?.sessionCapabilities?.delete
         const forks = !!this.team && !!init.agentCapabilities?.sessionCapabilities?.fork && !!init.agentCapabilities.loadSession
         this.model.can = { fork: forks && (spec.forkAfter ? 'reply' : cursors && 'cursor'),
           rewind: !!this.team && !!spec.rewind }
@@ -446,15 +470,16 @@ export class Session {
         const server = team && init.agentCapabilities?.mcpCapabilities?.acp === true
           ? proposals(mcp, ctx, {
             active: id => !signal.aborted && this.running && (!!this.turn || this.cliTurn) && this.sessionId === id,
-            agents: () => team.agents(), propose: task => team.propose(task), read: id => team.read(id),
+            agents: () => team.agents(), propose: task => team.propose(task), read: id => team.read(id), problems: path => team.problems(path),
             discovered: () => { if (!signal.aborted) { this.proposalTool = true; this.change() } }
           }) : undefined
         if (server) signal.addEventListener('abort', () => { void server.dispose() }, { once: true })
-        const params = { cwd: this.cwd, mcpServers: server ? [server.declaration] : [], _meta: spec.meta }
+        const meta = this.browser && spec.browserMeta || spec.meta
+        const params = { cwd: this.cwd, mcpServers: server ? [server.declaration] : [], _meta: meta }
         if (fork) {
           // Only a load shows the messages of the copy.
           reopen = boundId = (await ctx.request<ForkSessionResponse>('session/fork', { ...params, sessionId: fork.sessionId,
-            ...(spec.forkAfter ? { _meta: { ...spec.meta, ...spec.forkAfter(fork.at) } } : { cursorId: fork.at }) })).sessionId
+            ...(spec.forkAfter ? { _meta: { ...meta, ...spec.forkAfter(fork.at) } } : { cursorId: fork.at }) })).sessionId
           if (signal.aborted) return
         }
         let restored = reopen
@@ -569,33 +594,36 @@ export class Session {
     if (proceed) void this.release()
   }
 
-  /** Sends the queued message, now that the session is free. */
+  /** Sends the first queued message, now that the session is free. The end of its turn sends the next one. */
   private async release() {
-    const { queued } = this
-    if (!queued || this.status !== 'idle') return
-    this.queued = undefined
+    if (!this.queue.length || this.status !== 'idle') return
+    const next = this.queue.shift()!
     const before = this.model.items.length
-    const turn = this.prompt(queued.text, queued.attachments)
-    if (this.model.items[before]?.kind !== 'user' && queued.draft) this.onDraft?.(queued.draft)
+    const turn = this.prompt(next.text, next.attachments)
+    if (this.model.items[before]?.kind !== 'user') {
+      this.queue.unshift(next)
+      this.returnQueued()
+    }
     await turn
   }
 
   /** A turn that did not end normally never sends the next message. */
   private returnQueued() {
-    const { queued } = this
-    if (!queued) return
-    this.queued = undefined
-    const returned = queued.draft && this.onDraft
-    returned?.(queued.draft!)
-    if (!this.lifetime.signal.aborted) this.model.put({ kind: 'notice', id: this.model.nextId, text: returned
-      ? l10n.t('The queued message was not sent. It is back in the input box.') : l10n.t('Queued request canceled.') })
+    const queue = this.queue.splice(0)
+    if (!queue.length) return
+    const drafts = this.onDraft ? queue.flatMap(m => m.draft ?? []) : []
+    // Each one goes in front of the text in the input box.
+    for (const draft of [...drafts].reverse()) this.onDraft!(draft)
+    if (!this.lifetime.signal.aborted) this.model.put({ kind: 'notice', id: this.model.nextId, text: drafts.length > 1
+      ? l10n.t('The queued messages were not sent. They are back in the input box.') : drafts.length
+        ? l10n.t('The queued message was not sent. It is back in the input box.') : l10n.t('Queued request canceled.') })
   }
 
-  /** Takes the queued message back, or sends it into the running turn. */
-  async unqueue(now = false) {
-    const { queued } = this
+  /** Takes a queued message back, or sends it into the running turn. */
+  async unqueue(id: string, now = false) {
+    const queued = this.queue.find(m => m.id === id)
     if (!queued || this.lifetime.signal.aborted) return
-    this.queued = undefined
+    this.queue = this.queue.filter(m => m !== queued)
     if (now) {
       if (!await this.interject(queued.text, queued.attachments, queued.draft) && queued.draft) this.onDraft?.(queued.draft)
     } else if (queued.draft) this.onDraft?.(queued.draft)
@@ -702,9 +730,12 @@ export class Session {
       ...(toolKind === 'execute' && { command: input.command ?? title, about: input.about ?? call?.about }),
       ...(plan && { plan: toolInput({ plan }).planTitle }),
       options: options.map(({ optionId, kind, name }) => ({ optionId, kind, name })) }
+    this.inputs.set(item.id, { sent: p.toolCall.rawInput })
     return this.open<RequestPermissionResponse>(item, signal, index => {
       const selected = typeof index === 'number' ? item.options[index] : undefined
       if (index !== undefined && !selected) return
+      const edited = selected?.kind === 'allow_once' && this.inputs.get(item.id)?.edited
+      this.inputs.delete(item.id)
       // The adapter can publish the new mode immediately upon receiving the reply.
       const target = selected && targets.get(selected.optionId)
       if (target) {
@@ -717,7 +748,8 @@ export class Session {
         } }
       }
       return { item: { ...item, resolved: selected?.optionId ?? '' },
-        value: selected ? { outcome: { outcome: 'selected', optionId: selected.optionId } } : cancelled }
+        // esbuild.mjs lets the Claude adapter read this.
+        value: selected ? { outcome: { outcome: 'selected', optionId: selected.optionId }, ...(edited && { _meta: { 'chaomao/input': edited } }) } : cancelled }
     })
   }
 
@@ -727,6 +759,46 @@ export class Session {
     if (item?.kind !== 'permission' || !item.options[index]) return
     if (item.options[index].kind === 'allow_always' && !answersPlan(item.options[index].optionId) && !await confirmAlways?.()) return
     this.pending.get(id)?.(index)
+  }
+
+  /** The changes that an open request asks for. */
+  proposal(id: string) {
+    const item = this.model.items[Number(id)]
+    if (item?.kind !== 'permission' || !this.pending.has(id) || !item.options.some(o => o.kind === 'allow_once')) return
+    const tool = item.tool === undefined ? undefined : this.model.items[Number(item.tool)]
+    const diffs = tool?.kind === 'tool' ? tool.diffs?.flatMap(({ diffId }) => this.model.diffs.get(diffId) ?? []) : undefined
+    const input = this.inputs.get(id)?.sent
+    if (diffs?.length) return { diffs, all: !!input && typeof input === 'object' && 'replace_all' in input && input.replace_all === true }
+  }
+
+  /** Marks a request whose change the user edits. */
+  reviewing(id: string, reviewing: boolean) {
+    const item = this.model.items[Number(id)]
+    if (item?.kind === 'permission' && !!item.reviewing !== reviewing) this.model.put({ ...item, reviewing })
+  }
+
+  /** Allows a change as the user has edited it. An agent that cannot take the new text finds it already saved by `save`. */
+  async allowEdited(id: string, edits: FileEdit[], save: () => Promise<void>) {
+    const item = this.model.items[Number(id)]
+    if (this.pending.keys().next().value !== id || item?.kind !== 'permission') return false
+    const input = this.inputs.get(id)
+    const edited = edits.length === 1 && input && this.spec?.editInput?.(input.sent, edits[0])
+    if (edited) {
+      input.edited = edited
+      this.pending.get(id)?.(item.options.findIndex(o => o.kind === 'allow_once'))
+      return true
+    }
+    if (!item.options.some(o => o.kind === 'reject_once')) return false
+    await save()
+    // The next command must not get the credit for these changes.
+    void this.tree?.changes()
+    const step = this.model.nextId
+    this.model.put({ kind: 'tool', id: step, toolKind: 'edit', title: l10n.t('Edited by you'), status: 'completed', locations: [] })
+    this.model.attach(Number(step), edits.map(({ path, before, after }) => ({ path, oldText: before, newText: after })))
+    const patch = edits.map(({ path, before, after }) => createTwoFilesPatch(path, path, before, after, '', '', { context: 2 })).join('\n')
+    await this.redirect(id, l10n.t('I changed your edit and saved my version. Do not make your edit again. Read the files before you change them again: {0}',
+      edits.map(({ path }) => path).join(', ')) + (patch.length <= 8000 ? '\n\n```diff\n' + patch + '\n```' : ''))
+    return true
   }
 
   /** Declines a request and tells the agent what to do instead. */
@@ -769,8 +841,8 @@ export class Session {
   }
 
   enqueue(text: string, attachments?: PromptAttachments, draft?: Draft) {
-    if (!this.running || this.hasQueuedPrompt || (this.status === 'permission' && !this.turn && !this.cliTurn)) return false
-    this.queued = { text, attachments, draft }
+    if (!this.running || this.queue.length >= queueLimit || (this.status === 'permission' && !this.turn && !this.cliTurn)) return false
+    this.queue.push({ id: randomUUID(), text, attachments, draft })
     this.change()
     return true
   }

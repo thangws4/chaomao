@@ -27,6 +27,8 @@ for (const branch of ['claude', 'codex', 'agy', 'ui']) {
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const reply = (id, result) => send({ id, result })
 const routing = process.env.FAKE_ROUTING
+const pastId = process.env.FAKE_HISTORY
+let pastTitle = 'Earlier'
 const provider = process.env.FAKE_SETTINGS ??
   (process.env.CODEX_PATH ? 'codex' : process.env.CLAUDE_CODE_EXECUTABLE ? 'claude' : 'antigravity')
 const mcp = routing && provider !== 'antigravity'
@@ -44,7 +46,7 @@ if (permission && startup === 'missing') {
 const models = [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }]
 if (permission && provider === 'claude') models.push({ value: 'compatible', name: 'Auto-compatible' })
 let model = 'small', level = effort?.currentValue, mode = permission?.currentValue
-let server, notices, suggests, cursors, prompts = 0
+let server, notices, suggests, compacts, cursors, prompts = 0
 let sessionId, pending, safe = false, onResponse
 const config = () => [{ id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: model,
   options: [{ group: 'test', name: 'Test', options: models }] },
@@ -66,10 +68,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     const client = params.clientCapabilities
     notices = client.session?.notices != null
     suggests = client.session?.promptSuggestions != null
+    compacts = client.session?.compaction != null
     if (Object.keys(client).some(key => key !== 'session' && key !== 'elicitation') ||
-      (client.session && Object.keys(client.session).some(key => !['notices', 'promptSuggestions', 'cursors'].includes(key)))) process.exit(2)
+      (client.session && Object.keys(client.session).some(key => !['notices', 'compaction', 'promptSuggestions', 'cursors'].includes(key)))) process.exit(2)
     cursors = client.session?.cursors != null
     if (cursors || provider === 'antigravity') load[0].result.agentCapabilities.sessionCapabilities = { ...load[0].result.agentCapabilities.sessionCapabilities, fork: {} }
+    if (pastId) Object.assign(load[0].result.agentCapabilities.sessionCapabilities, { title: {}, delete: {} })
     if (mcp) load[0].result.agentCapabilities.mcpCapabilities.acp = true
     if (steerable) load[0].result._meta = { ...load[0].result._meta, steering: { supported: true } }
     reply(id, load[0].result)
@@ -84,6 +88,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       continue
     }
     await gate('startup')
+    if (process.env.FAKE_META) appendFileSync(process.env.FAKE_META, JSON.stringify([method, params.sessionId, params._meta]) + '\n')
     server = params.mcpServers[0]
     if (server && (!mcp || server.type !== 'acp')) process.exit(25)
     if (routing) appendFileSync(routing, JSON.stringify({ method, provider, load: params.sessionId, tools: !!server,
@@ -99,6 +104,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (sessionId !== 'fake-901' && sessionId !== 'fake-903') {
         for (const m of load) if (m.method === 'session/update') update(m.params.update)
+        // Like the adapter: a client without the compaction contract gets the summary as a message of the user.
+        if (process.env.FAKE_COMPACTED) update(compacts
+          ? { sessionUpdate: 'compaction_update', compactionId: 'summary', status: 'completed', summary: [{ type: 'text', text: 'Earlier work' }] }
+          : { sessionUpdate: 'user_message_chunk', messageId: 'summary', content: { type: 'text', text: 'This session is being continued. Earlier work' } })
       }
       if (['fake-901', 'fake-903', 'fake-904'].includes(sessionId)) {
         send({ id, error: { code: -32002, message: 'Resource not found',
@@ -165,6 +174,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       level = params.value
     } else process.exit(11)
     reply(id, { configOptions: config() })
+  } else if (method === 'session/set_title' || method === 'session/delete') {
+    if (!pastId || params.sessionId !== pastId || !pastTitle) {
+      send({ id, error: { code: -32002, message: 'Session not found' } })
+      continue
+    }
+    pastTitle = method === 'session/delete' ? '' : params.title
+    reply(id, pastTitle ? { title: pastTitle } : {})
   } else if (method === 'session/list') {
     const past = process.env.READER_CAPTURE ? [
       ['Fix the countdown and check edge cases', 0], ['Review the release package', 0], ['Update account sidebar spacing', 1],
@@ -172,6 +188,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       ['Render Gantt charts', 4], ['Restore sessions after reload', 40]
     ].map(([title, days], i) => ({ sessionId: 'fake-90' + (5 + i), cwd: process.cwd(), title,
       updatedAt: new Date(new Date().setHours(0, i, 0, 0) - days * 864e5).toISOString() })) : []
+    if (pastId && pastTitle && pastId !== sessionId) past.push({ sessionId: pastId, cwd: process.cwd(), title: pastTitle })
     reply(id, { sessions: [{ sessionId, cwd: process.cwd(), title: 'History' }, ...past,
       { sessionId: 'fake-0', cwd: resolve('..'), title: 'Outside' }] })
   } else if (method === 'session/prompt') {

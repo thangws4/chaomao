@@ -1,13 +1,15 @@
 import { randomBytes } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
-import { l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { basename, dirname, join, resolve } from 'node:path'
+import { commands, l10n, Uri, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type ProviderId } from '../core/types'
 import { runningAgents } from './birds'
 import type { Segment } from './conversation'
-import type { ChatItem } from './model'
+import type { ChatItem, ToolDiff } from './model'
 import { project } from './patch'
 import { displayText } from './preview'
 import type { Session } from './session'
+import { settledEdits } from './workingTree'
+import type { FileIcons } from '../ui/fileIcons'
 
 /** One edit in the transcript of a session. `id` and `index` find its diff. */
 export interface Edit { session: Session; id: string; index: number }
@@ -18,7 +20,7 @@ export interface ChangeGroup {
   steps: { note?: string; edits: Row[] }[]
 }
 /** `birds` has the provider of each running agent, and `running` says it in words. */
-export interface ChangesMessage { groups: ChangeGroup[]; empty: string; birds: ProviderId[]; running: string }
+export interface ChangesMessage { files: FileIcons; groups: ChangeGroup[]; empty: string; birds: ProviderId[]; running: string }
 
 const edited = (item: ChatItem) => item.kind === 'tool' && item.status === 'completed' && !!item.diffs?.length
 const line = (text: string) => displayText(text).replace(/\s+/g, ' ').trim().slice(0, 300)
@@ -30,7 +32,7 @@ export function reason(markdown: string) {
   return parts.filter(Boolean).at(-1)?.replace(/:$/, '')
 }
 
-/** Shows in the Explorer which agents run, and what they changed and why. */
+/** Shows in the Explorer which agents run, and what they changed and why, until the change is committed. */
 export class Changes implements WebviewViewProvider {
   private view?: WebviewView
   private groups: ChangeGroup[] = []
@@ -39,8 +41,17 @@ export class Changes implements WebviewViewProvider {
   /** When each group appeared, to put the newest first. */
   private readonly order = new Map<string, number>()
   private key?: string
+  private parts: Parameters<Changes['update']>[0] = []
+  /** All edits by folder and conversation, also the hidden ones. */
+  private all = new Map<string, { cwd: string; edits: (ToolDiff & { row: string })[] }>()
+  /** Edits that the last commit has. */
+  private settled = new Set<string>()
+  private checks = 0
+  /** The number of changes that the buttons of the diff page know. */
+  private count = 0
 
-  constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void) {}
+  constructor(private readonly root: Uri, private readonly open: (edit: Edit, position: string) => void,
+    private readonly icons: (names: string[]) => FileIcons) {}
 
   /** Runs for each piece of a response, so it does the work only when the edits or the running agents differ. */
   update(parts: (Segment & { title?: string })[]) {
@@ -50,7 +61,29 @@ export class Changes implements WebviewViewProvider {
       [id, session.model.items.flatMap(item => edited(item) && item.kind === 'tool' ? item.diffs!.map(d => d.diffId + !!d.rewound) : [])]))
     if (key === this.key) return flown ? this.post() : undefined
     this.key = key
+    this.parts = parts
+    this.build()
+    void this.check()
+  }
+
+  /** Hides what was committed in the meantime. Git tells when to look again. */
+  async check() {
+    const run = ++this.checks
+    const found = await Promise.all([...this.all.values()].map(({ cwd, edits }) =>
+      // Without an answer from Git, the list stays as it is.
+      settledEdits(cwd, edits).catch(() => edits.filter(edit => this.settled.has(edit.row)))))
+    // A newer check knows more.
+    if (run !== this.checks) return
+    const settled = new Set(found.flat().map(edit => edit.row))
+    if (settled.size === this.settled.size && [...settled].every(row => this.settled.has(row))) return
+    this.settled = settled
+    this.build()
+  }
+
+  private build() {
+    const { parts } = this
     this.edits = new Map()
+    this.all = new Map()
     const seen = new Set<string>()
     this.groups = parts.flatMap(part => this.collect(part, seen))
     for (const { key } of this.groups) if (!this.order.has(key)) this.order.set(key, this.order.size)
@@ -60,7 +93,8 @@ export class Changes implements WebviewViewProvider {
 
   /** `seen` has the changes of the earlier parts. A fork repeats those of its original. */
   private collect({ id: part, account: { provider }, session, title: task }: Segment & { title?: string }, seen: Set<string>) {
-    const groups: ChangeGroup[] = [], own: string[] = []
+    const groups: ChangeGroup[] = [], own: string[] = [], all: (ToolDiff & { row: string })[] = []
+    this.all.set(part, { cwd: session.cwd, edits: all })
     let request = '', turn = '', note: string | undefined
     for (const item of session.model.items) {
       if (item.kind === 'user') {
@@ -71,11 +105,13 @@ export class Changes implements WebviewViewProvider {
       if (!edited(item)) continue
       const visible = project(item, session.cwd)
       if (visible.kind !== 'tool' || !visible.diffs) continue
-      const diffs = [...visible.diffs.entries()].filter(([, { path, diffId, rewound }]) => {
+      const diffs = [...visible.diffs.entries()].filter(([index, { path, diffId, rewound }]) => {
         const diff = session.model.diffs.get(diffId)
         const same = JSON.stringify([provider, session.cwd, request, path, diff?.oldText, diff?.newText])
         own.push(same)
-        return !rewound && !seen.has(same)
+        const row = [part, item.id, index].join('/')
+        if (diff) all.push({ row, path: resolve(session.cwd, path), oldText: diff.oldText, newText: diff.newText })
+        return !rewound && !seen.has(same) && !this.settled.has(row)
       })
       if (!diffs.length) continue
       const key = part + '/' + turn
@@ -113,14 +149,39 @@ export class Changes implements WebviewViewProvider {
     return groups
   }
 
-  private post() {
+  /** The changes from top to bottom of the list. */
+  private get rows() { return this.groups.flatMap(g => g.steps).flatMap(s => s.edits) }
+
+  /** Opens the change after or before `from` in the list. After the last one comes the first. */
+  step(from: Edit | undefined, by: 1 | -1) {
+    const { rows } = this
+    const at = rows.findIndex(({ key }) => {
+      const edit = this.edits.get(key)
+      return edit?.session === from?.session && edit?.id === from?.id && edit?.index === from?.index
+    })
+    // A change that is committed now has no place in the list.
+    const next = at < 0 ? (by > 0 ? 0 : rows.length - 1) : (at + by + rows.length) % rows.length
+    if (next !== at) this.show(rows[next]?.key)
+  }
+
+  private show(key?: string) {
+    const { rows } = this
+    const edit = key !== undefined && this.edits.get(key)
+    if (edit) this.open(edit, rows.length > 1 ? ` (${rows.findIndex(row => row.key === key) + 1}/${rows.length})` : '')
+  }
+
+  post() {
+    const { rows } = this
+    if (rows.length !== this.count) {
+      this.count = rows.length
+      void commands.executeCommand('setContext', 'agentAccounts.changes', rows.length)
+    }
     if (!this.view) return
-    const rows = this.groups.flatMap(g => g.steps).flatMap(s => s.edits)
     const sum = (key: 'added' | 'removed') => rows.reduce((n, row) => n + row[key], 0)
     this.view.description = rows.length ? `AI Diff +${sum('added')} −${sum('removed')}` : ''
     const running = [...new Set(this.birds)].map(id => `${providerNames[id]} × ${this.birds.filter(b => b === id).length}`).join(' · ')
-    void this.view.webview.postMessage({ groups: this.groups, birds: this.birds, running: running || l10n.t('No agents running'),
-      empty: l10n.t('No AI changes in the open conversations.') } satisfies ChangesMessage)
+    void this.view.webview.postMessage({ files: this.icons(rows.map(row => row.name)), groups: this.groups, birds: this.birds, running: running || l10n.t('No agents running'),
+      empty: l10n.t('No uncommitted AI changes in the open conversations.') } satisfies ChangesMessage)
   }
 
   resolveWebviewView(view: WebviewView) {
@@ -130,15 +191,14 @@ export class Changes implements WebviewViewProvider {
     // The page starts again each time the view is shown, and then asks for the changes.
     webview.onDidReceiveMessage((message: unknown) => {
       if (message === 'ready') return this.post()
-      const edit = typeof message === 'string' && this.edits.get(message)
-      if (edit) this.open(edit)
+      if (typeof message === 'string') this.show(message)
     })
     view.onDidDispose(() => { if (this.view === view) this.view = undefined })
     const resource = (file: string) => webview.asWebviewUri(Uri.joinPath(dist, file))
     const nonce = randomBytes(24).toString('base64')
     webview.html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
 <link rel="stylesheet" href="${resource('changes.css')}"></head>
 <body><script nonce="${nonce}" src="${resource('changes.js')}"></script></body></html>`
   }

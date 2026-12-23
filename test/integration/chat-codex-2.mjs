@@ -9,7 +9,12 @@ export async function run({ contexts, evaluate, until }) {
   assert.ok(chat && sidebar, 'Thiếu chat hoặc sidebar Codex')
   const body = 'document.body.innerText'
   const ready = body + '.includes("Ready")'
-  await until(ready + ' && ' + body + '.includes("Read-only")', 'Codex chưa ở chế độ chỉ đọc', chat)
+  // A new conversation starts in Auto.
+  await until(ready + ' && !!document.querySelector(".mode-chip:enabled")', 'Codex chưa sẵn sàng', chat)
+  await evaluate('document.querySelector(".mode-chip").click()', chat)
+  await until('!!document.querySelector(\'#settings-list [title="Read-only"]\')', 'Thiếu chế độ chỉ đọc', chat)
+  await evaluate('document.querySelector(\'#settings-list [title="Read-only"]\').click()', chat)
+  await until(ready + ' && document.querySelector(".mode-chip span")?.textContent === "Read-only"', 'Codex chưa ở chế độ chỉ đọc', chat)
   const submit = text => evaluate(`(() => {
     const input = document.querySelector('textarea')
     input.value = ${JSON.stringify(text)}

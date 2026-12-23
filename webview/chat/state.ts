@@ -1,8 +1,8 @@
 import { commandQuery } from '../../src/chat/commands'
 import type { ChatItem } from '../../src/chat/model'
 import type { Answer } from '../../src/chat/validation'
-import type { PlanComment, PluginsView } from '../../src/chat/ui/protocol'
-import { applyPatch, type AgentDetail, type AgentNode, type Attachment, type FileAttachment, type HistoryEntry, type HostMessage, type Tab } from '../../src/chat/protocol'
+import type { Place, PlanComment, PluginsView } from '../../src/chat/ui/protocol'
+import { applyPatch, type AgentDetail, type AgentNode, type Attachment, type ClientMessage, type FileAttachment, type HistoryEntry, type HostMessage, type Tab } from '../../src/chat/protocol'
 
 import { busy, Clocks, lastItem, pageSize } from './reader'
 
@@ -34,13 +34,19 @@ export class Conversation {
   clocks = new Clocks()
   foldRevision = 0
   folds = new Map<string, boolean>()
+  /** The number of items when the user left the newest message, or the end of an older page. */
   anchor?: number
+  /** The list ends at `anchor`. If not, new messages still join it. */
+  paged = false
   scroll = 0
   target?: string
   remind = false
   items: ChatItem[] = []
   text = ''
   attachments: Attachment[] = []
+  /** The file that the editor shows, and the one that the user left out. */
+  open?: FileAttachment
+  hidden?: string
   files?: { query: string; files: FileAttachment[] }
   entries?: HistoryEntry[]
   pending?: { length: number; attachments: number }
@@ -56,12 +62,18 @@ export class Conversation {
   error: '' | 'limit' | 'tooLong' | 'invalidImage' | 'unsupported' | 'unknownCommand' | 'busyCommand' = ''
   reading = false
   announcement?: ChatItem
+
+  /** Shows the page that ends at an item, or follows the newest message. */
+  page(end?: number) {
+    this.paged = end !== undefined && end < this.items.length
+    this.anchor = end
+  }
 }
 
 /** Scrolls to an element of an item, also if its page is not shown. */
 export function reveal(session: Conversation, id: string, target: string) {
-  const position = Number(id), end = session.anchor ?? session.items.length
-  if (position < end - pageSize || position >= end) session.anchor = Math.min(session.items.length, position + pageSize)
+  const position = Number(id), { length } = session.items, end = session.anchor ?? length
+  if (position < end - pageSize || position >= (session.paged ? end : length)) session.page(Math.min(length, position + pageSize))
   session.target = target
 }
 
@@ -69,11 +81,27 @@ export class ChatState {
   tabs: Tab[] = []
   active = ''
   enterToSend = true
+  where: Place = 'side'
+  private readonly saved = new WeakMap<Conversation, { text: string; attachments: Attachment[]; remind: boolean }>()
   readonly sessions = new Map<string, Conversation>()
+
+  // VS Code can close a panel without giving it time to reply.
+  sync(send: (message: ClientMessage) => void) {
+    for (const { id: tab } of this.tabs) {
+      const session = this.sessions.get(tab)!
+      const { text, attachments, remind } = session
+      const last = this.saved.get(session)
+      if (last ? last.text === text && last.attachments === attachments && last.remind === remind : !text && !attachments.length) continue
+      this.saved.set(session, { text, attachments, remind })
+      // Do not send images again on each keystroke.
+      send({ type: 'compose', tab, text, remind, ...(last?.attachments !== attachments && { attachments }) })
+    }
+  }
 
   receive(message: Exclude<HostMessage, { type: 'image' | 'paths' | 'diagram:asset' | 'plan' }>) {
     if (message.type === 'settings') {
       this.enterToSend = message.enterToSend
+      this.where = message.where
     } else if (message.type === 'patch' || message.type === 'snapshot') {
       const previous = this.tabs
       this.tabs = message.tabs
@@ -96,7 +124,7 @@ export class ChatState {
           session.entries = session.files = session.pending = session.panel = session.agent = session.map = session.plugins = undefined
           session.steers.clear()
           session.route = tab.route
-          session.anchor = undefined
+          session.page()
           session.folds.clear()
         }
         const segments = tab.segments ?? [{ id: tab.id, label: tab.label }]
@@ -152,7 +180,7 @@ export class ChatState {
       this.sessions.get(owner?.id ?? message.tab)?.comments.set(message.tab + ':' + message.id, message.comments)
     } else {
       const target = this.tabs.find(t => t.route === message.tab || (t.id === message.tab &&
-        (message.type === 'selection' || message.type === 'reveal' || message.type === 'draft' || !t.route)))
+        (message.type === 'selection' || message.type === 'editor' || message.type === 'reveal' || message.type === 'draft' || !t.route)))
       const session = target && this.sessions.get(target.id)
       if (!session) return
       switch (message.type) {
@@ -167,7 +195,7 @@ export class ChatState {
           if (target.jobs?.some(job => job.id === message.part)) { session.branch = message.part; break }
           const start = session.items.find(item => item.kind === 'notice' && item.boundary && source(item, '').tab === message.part)
           if (!start) break
-          session.anchor = Math.min(session.items.length, Number(start.id) + pageSize)
+          session.page(Math.min(session.items.length, Number(start.id) + pageSize))
           session.target = 'item-' + start.id
           break
         }
@@ -178,8 +206,12 @@ export class ChatState {
           const text = [session.text, message.text].filter(Boolean).join('\n')
           if (text.length > 100000) session.error = 'tooLong'
           else { session.text = text; session.focus = true }
+          const files = (message.files ?? []).filter(file => !session.attachments.some(a => a.type === 'file' && fileName(a) === fileName(file)))
+          session.attachments = [...session.attachments, ...files]
+          if (session.attachments.length > 16) session.error = 'limit'
           break
         }
+        case 'editor': session.open = message.file; break
         case 'draft': {
           // Text that is being sent stays in front, because an accepted message removes it from there.
           const parts = session.pending ? [session.text, message.text] : [message.text, session.text]
@@ -199,6 +231,7 @@ export class ChatState {
             session.attachments = session.attachments.slice(session.pending.attachments)
             session.remind = false
             session.error = ''
+            session.page()
           }
           if (message.unknownCommand) session.error = 'unknownCommand'
           session.pending = undefined

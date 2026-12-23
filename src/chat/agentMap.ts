@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { realFolder } from '../core/safePath'
 import type { Account, ProviderId } from '../core/types'
-import { agentCommand, codexHomes, redirect } from './agentCommand'
+import { agentCommand, agentHomes, expand, redirect } from './agentCommand'
 import { ClaudeLog, CodexLog, tail, type Step } from './agentLogs'
 import type { Work } from './agents'
 import type { Job, Segment } from './conversation'
@@ -54,9 +54,21 @@ export class AgentMap {
   }
 
   private label(provider: ProviderId, home?: string) {
-    const account = this.accounts().find(a => a.provider === provider && (home === undefined || home === join(homedir(), '.' + provider)
-      ? a.isSystemDefault : a.homeDir === home))
+    const account = this.accounts().find(a => a.provider === provider && (a.homeDir ?? join(homedir(), '.' + provider)) === home)
     return account && display(account.label)
+  }
+
+  /** The account folders that a command can use. An agent of the same provider inherits that of the session. */
+  private homes(command: string, provider: ProviderId) {
+    const { account } = this.part
+    const normal = (provider === account.provider && account.homeDir) || join(homedir(), '.' + provider)
+    return provider === 'antigravity' ? [normal] : agentHomes(command, provider, normal)
+  }
+
+  /** Says nothing if the command uses several accounts or one that is not known here. */
+  private user(command: string, provider: ProviderId) {
+    const homes = this.homes(command, provider)
+    return homes.length === 1 ? this.label(provider, homes[0]) : undefined
   }
 
   private async build(jobs: Job[]) {
@@ -88,7 +100,7 @@ export class AgentMap {
       const cli = task.command ? agentCommand(task.command) : undefined
       const output = async () => {
         const own = task.output && basename(task.output) === id + '.output' ? await tail(task.output) : undefined
-        const file = own ? undefined : task.command && redirect(task.command)
+        const file = own ? undefined : task.command && redirect(expand(task.command))
         return own || (file ? await tail(file, startedAt - 1000) : undefined)
       }
       const found = runs.get(id) ?? []
@@ -96,7 +108,7 @@ export class AgentMap {
       add({ command: task.command, output, prompt: main?.log.prompt, steps: main?.log.steps ?? [], run: main?.log.id,
         node: { ...node, ...(cli && { kind: found.length > 1 ? 'command' as const : 'agent' as const, provider: cli.provider,
           model: main?.log.model ?? cli.model, effort: main?.log.effort ?? cli.effort, tokens: main?.log.tokens,
-          account: cli.provider === 'claude' ? display(account.label) : this.label(cli.provider, main?.home) }) } })
+          account: main ? this.label('codex', main.home) : this.user(task.command!, cli.provider) }) } })
       if (!main) {
         for (const { log, home } of found) add({ steps: log.steps, prompt: log.prompt, run: log.id, node: {
           id: log.id!, parent: found.some(r => r.log.id === log.parent) ? log.parent : id, kind: 'agent', provider: 'codex',
@@ -149,7 +161,8 @@ export class AgentMap {
     const from = task.startedAt - 2000, to = (task.endedAt ?? Date.now()) + 2000
     const found: { log: CodexLog; home: string }[] = []
     const { cwd } = this.part.session, folder = await realFolder(cwd)
-    for (const home of codexHomes(task.command!)) {
+    const command = expand(task.command!)
+    for (const home of this.homes(command, 'codex')) {
       const day = new Date(from)
       day.setHours(12, 0, 0, 0)
       for (let i = 0; i < 3 && new Date(day).setHours(0, 0, 0, 0) <= to; i++, day.setDate(day.getDate() + 1)) {
@@ -163,7 +176,7 @@ export class AgentMap {
           if (!log) this.codex.set(path, log = new CodexLog(path))
           await log.update()
           // Only non-interactive runs in this folder can belong to the command.
-          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && task.command!.includes(log.cwd)))) continue
+          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && command.includes(log.cwd)))) continue
           claimed.add(path)
           found.push({ log, home })
         }

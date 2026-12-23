@@ -17,6 +17,7 @@ function schedule(interval?: string): GanttDatabase {
 it('bounds custom Gantt ticks across the resolved domain, including zero-duration milestones', () => {
   expect(withinGanttBudget(schedule())).toBe(true)
   expect(withinGanttBudget(schedule('1day'))).toBe(true)
+  expect(withinGanttBudget(schedule('1week'))).toBe(true)
   expect(withinGanttBudget(schedule('1hour'))).toBe(false)
   expect(withinGanttBudget(schedule('100week'))).toBe(false)
 })

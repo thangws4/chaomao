@@ -1,8 +1,9 @@
 import { commandList, commandQuery, route } from '../../src/chat/commands'
 import { chatStrings } from '../../src/chat/strings'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { agents, type LaunchSpec } from '../../src/chat/agents'
 import { displayText } from '../../src/chat/preview'
@@ -20,6 +21,7 @@ it('giữ nguyên câu thường, code, markdown, slash command và đường d�
   const cwd = join(home, 'work')
   const text = [
     'The basic idea is simple; the token expires.', 'const apiKey = loadKey(); monkey = 3',
+    '$x^2$ và \\(x_i\\)', '$$\n\\frac{1}{2}\n$$', '\\[a+b\\]',
     'Run /help, or a / b, see </div>', 'x = a // 2', '[docs](https://example.test/a/b) src/foo/bar',
     join(cwd, 'src', 'index.ts'), join(other, 'test.ts')
   ].join('\n')
@@ -49,6 +51,22 @@ const tab = randomUUID()
 const file = { type: 'file', path: 'src/a.ts', range: { start: 1, end: 2 } } as const
 const image = { type: 'image', mimeType: 'image/png', data: 'YQ==' } as const
 
+it('chỉ nhận vị trí hợp lệ và kiểm tra cả tệp trong bản nháp khi chuyển chat', () => {
+  const draft = { type: 'compose', tab, text: '', remind: false }
+  for (const m of [
+    ...['editor', 'window', 'side'].map(where => ({ type: 'place', tab, where })),
+    draft, { ...draft, attachments: [] }, { ...draft, attachments: [file, image] }
+  ]) {
+    expect(validate(m)).toBe(true)
+    expect(validate({ ...m, tab: 'fake-1' })).toBe(false)
+    expect(validate({ ...m, extra: true })).toBe(false)
+  }
+  for (const where of [undefined, 'sidebar', ['window'], 1]) expect(validate({ type: 'place', tab, where })).toBe(false)
+  for (const change of [{ text: 'x'.repeat(100001) }, { remind: 1 }, { attachments: null },
+    { attachments: [{ ...file, path: '/outside' }] }, { attachments: [{ ...image, data: '====' }] },
+    { attachments: [{ ...file, extra: true }] }]) expect(validate({ ...draft, ...change })).toBe(false)
+})
+
 it('giới hạn từng message UI và từ chối khóa thừa kể cả trong tệp và ảnh', () => {
   expect(validate({ type: 'focus', focused: 'false' })).toBe(false)
   const valid: ClientMessage[] = [
@@ -58,6 +76,9 @@ it('giới hạn từng message UI và từ chối khóa thừa kể cả trong 
     { type: 'runTask', tab, id: randomUUID(), account: randomUUID(), value: { title: 'Test', task: 'Read' }, access: 'read' },
     { type: 'prompt', tab, text: 'hi', handoff: 'excerpt' },
     { type: 'openDiff', tab, id: '3', index: 1 }, { type: 'files', tab, query: '' },
+    { type: 'cloud', tab }, { type: 'write', tab, text: '', dictate: true }, { type: 'review', tab, id: '3' },
+    { type: 'prompt', tab, text: 'hi', attachments: [{ ...file, open: true }] },
+    { type: 'manage', tab, id: randomUUID() },
     { type: 'insert', tab, text: 'line' }, { type: 'history', tab }, { type: 'load', tab, id: randomUUID() },
     { type: 'prompt', tab, text: '', attachments: [file, image] }, { type: 'enqueue', tab, text: 'later', attachments: [image] }
   ]
@@ -72,10 +93,12 @@ it('giới hạn từng message UI và từ chối khóa thừa kể cả trong 
     { type: 'openDiff', id: '3', index: -1 }, { type: 'openDiff', id: '-1', index: 0 },
     { type: 'setMode', mode: 'a\nb' }, { type: 'setOption', id: 'model', value: {} },
     { type: 'files', query: 'x'.repeat(257) }, { type: 'insert', text: 'x'.repeat(100001) },
+    { type: 'write', text: 'x'.repeat(100001), dictate: false }, { type: 'write', text: 'x' }, { type: 'review', id: '-1' },
+    { type: 'manage', id: 'fake-1' }, { type: 'manage', id: randomUUID(), action: 'delete' },
     { type: 'load', id: 'fake-1' }, { type: 'history', cwd: home }
   ]) expect(validate({ tab, ...m })).toBe(false)
   const prompt = (attachments: unknown) => validate({ type: 'prompt', tab, text: 'hi', attachments })
-  for (const a of [null, { ...file, path: '../outside' }, { ...file, path: '/etc/test' }, { ...file, path: 'C:\\outside' },
+  for (const a of [null, { ...file, open: false }, { type: 'file', path: 'a', key: randomUUID(), open: true }, { ...image, open: true }, { ...file, path: '../outside' }, { ...file, path: '/etc/test' }, { ...file, path: 'C:\\outside' },
     { ...file, uri: 'file://forged' }, { ...file, range: { start: 3, end: 1 } },
     { ...file, range: { start: 1, end: 2, cwd: home } }, { ...image, mimeType: 'image/svg+xml' },
     { ...image, data: '====' }, { ...image, data: 'x'.repeat(6990508) }, { ...image, url: 'https://example.test' }
@@ -267,6 +290,28 @@ it('chỉ cho phép mode và model đã quảng bá, cập nhật context và l�
   expect((await s.list()).map(r => r.title)).toEqual(['History'])
 }))
 
+it('đổi tên và xóa đúng phiên qua ACP khi rảnh và còn kết nối', () => fake(async s => {
+  expect(await s.rename('fake-8', 'Mới')).toBe(true)
+  expect((await s.list()).map(r => r.title)).toEqual(['History', 'Mới'])
+  expect(await s.remove(s.sessionId!)).toBe(false)
+  expect(s.send('wait')).toBe(true)
+  expect(await s.rename('fake-8', 'Bận')).toBe(false)
+  expect(await s.remove('fake-8')).toBe(false)
+  await s.cancel()
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  expect(await s.remove('fake-8')).toBe(true)
+  expect((await s.list()).map(r => r.title)).toEqual(['History'])
+  await expect(s.rename('fake-8', 'Mất')).rejects.toThrow()
+  await s.dispose()
+  expect(await s.rename('fake-8', 'Đóng')).toBe(false)
+  expect(await s.remove('fake-8')).toBe(false)
+}, { env: { FAKE_HISTORY: 'fake-8' } }))
+
+it('không đổi tên hay xóa nếu CLI không công bố khả năng tương ứng', () => fake(async s => {
+  expect(await s.rename('fake-8', 'Mới')).toBe(false)
+  expect(await s.remove('fake-8')).toBe(false)
+}))
+
 it.skipIf(process.platform === 'win32')('lists earlier sessions of a folder that was opened through a link', async () => {
   const link = join(home, 'linked-project')
   await symlink(home, link)
@@ -320,6 +365,15 @@ it.skipIf(process.platform === 'win32')('không tạo resource_link cho symlink 
   await writeFile(join(home, 'outside'), '')
   await symlink(join(home, 'outside'), join(cwd, 'escape'))
   await expect(prepare(cwd, [{ type: 'file', path: 'escape' }], true)).rejects.toThrow()
+  // Only a file that the user picked can be outside, and the webview cannot make up its key.
+  const key = randomUUID(), attachment = { type: 'file', path: 'outside', key } as const
+  const picked = new Map([[key, await realpath(join(home, 'outside'))]])
+  expect((await prepare(cwd, [attachment], true, picked)).blocks).toEqual([
+    { type: 'resource_link', uri: pathToFileURL(picked.get(key)!).href, name: 'outside' }])
+  await expect(prepare(cwd, [{ ...attachment, key: randomUUID() }], true, picked)).rejects.toThrow()
+  const message = { type: 'prompt', tab: randomUUID(), text: '' }
+  expect(validate({ ...message, attachments: [attachment] })).toBe(true)
+  expect(validate({ ...message, attachments: [{ ...attachment, key: '/etc/passwd' }] })).toBe(false)
 })
 
 it('mất tiến trình trong lượt không trở về idle', () => fake(async s => {

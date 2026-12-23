@@ -9,8 +9,8 @@ import { Permission } from './permission'
 import { lastItem, openRequests, type Item } from './reader'
 import type { Conversation } from './state'
 
-function Agent({ item, count }: { item: Item<'subagent'>; count?: number }) {
-  return <span class="agent"><span class="toolbar"><Icon name="organization"/>{t.managed}{count && ' (' + count + ')'} · {item.name}
+function Agent({ item }: { item: Item<'subagent'> }) {
+  return <span class="agent"><span class="toolbar"><Icon name="organization"/>{t.managed} · {item.name}
     <small class={item.state}>{agentStatus(item)}</small></span><span>{item.task}</span></span>
 }
 
@@ -49,24 +49,22 @@ export function Tray({ session, current, redraw, compact }: {
     <div role="status" aria-label={silent || t.status[current.status]} class={running || current.status === 'stopping' ? 'activity' : 'sr'}>
       <Icon name="loading"/>{time && <span class="time" aria-hidden="true">{time} · </span>}<span>{silent || running && task || t.status[current.status]}</span>
     </div>
-    {!!background.length && <ul class="background" aria-label={t.background}>
-      {background.slice(0, 3).map(task => <li key={task.id}>
-        <button class="background-task" title={t.openMap + ' · ' + task.name} onClick={() => map(task.id)}><Glyph name="loading"/>
-          <b>{t.background}</b><span>{task.name}</span><small>{taskTime(task)}</small></button>
-        <StopTask {...{ current, session, redraw }} id={task.id} name={task.name}/></li>)}
-      {background.length > 3 && <li><button class="background-task" onClick={() => map()}>+{background.length - 3}</button></li>}
-    </ul>}
+    {!!background.length && <section class="dock-list background" aria-label={t.background}>
+      <div class="dock-title"><b>{t.background}</b><small>{background.length}</small></div>
+      <ul>{background.map(task => <li key={task.id}>
+        <button class="background-task" title={t.openMap + ' · ' + task.name} onClick={() => map(task.id)}><i class="dot running"/>
+          <span>{task.name}</span><small>{taskTime(task)}</small></button>
+        <StopTask {...{ current, session, redraw }} id={task.id} name={task.name}/></li>)}</ul>
+    </section>}
     <Limit {...{ session, current, redraw }}/>
-    {current.queued && <div class="queue"><Glyph name="clock"/><b>{t.queued}</b><span title={current.queuedText}>{current.queuedText}</span>
-      {current.header.steer && running && <button class="queue-now" title={t.sendNow} aria-label={t.sendNow}
-        onClick={() => send({ type: 'unqueue', tab: current.id, now: true })}><Icon name="arrow-up"/></button>}
-      <button class="queue-edit" title={t.unqueue} aria-label={t.unqueue} onClick={() => send({ type: 'unqueue', tab: current.id, now: false })}><Icon name="edit"/></button></div>}
-    {!!agents.length && <div class="tray">
-      <button class={!compact && active ? 'expanded' : ''} title={t.openMap} onClick={() => map()}>
-        {!compact && active ? <Agent item={active} count={agents.length}/> :
-          <><i class={'dot ' + (active?.state ?? 'idle')}/>{t.subagent} ({agents.length})</>}
-      </button>
-    </div>}
+    {!!current.queue?.length && <section class="dock-list queue" aria-label={t.queued}>
+      <div class="dock-title"><Glyph name="clock"/><b>{t.queued}</b><small>{current.queue.length}</small></div>
+      <ol>{current.queue.map(({ id, text }) => <li key={id}><span title={text}>{text}</span>
+        {current.header.steer && running && <button class="queue-now" title={t.sendNow} aria-label={t.sendNow + ' · ' + text}
+          onClick={() => send({ type: 'unqueue', tab: current.id, id, now: true })}><Icon name="arrow-up"/></button>}
+        <button class="queue-edit" title={t.unqueue} aria-label={t.unqueue + ' · ' + text} onClick={() => send({ type: 'unqueue', tab: current.id, id, now: false })}><Icon name="edit"/></button></li>)}</ol>
+    </section>}
+    {!compact && active && <div class="tray"><button class="expanded" title={t.openMap} onClick={() => map()}><Agent item={active}/></button></div>}
   </>
 }
 

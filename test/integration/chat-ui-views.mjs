@@ -102,7 +102,7 @@ async function checkStream(evaluate, until, frame) {
     const history = Array.from({ length: 296 }, (_, i) => ({
       kind: 'user', id: String(i), attachments: [], get text() { reads++; return 'History' }
     }))
-    let reads = 0
+    let reads = 0, next = 299
     const chunk = { kind: 'assistant', streaming: true, markdown: 'first', id: '298' }
     patch([...history, { kind: 'user', id: '296', attachments: [], text: 'New' },
       { ...edit, id: '297', status: 'in_progress' }, chunk])
@@ -113,6 +113,10 @@ async function checkStream(evaluate, until, frame) {
       append() {
         chunk.markdown += '\\n\\nnext'
         patch([{ ...chunk }])
+      },
+      add(n) {
+        const items = Array.from({ length: n }, () => ({ kind: 'user', id: String(next++), attachments: [], text: 'New ' + next }))
+        patch(items)
       },
       restore() { window.dispatchEvent(new MessageEvent('message', { data: { ...original, patches: [] } })) }
     }
@@ -130,6 +134,23 @@ async function checkStream(evaluate, until, frame) {
   await run(`document.querySelector('${popup} > button').click()`)
   await wait(1050)
   assert.equal(await run('window.stream.reads'), 0, 'Vẽ lại lịch sử khi stream hoặc đồng hồ chạy')
+  // A long conversation keeps growing while the user reads above, and follows again from the end.
+  const main = 'document.querySelector("main")', atEnd = `${main}.scrollHeight - ${main}.clientHeight - ${main}.scrollTop < 24`
+  await run('window.stream.add(20)')
+  await until(atEnd, 'A new message is out of view', frame)
+  await run(`${main}.lastElementChild.style.minHeight = '400px'`)
+  await wait(200)
+  assert.ok(await run(atEnd), 'The end is out of view after the message grew')
+  await run(`${main}.scrollTop -= 200`)
+  await wait(200)
+  const reading = await run(`${main}.scrollTop`)
+  await run('window.stream.add(5)')
+  await until('!!document.querySelector(".jump")', 'No button to the newest message', frame)
+  assert.deepEqual(await run(`[${main}.scrollTop, ${main}.lastElementChild.matches("article")]`), [reading, true], 'The place moved or new messages are hidden')
+  await run(`${main}.scrollTop = ${main}.scrollHeight`)
+  await until('!document.querySelector(".jump")', 'Scrolling to the end does not follow again', frame)
+  await run('window.stream.add(1)')
+  await until(atEnd, 'The conversation does not follow after scrolling to the end', frame)
   await run('window.stream.restore()')
   await until('!!document.querySelector(".request") && !!document.querySelector(".diff")', 'Chưa khôi phục thẻ quyền', frame)
 }

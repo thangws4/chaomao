@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Uri, WebviewView } from 'vscode'
@@ -5,8 +7,10 @@ import { Changes, reason, type ChangesMessage } from '../../src/chat/changes'
 import type { Segment } from '../../src/chat/conversation'
 import { Transcript } from '../../src/chat/model'
 import type { ProviderId } from '../../src/core/types'
+import { home } from './helpers'
 
 vi.mock('vscode', () => ({
+  commands: { executeCommand: vi.fn() },
   l10n: { t: (s: string, ...args: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(args[i])) },
   Uri: { joinPath: () => '' }
 }))
@@ -29,7 +33,7 @@ function part(id: string, provider: ProviderId = 'claude', title?: string) {
 }
 
 function view() {
-  const open = vi.fn(), changes = new Changes({} as Uri, open), postMessage = vi.fn<(m: ChangesMessage) => void>()
+  const open = vi.fn(), changes = new Changes({} as Uri, open, () => ({ names: {}, icons: {}, fonts: {} })), postMessage = vi.fn<(m: ChangesMessage) => void>()
   let send: (m: unknown) => void = () => {}
   const host = { description: '', onDidDispose() {}, webview: { postMessage, asWebviewUri: String,
     onDidReceiveMessage: (f: typeof send) => { send = f } } }
@@ -64,7 +68,7 @@ it('groups finished edits by request and by the reason of the agent', () => {
       { note: 'Update the page', edits: [{ name: 'page.html' }] }] }
   ])
   send(last().groups[2].steps[0].edits[1].key)
-  expect(open).toHaveBeenCalledExactlyOnceWith({ session: main.value.session, id: '3', index: 0 })
+  expect(open).toHaveBeenCalledExactlyOnceWith({ session: main.value.session, id: '3', index: 0 }, ' (4/5)')
   send('main/99/0')
   expect(open).toHaveBeenCalledOnce()
 })
@@ -84,10 +88,35 @@ it('numbers repeated edits across steps and opens each one separately', () => {
   expect(open.mock.calls.map(([edit]) => edit.id)).toEqual(['1', '3'])
 })
 
+it('goes through the changes in the order of the list, also from one that is not listed', () => {
+  const { changes, open } = view(), main = part('main'), { session } = main.value
+  main.user('First')
+  main.edit('a.ts', 'b\n')
+  changes.step(undefined, 1)
+  expect(open).not.toHaveBeenCalled()
+  changes.update([main.value])
+  // The only change is already open.
+  changes.step({ session, id: '1', index: 0 }, 1)
+  expect(open).not.toHaveBeenCalled()
+  main.edit('b.ts', 'b\n')
+  main.user('Second')
+  main.edit('c.ts', 'b\n')
+  changes.update([main.value])
+  // The newest request is on top.
+  const step = (id: string, by: 1 | -1) => {
+    changes.step({ session, id, index: 0 }, by)
+    const [edit, position] = open.mock.lastCall as [{ id: string }, string]
+    return edit.id + position
+  }
+  expect([step('4', 1), step('1', 1), step('2', 1)]).toEqual(['1 (2/3)', '2 (3/3)', '4 (1/3)'])
+  expect([step('4', -1), step('2', -1), step('1', -1)]).toEqual(['2 (3/3)', '1 (2/3)', '4 (1/3)'])
+  expect([step('99', 1), step('99', -1)]).toEqual(['4 (1/3)', '2 (3/3)'])
+})
+
 it('sends the changes when the page is ready and when the edits differ', () => {
   const { changes, postMessage, last, send } = view(), { value, edit, agent } = part('a')
   send('ready')
-  expect(last()).toEqual({ groups: [], empty: expect.any(String), birds: [], running: 'No agents running' })
+  expect(last()).toEqual({ files: { names: {}, icons: {}, fonts: {} }, groups: [], empty: expect.any(String), birds: [], running: 'No agents running' })
   edit('a.ts', 'b\n')
   changes.update([value])
   expect(last().groups[0].title).toBe('Changes without a message')
@@ -110,6 +139,28 @@ it('sends the birds when the running agents differ, and keeps the changes', () =
   changes.update(parts)
   expect(postMessage).toHaveBeenCalledOnce()
   expect(last()).toMatchObject({ birds: ['claude', 'claude', 'codex'], running: 'Claude × 2 · Codex × 1', groups: [{ steps: [{}] }] })
+})
+
+it('drops a request after its commit, and shows it again if the commit is undone', async () => {
+  const folder = mkdtempSync(join(home, 'changes-'))
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: folder, stdio: 'pipe' })
+  const { changes, host, last } = view(), main = part('main')
+  main.value.session = Object.assign(main.session, { cwd: folder }) as unknown as Segment['session']
+  git('init', '-q')
+  git('commit', '-qm', 'empty', '--allow-empty')
+  writeFileSync(join(folder, 'a.ts'), 'b\n')
+  main.user('First')
+  main.edit(join(folder, 'a.ts'), 'b\n')
+  changes.update([main.value])
+  await changes.check()
+  expect(last().groups.map(g => g.title)).toEqual(['First'])
+  git('add', '-A'); git('commit', '-qm', 'a')
+  await changes.check()
+  expect(last().groups).toEqual([])
+  expect(host.description).toBe('')
+  git('reset', '-q', '--soft', 'HEAD~1')
+  await changes.check()
+  expect(last().groups.map(g => g.title)).toEqual(['First'])
 })
 
 it('takes the reason from the last paragraph and skips code', () => {

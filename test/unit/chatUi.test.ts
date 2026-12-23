@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { validate, type Tab } from '../../src/chat/protocol'
 import { target } from '../../webview/chat/links'
-import { ChatState, fileName, imageBytes, trigger } from '../../webview/chat/state'
+import { ChatState, fileName, imageBytes, reveal, trigger } from '../../webview/chat/state'
 
 const tab = randomUUID()
 const tabs: Tab[] = [tab, randomUUID()].map(id => ({
@@ -143,6 +143,22 @@ it('groups sessions by local day, newest first, and filters by title', () => {
   expect(sessionGroups(entries, 'missing', now)).toEqual([])
 })
 
+it('xếp nhóm trước ngày, chỉ hiện phiên lưu trữ khi bật hoặc tìm kiếm', () => {
+  const now = new Date()
+  const entries = [
+    { id: '1', title: 'Now', updatedAt: now.toISOString() },
+    { id: '2', title: 'First', group: 'today' },
+    { id: '3', title: 'Last', group: 'today', updatedAt: now.toISOString() },
+    { id: '4', title: 'Hidden', group: 'Old', archived: true }
+  ]
+  const groups = (query: string, show = false) => sessionGroups(entries, query, now, show)
+    .map(g => [g.name, g.items.map(i => i.entry.id)])
+  expect(groups('  ')).toEqual([['today', ['3', '2']], ['today', ['1']]])
+  expect(groups('', true)).toEqual([['Old', ['4']], ...groups('')])
+  expect(groups(' HIDDEN ')).toEqual([['Old', ['4']]])
+  expect(groups('old')).toEqual([['Old', ['4']]])
+})
+
 it('đo thời gian trực tiếp của các bước song song, bỏ lịch sử và chốt khi dừng', () => {
   const clock = new Clocks()
   const user: ChatItem = { kind: 'user', id: '0', text: 'go', attachments: [] }
@@ -158,4 +174,25 @@ it('đo thời gian trực tiếp của các bước song song, bỏ lịch sử
   expect(clock.elapsed([step, second], 9000)).toBe(4)
   expect(clock.elapsed([step], 9000)).toBe(3)
   expect(clock.elapsed([user], 9000)).toBe(4)
+})
+
+it('hội thoại dài vẫn nhận tin mới khi đọc phía trên, và gửi tin thì về cuối', () => {
+  const store = state(), session = store.sessions.get(tab)!
+  const add = (from: number, n: number) => store.receive({ ...initial, patches: [{ tab, items: Array.from({ length: n }, (_, i) =>
+    ({ kind: 'user' as const, id: String(from + i), text: 'x', attachments: [] })) }] })
+  add(0, 400)
+  // The user scrolled up. This is not a page, so the list still grows.
+  session.anchor = 400
+  add(400, 5)
+  expect(session.paged).toBe(false)
+  reveal(session, '403', 'item-403')
+  expect(session).toMatchObject({ anchor: 400, paged: false })
+  reveal(session, '3', 'item-3')
+  expect(session).toMatchObject({ anchor: 303, paged: true })
+  session.pending = { length: 0, attachments: 0 }
+  store.receive({ type: 'submitted', tab, accepted: false })
+  expect(session.anchor).toBe(303)
+  session.pending = { length: 0, attachments: 0 }
+  store.receive({ type: 'submitted', tab, accepted: true })
+  expect(session).toMatchObject({ anchor: undefined, paged: false })
 })

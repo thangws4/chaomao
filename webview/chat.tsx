@@ -3,7 +3,7 @@ import { Worker } from './chat/routing'
 import { reportFocus } from './focus'
 import { render } from 'preact'
 import type { HostMessage } from '../src/chat/protocol'
-import { localize, send, t } from './chat/common'
+import { localize, rememberPlace, send, t } from './chat/common'
 import { ChatState } from './chat/state'
 import { Header, Tabs } from './chat/header'
 import { Timeline } from './chat/timeline'
@@ -13,6 +13,7 @@ import './chat.css'
 import './action-menu.css'
 
 const state = new ChatState()
+const sync = () => state.sync(send)
 
 function App() {
   const history = useRef<() => void>(null)
@@ -33,21 +34,23 @@ function App() {
   return <>
     <header>
       <Tabs tabs={tabs} active={active}/>
-      <Header key={'header-' + current.id} historyRef={history} current={current} session={session} redraw={draw}/>
+      <Header key={'header-' + current.id} historyRef={history} where={state.where} current={current} session={session} redraw={draw}/>
     </header>
     <Timeline key={'list-' + active} current={current} session={session} redraw={draw}/>
     <Composer key={'input-' + current.id} current={current} session={session}
-      enterToSend={enterToSend} redraw={draw} history={() => history.current?.()}/>
+      enterToSend={enterToSend} sync={sync} redraw={draw} history={() => history.current?.()}/>
   </>
 }
 
 function draw() {
+  sync()
   if (t) render(<App/>, document.body)
 }
 
 window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
   if (!data || data.type === 'image' || data.type === 'paths' || data.type === 'diagram:asset' || data.type === 'plan') return
   if (data.type === 'snapshot') localize(data.strings)
+  if (data.type === 'settings' && data.where !== 'side') rememberPlace(data.where)
   state.receive(data)
   if (data.type === 'reveal' && !state.tabs.some(tab => tab.route === data.part)) {
     // The host loads an earlier part only when someone opens it.

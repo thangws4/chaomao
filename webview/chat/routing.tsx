@@ -81,7 +81,8 @@ export function Routing({ current, session, redraw }: Props) {
   }, [])
   // A stray click must not discard text that the user edits here.
   const editing = panel === 'handoff' || (panel === 'tasks' && !!current.proposals?.length)
-  return <dialog ref={dialog} class={'routing ' + panel} closedby={editing ? 'closerequest' : 'any'} tabIndex={-1} onClose={close} aria-labelledby="routing-title">
+  // The event comes late, when another panel can already be open.
+  return <dialog ref={dialog} class={'routing ' + panel} closedby={editing ? 'closerequest' : 'any'} tabIndex={-1} onClose={() => { if (session.panel === panel) close() }} aria-labelledby="routing-title">
     <div class="toolbar"><strong id="routing-title">{panel === 'accounts' ? t.primary :
       panel === 'tasks' ? t.agentMap : panel === 'handoff' ? t.transfer : t.menu}</strong>
       <button class="dismiss" aria-label={t.dismiss} onClick={close}><Icon name="close"/></button></div>

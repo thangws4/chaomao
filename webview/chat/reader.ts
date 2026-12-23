@@ -108,21 +108,33 @@ export function tokenCount(tokens: number) {
   return tokens < 1000 ? String(tokens) : tokens < 999_500 ? Math.round(tokens / 1000) + 'K' : (tokens / 1e6).toFixed(1) + 'M'
 }
 
-export function sessionGroups(entries: HistoryEntry[], query: string, now: Date) {
+export function sessionGroups(entries: HistoryEntry[], query: string, now: Date, archived = false) {
   const groups = { today: [], yesterday: [], week: [], older: [], undated: [] } as
     Record<'today' | 'yesterday' | 'week' | 'older' | 'undated', { entry: HistoryEntry; date?: Date }[]>
+  const named = new Map<string, typeof groups.today>()
   const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const needle = query.trim().toLowerCase()
   for (const entry of entries) {
-    if (!entry.title.toLowerCase().includes(needle)) continue
+    if (entry.archived && !archived && !needle) continue
+    if (!entry.title.toLowerCase().includes(needle) && !entry.group?.toLowerCase().includes(needle)) continue
     const date = entry.updatedAt ? new Date(entry.updatedAt) : undefined
+    if (entry.group) {
+      const items = named.get(entry.group) ?? []
+      items.push({ entry, date })
+      named.set(entry.group, items)
+      continue
+    }
     // Round, because a day has 23 or 25 hours when the clock changes.
     const days = date && Math.round((midnight(now) - midnight(date)) / 864e5)
     groups[days === undefined ? 'undated' : days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 7 ? 'week' : 'older'].push({ entry, date })
   }
-  return (Object.keys(groups) as (keyof typeof groups)[]).filter(name => groups[name].length).map(name => ({
-    name, items: groups[name].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
-  }))
+  const dates = (Object.keys(groups) as (keyof typeof groups)[]).filter(name => groups[name].length)
+  const sections = [
+    ...[...named.keys()].sort().map(name => ({ name, when: undefined, items: named.get(name)! })),
+    ...dates.map(name => ({ name, when: name, items: groups[name] }))
+  ]
+  for (const { items } of sections) items.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
+  return sections
 }
 
 export const pageSize = 300

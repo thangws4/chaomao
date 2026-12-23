@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useImperativeHandle } from 'preact/hooks'
 import type { Ref } from 'preact'
+import type { Place } from '../../src/chat/ui/protocol'
 import type { Tab } from '../../src/chat/protocol'
 import { liveAgent } from './agents'
 import { Icon, send, t } from './common'
@@ -52,8 +53,8 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
   </div>
 }
 
-export function Header({ current, session, redraw, historyRef }: {
-  current: Tab; session: Conversation; redraw: () => void; historyRef: Ref<() => void>
+export function Header({ current, session, redraw, historyRef, where }: {
+  current: Tab; session: Conversation; redraw: () => void; historyRef: Ref<() => void>; where: Place
 }) {
   const { id: tab, header: h, jobs = [], proposals = [], issue } = current
   const count = jobs.length + proposals.length + (h.background?.length ?? 0) +
@@ -105,9 +106,13 @@ export function Header({ current, session, redraw, historyRef }: {
           <button class="history" disabled={!idle} onClick={history}><Icon name="history"/>{t.history}</button>
           <button disabled={!current.canResume} title={!current.canResume ? t.noResume : undefined}
             aria-label={t.resume} onClick={() => send({ type: 'resume', tab })}><Icon name="terminal"/>{t.resume}</button>
+          {h.provider === 'claude' && <button class="cloud" onClick={() => send({ type: 'cloud', tab })}><Icon name="cloud"/>{t.cloud}</button>}
           <button class="manage-plugins" disabled={current.archived || current.switching} onClick={() => panel('plugins')}><Icon name="extensions"/>{t.plugins.menu}</button>
           <button class="show-bookmarks" onClick={() => panel('bookmarks')}><Icon name="bookmark"/>{t.bookmarks}</button>
-          <button class="expand" onClick={() => send({ type: 'expand', tab })}><Icon name="screen-full"/>{t.expand}</button>
+          {where === 'side' && <button class="expand" onClick={() => send({ type: 'expand', tab })}><Icon name="screen-full"/>{t.expand}</button>}
+          {where !== 'editor' && <button onClick={() => send({ type: 'place', tab, where: 'editor' })}><Icon name="editor-layout"/>{t.openInEditor}</button>}
+          {where !== 'window' && <button onClick={() => send({ type: 'place', tab, where: 'window' })}><Icon name="multiple-windows"/>{t.openInWindow}</button>}
+          {where !== 'side' && <button onClick={() => send({ type: 'place', tab, where: 'side' })}><Icon name="layout-sidebar-right"/>{t.openInSideBar}</button>}
           <button disabled={!idle} onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>
         </Menu>}
       </div>
@@ -118,7 +123,7 @@ export function Header({ current, session, redraw, historyRef }: {
     {current.warning && <small role="alert">{current.warning}</small>}
     {idle && !session.handoff && (current.segments?.length ?? 0) > 1 &&
       <button class="transfer" onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>}
-    <History dialog={dialog} entries={session.entries} load={id => {
+    <History tab={tab} dialog={dialog} entries={session.entries} load={id => {
       dialog.current?.close()
       send({ type: 'load', tab, id })
     }}/>

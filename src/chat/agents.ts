@@ -1,6 +1,7 @@
 import type { InitializeResponse, LoadSessionResponse, NewSessionResponse, PromptResponse, RequestPermissionRequest, SessionUpdate } from '@agentclientprotocol/sdk/unstable'
 import { isAbsolute, join } from 'node:path'
 import type { Account, ProviderAdapter, ProviderId } from '../core/types'
+import type { FileEdit } from './edits'
 import type { ChatItem } from './model'
 import type { Header, TabUsage } from './protocol'
 import { childEnv, type Env } from '../core/env'
@@ -67,6 +68,8 @@ export interface LaunchSpec {
   forkAfter?(messageId: string): Record<string, unknown>
   /** Restores the files that the agent edited since a message. Without `apply`, it only lists them. Returns nothing if no copy exists. */
   rewind?(session: string, message: string, cwd: string, apply: boolean): Promise<string[] | undefined>
+  /** The input of a tool that writes a file as the user has edited it. Without it, the extension writes the file. */
+  editInput?(input: unknown, edit: FileEdit): Record<string, unknown> | undefined
   autoModeFallback?: { modes: readonly string[]; isNotice(update: SessionUpdate): boolean }
   permissionMode?(tool: RequestPermissionRequest['toolCall'], option: RequestPermissionRequest['options'][number]): string | null | undefined
   allowedModes?: readonly string[]
@@ -75,6 +78,8 @@ export interface LaunchSpec {
   env: Env
   mode: string
   meta?: Record<string, unknown>
+  /** The metadata that also gives the agent a browser. */
+  browserMeta?: Record<string, unknown>
   notice?: string
 }
 

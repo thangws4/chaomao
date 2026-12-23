@@ -2,6 +2,60 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.5
+
+- A change that you open from **AI Diff** has the buttons **←** and **→**. They open the previous or next change of the list in the same tab, and the title shows the place, such as `timer.ts (2/7)`.
+- Fixed: the files that **@** finds came in a different order each time, so **Enter** could attach another file than before. The shortest path is now first.
+
+## 0.16.4
+
+- **AI Diff** shows only changes that are not committed yet. A change leaves the list after you commit or discard it, also from a terminal. Before, some committed changes came back after a reload and others did not. Folders without Git still show all changes.
+
+## 0.16.3
+
+- The chat no longer adds the file that is open in the editor to your messages, and its chip above the message box is gone. To get it back, turn on `agentAccounts.chat.attachOpenFile`. **Alt+K** and **@** still attach a file when you want it.
+
+## 0.16.2
+
+- Fixed: after Claude shortened a long conversation, the reopened chat showed its internal summary as a message from you. It is now a **Compact conversation** step, and you can open it to read the summary.
+- Changes in a response start at the same edge as the icon of their step, so lines have more room.
+
+## 0.16.1
+
+- Fixed: if you opened a folder through a symbolic link, the chat and **AI Diff** did not show the edits of an agent. **Edit in the editor**, links with a full path, and files from the Source Control view did not work either.
+- Fixed: in a long conversation, new messages could stay behind **Later messages**, and the chat did not follow the response again after you scrolled to the end. Sending a message now also shows the newest message.
+- The second **Subagents** button above the message box is gone. The one at the top opens the same Agent map and counts the agents that work now.
+- Changes in a response are easier to read: clear colors for added and removed lines in every theme, a mark at the edge, and code in the colors of its language.
+
+## 0.16.0
+
+Editing and reviewing
+- **Edit in the editor** on a permission card opens the proposed change as a diff. Change the right side, or take back single changes with the arrows of VS Code, then choose **Allow**. Claude gets your version. For Codex and Antigravity, Chaomao saves your version and tells the agent what you changed.
+- **Fix with…** in the light bulb menu sends a problem in your code to the chat. A failed test, a notebook cell, and files with merge conflicts have their own button. Claude and Codex can also read the problems that VS Code shows for the project.
+- **Alt+K** attaches the file with the selected lines instead of a copy of the text. A file with unsaved changes still sends the text.
+- Your message names the file that is open in the editor, and the selected lines. Select its chip above the message box to leave it out, or turn off `agentAccounts.chat.attachOpenFile`.
+
+Chat
+- **Several messages can wait.** Send up to 20 while the agent works. They go out one after the other. You can edit each one, or send it into the current response.
+- Work in the background and waiting messages have a new, quieter design: one card for each list.
+- Open the chat in an editor tab or in its own window with **⋯**. Your draft moves with it.
+- The session list can rename and delete sessions, put them in groups, archive them, and mark them as unread. Renaming and deleting need a CLI that offers it.
+- Responses show math between `$…$`, `$$…$$`, `\(…\)` and `\[…\]`.
+- **+ → Write in an editor** gives a long message more room. **Dictate** uses the extension VS Code Speech from Microsoft.
+- **⋯ → Continue a cloud session…** opens the list of your Claude cloud sessions in a terminal.
+- If a CLI is missing, Chaomao puts its official install command in a terminal. You start it yourself.
+
+AI Diff and Agent map
+- **AI Diff** shows the file icons of your VS Code icon theme.
+- Fixed: the **Agent map** could show **System default** for an agent that a command started with another account. It now reads the account from the command, and shows none if it is not certain.
+
+## 0.15.0
+
+- The **+** button in the message box opens a menu:
+  - **Attach file** adds files from your computer, also from outside the project. PNG, JPEG and WebP images go with the message; the agent opens other files itself.
+  - **Mention file** searches the files of the project, as when you type `@`.
+  - **Browse the web** (Claude) gives Claude the tools of Claude in Chrome. The conversation opens again with them and keeps its messages. This needs the Claude extension in Chrome. After you reload the window, select it again.
+
 ## 0.14.1
 
 - **AI Diff** is more compact: each request has one line with its title and its added and removed lines. The color of the dot shows the agent: orange for Claude Code, blue for Codex, and purple for Antigravity. Point at the line to see the full title, the agent, and the number of files. The reason for the edits also takes one line; point at it to read all of it.

@@ -3,7 +3,7 @@ import type { ClientMessage, Strings } from '../../src/chat/protocol'
 import type { ProviderId } from '../../src/core/types'
 import { Glyph } from './glyph'
 
-type RecentModels = Partial<Record<ProviderId, string[]>>
+type RecentModels = Partial<Record<ProviderId, string[]>> & { where?: 'editor' | 'window' }
 declare function acquireVsCodeApi(): {
   postMessage(message: ClientMessage): void
   getState(): RecentModels | undefined
@@ -15,6 +15,10 @@ export const send = (message: ClientMessage) => api.postMessage(message)
 export function clock(time: number) {
   const date = new Date(time)
   return date.toLocaleString('en', { ...(date.toDateString() !== new Date().toDateString() && { weekday: 'short' }), hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+export function rememberPlace(where: 'editor' | 'window') {
+  api.setState({ ...api.getState(), where })
 }
 
 export function recentModels(provider: ProviderId): readonly string[] {

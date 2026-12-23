@@ -3,12 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { host } from './host.mjs'
 
-const output = resolve(process.env.ROUTING_CAPTURE || 'out/routing')
+// `--editor` checks the ways between the chat and the editor instead.
+const editor = process.argv.includes('--editor')
+const output = resolve(process.env.ROUTING_CAPTURE || (editor ? 'out/editor' : 'out/routing'))
 await mkdir(output, { recursive: true })
 await rm(resolve(output, 'error.log'), { force: true })
 await host(process.env.VSCODE_VERSION ?? '1.106.0', 'suite.cjs', async dir => {
   process.env.FAKE_ROUTING = dir('events')
   process.env.ROUTING_CAPTURE = output
+  if (editor) process.env.EDITOR_SUITE = '1'
   process.env.ROUTING_FIRST = randomUUID()
   await rm(dir('version-failure'))
   for (const name of ['package.json', 'package.nls.json', 'dist', 'media', 'README.md']) {

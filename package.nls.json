@@ -7,6 +7,9 @@
   "changes": "Chaomao",
   "openChat": "Open Chat",
   "selection": "Add Selection to Chat Input",
+  "openInEditor": "Open Chat in Editor Tab",
+  "openInWindow": "Open Chat in New Window",
+  "openInSideBar": "Move Chat to Side Bar",
   "resume": "Open Chat in Terminal",
   "enter": "Send chat messages with Enter. When disabled, use Ctrl+Enter or Cmd+Enter.",
   "notifications": "Show a message when an agent needs an answer or finishes while the chat is out of sight.",
@@ -24,5 +27,16 @@
   "share": "Link shared Claude configuration into isolated home directories.",
   "poll": "Automatically refresh usage for this provider.",
   "isolated": "Experimental on POSIX. Enable only after verifying isolated sign-in with a temporary keyring as described in the README. Disable to use System default only.",
-  "links": "agy child processes use an isolated HOME. Choose which configuration to share. Enabling .ssh gives them access to the entire SSH directory."
+  "links": "agy child processes use an isolated HOME. Choose which configuration to share. Enabling .ssh gives them access to the entire SSH directory.",
+  "fix": "Fix Problem with an Agent",
+  "fixTest": "Fix Failing Test with an Agent",
+  "addCell": "Add Cell to Chat",
+  "resolveConflicts": "Resolve Merge Conflicts with an Agent",
+  "previousChange": "Previous Change in AI Diff",
+  "nextChange": "Next Change in AI Diff",
+  "acceptEdit": "Accept Edit",
+  "rejectEdit": "Reject Edit",
+  "useMessage": "Put Text Back in Chat",
+  "attachOpenFile": "Tell the agent which file is open in the editor and which lines are selected. The message box shows the file, and you can leave it out.",
+  "showFixActions": "Show “Fix with…” on errors, warnings and failed tests."
 }

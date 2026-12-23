@@ -26,6 +26,9 @@ if (action === 'grant-trust') {
   } catch (e) {
     assert.fail(e.message + ' ' + e.stack.split('routing-ui.mjs:').at(-1).split(')')[0])
   }
+} else if (action === 'editor') {
+  await (await import('./editor-ui.mjs')).run({ until, contexts, evaluate, send })
+  assert.equal(errors + violations, 0, 'Webview errors ' + errors + ' CSP ' + violations)
 } else if (action === 'resume-palette') {
   let frame
   for (const ctx of contexts) if (await evaluate('!!document.querySelector("footer textarea")', ctx)) frame = ctx

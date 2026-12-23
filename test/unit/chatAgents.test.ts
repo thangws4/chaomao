@@ -1,7 +1,7 @@
 import { appendFile, mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { agentCommand, codexHomes, redirect } from '../../src/chat/agentCommand'
+import { agentCommand, agentHomes, expand, redirect } from '../../src/chat/agentCommand'
 import { AgentMap } from '../../src/chat/agentMap'
 import type { Work } from '../../src/chat/agents'
 import type { Segment } from '../../src/chat/conversation'
@@ -46,8 +46,15 @@ it('detects agent CLIs and their settings, but not questions about the CLI', () 
   expect(agentCommand('agy -p "hi"')?.provider).toBe('antigravity')
   for (const text of ['which codex && codex --version', 'codex exec --help', 'cat docs/codex-exec.md', 'claude --version', 'echo claude; ls -p'])
     expect(agentCommand(text)).toBeUndefined()
-  expect(codexHomes('codex exec a', '/h')).toEqual([join('/h', '.codex')])
-  expect(codexHomes('CODEX_HOME=~/a codex exec x & CODEX_HOME="$HOME/b b" codex exec y', '/h')).toEqual(['/h/a', '/h/b b'])
+  const homes = (command: string) => agentHomes(command, 'codex', '/normal', '/h')
+  expect(homes('codex exec a')).toEqual(['/normal'])
+  expect(homes('CODEX_HOME=~/a codex exec x & CODEX_HOME="$HOME/b b" codex exec y')).toEqual(['/h/a', '/h/b b'])
+  expect(homes('A=/h/accounts; B=$A/c2; CODEX_HOME="${B}" codex exec x')).toEqual(['/h/accounts/c2'])
+  // A folder that cannot be read is unknown, not the normal one.
+  expect(homes('for n in a b; do CODEX_HOME=/h/$n codex exec x; done')).toEqual([])
+  expect(homes('CODEX_HOME=$(pick) codex exec x')).toEqual([])
+  expect(agentHomes("CLAUDE_CONFIG_DIR='/h/c' claude -p hi", 'claude', '/normal', '/h')).toEqual(['/h/c'])
+  expect(expand('W=/src; cd $W/math && codex exec -C "$W/math" -m $MODEL', '/h')).toBe('W=/src; cd /src/math && codex exec -C "/src/math" -m $MODEL')
   expect(redirect('codex review > /tmp/out.txt 2>&1; echo "exit $?"')).toBe('/tmp/out.txt')
   expect(redirect('x 2>/dev/null >/dev/null')).toBeUndefined()
   expect(redirect('x > "$OUT"')).toBeUndefined()
@@ -88,7 +95,7 @@ it('shows parallel Codex runs of different accounts below their command', async 
   const agents = map([command('p1', text, start), command('p2', 'pnpm build', start)])
   const nodes = await agents.nodes([])
   expect(nodes.map(n => [n.id, n.parent, n.kind, n.model, n.effort, n.account, n.state])).toEqual([
-    ['p1', undefined, 'command', undefined, undefined, 'Codex default', 'running'],
+    ['p1', undefined, 'command', undefined, undefined, 'Codex work', 'running'],
     ['run-a', 'p1', 'agent', 'gpt-6.3-astra', 'xhigh', 'Codex work', 'running'],
     ['run-b', 'p1', 'agent', 'gpt-6.2-sol', 'medium', 'Codex work', 'completed'],
     ['p2', undefined, 'command', undefined, undefined, undefined, 'running']])
@@ -97,6 +104,22 @@ it('shows parallel Codex runs of different accounts below their command', async 
   // A later command gets the runs that began after it.
   const later = map([command('q1', text, start - 5000), command('q2', text, start)])
   expect((await later.nodes([])).filter(n => n.parent).map(n => n.parent)).toEqual(['q2', 'q2'])
+})
+
+it('names the account of a run in another folder, and never guesses one', async () => {
+  const start = Date.now() - 30000, work = accounts[2].homeDir!, folder = join(home, 'worktrees')
+  await rollout(work, 'math-run', start + 500, { cwd: join(folder, 'math') }, 'gpt-6.3-astra', 'high')
+  const commands = [
+    `W=${folder}; cd $W/math && cat $W/brief.md | CODEX_HOME='${work}' codex exec -m gpt-6.3-astra -C $W/math - > $W/math.log`,
+    `CODEX_HOME='${work}' codex exec "no log yet"`,
+    'CODEX_HOME=$(pick) codex exec "x"', `CODEX_HOME=${home}/unknown codex exec "x"`,
+    'claude -p "x"', `CLAUDE_CONFIG_DIR=${home}/unknown claude -p "x"`]
+  const agents = map(commands.map((text, i) => command('a' + i, text, start - i * 60000)))
+  const nodes = (await agents.nodes([])).filter(n => !n.parent)
+  expect(nodes.map(n => n.account)).toEqual(['Codex work', 'Codex work', undefined, undefined, 'Main Claude', undefined])
+  expect(nodes[0]).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high' })
+  // A Codex session passes its own account on.
+  expect((await map([command('b', 'codex exec "x"', start - 600000)], [], accounts[2]).nodes([]))[0].account).toBe('Codex work')
 })
 
 it('reads the model, effort and steps of a Claude subagent from its transcript', async () => {

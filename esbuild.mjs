@@ -42,6 +42,18 @@ const claudeSdk = {
       export const { ${names} } = await import(pathToFileURL(path).href)` }))
   }
 }
+// The adapter always runs a tool with the input of the agent. This lets the user's version of an edit through.
+const editedInput = {
+  name: 'edited-input',
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]claude-agent-acp[\\/]dist[\\/]permissions[\\/]response\.js$/ }, async ({ path }) => {
+      const source = await readFile(path, 'utf8')
+      const contents = source.replace(/^( +)input,$/m, "$1input: (toolName === 'Edit' || toolName === 'Write') && response._meta?.['chaomao/input'] || input,")
+      if (contents === source) throw new Error('The adapter changed how it answers permission requests')
+      return { contents, loader: 'js' }
+    })
+  }
+}
 const release = /version: '([^']+)',\s+integrity: '([^']+)'/.exec(await readFile('src/chat/claudeSdk.ts', 'utf8'))
 if (!(await readFile('pnpm-lock.yaml', 'utf8')).includes(`'@anthropic-ai/claude-agent-sdk@${release[1]}':\n    resolution: {integrity: ${release[2]}}`)) {
   throw new Error('claudeSdkRelease does not match the version that the adapter depends on')
@@ -52,7 +64,7 @@ const entries = [
   ...["claude-agent-acp", "codex-acp"].map(pkg => ({
     entryPoints: [`node_modules/@agentclientprotocol/${pkg}/dist/index.js`],
     outfile: `dist/agents/${pkg.split("-")[0]}.mjs`, platform: "node", target: "node20.18", format: "esm",
-    external: ["@openai/codex"], plugins: [claudeSdk],
+    external: ["@openai/codex"], plugins: [claudeSdk, editedInput],
     banner: { js: 'delete process.env.ELECTRON_RUN_AS_NODE;' }
   })),
   { entryPoints: ['src/chat/agents/claude/rewind.ts'], outfile: 'dist/agents/rewind.mjs',

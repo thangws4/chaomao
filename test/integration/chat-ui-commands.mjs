@@ -82,7 +82,7 @@ export async function run({ contexts, evaluate, until, send }) {
         Number(hero.dataset.arrivals || 0) === ${reduced ? 0 : 1}`), 'Welcome shifted or replayed on connection')
       await checkMenu(run, send, 'header .more', theme === 'custom')
       assert.ok(await run(`document.querySelector('.menu button:disabled[title]')?.title.includes("cannot be opened") &&
-        document.querySelectorAll('.menu button').length === 7`), 'Missing terminal explanation or chat actions')
+        document.querySelectorAll('.menu button').length === 9`), 'Missing terminal explanation or chat actions')
       await capture('chat-menu')
       await key('Escape')
       assert.ok(await run('!document.querySelector(".menu") && document.activeElement.matches(".more")'))
@@ -323,12 +323,16 @@ export async function run({ contexts, evaluate, until, send }) {
     if (theme) assert.ok(await run(`replyNode === document.querySelector("main article:last-child") &&
       document.activeElement === draft && Number(replyNode.dataset.arrivals || 0) === ${reduced ? 0 : 1}`),
     'Response animation restarted or focus changed between chunks')
+    await hold('silent')
+    await submit('ui-silent')
+    // Sending goes to the end. The response arrives while the user reads above.
+    await check('!!document.querySelector("footer .stop") && (m => m.scrollHeight - m.clientHeight - m.scrollTop < 24)(document.querySelector("main"))', 'Sending did not show the newest message')
     await run(`(() => {
       const main = document.querySelector('main')
       main.scrollTop = 0
       main.dispatchEvent(new Event('scroll'))
     })()`)
-    await submit('ui-header')
+    await release('silent')
     await check('!!document.querySelector(".jump button") && ' + ready, 'Latest did not appear after a new message')
     const bounds = await run(`(() => {
       const box = selector => {
@@ -344,7 +348,7 @@ export async function run({ contexts, evaluate, until, send }) {
     'Latest displaced the transcript or composer ' + JSON.stringify(bounds))
     await capture('latest')
     await click('.jump button')
-    await check(`!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("ui-header") &&
+    await check(`!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("The delayed answer arrived.") &&
       document.querySelector("main article:last-child").getBoundingClientRect().bottom <= document.querySelector("main").getBoundingClientRect().bottom`,
       'Latest did not return to the newest message')
     if (theme) {
@@ -365,7 +369,13 @@ export async function run({ contexts, evaluate, until, send }) {
       await run('performance.now = window.realNow')
       await click('.enqueue')
       await check('document.querySelector(".queue span")?.textContent === "Then update the changelog." && !document.querySelector("textarea").value', 'The queued message is not visible')
+      await type('And open a pull request.')
+      await click('.enqueue')
+      await check('document.querySelectorAll(".queue li").length === 2 && document.querySelector(".queue .dock-title small").textContent === "2"', 'A second message cannot wait')
       await capture('queue')
+      await click('.queue li:last-child .queue-edit')
+      await check('document.querySelectorAll(".queue li").length === 1 && document.querySelector("textarea").value === "And open a pull request."', 'The second queued message did not come back')
+      await type('')
       await click('.queue-edit')
       await check('!document.querySelector(".queue") && document.querySelector("textarea").value === "Then update the changelog."', 'The queued message did not come back')
       await type('')
@@ -440,7 +450,7 @@ export async function run({ contexts, evaluate, until, send }) {
       await limits('{ continueAt: new Date().setHours(23, 31, 0, 0) }')
       await check('document.querySelector(".limit")?.textContent.includes("Continues at 23:31")', 'The planned continuation is not visible')
       await background('[' + review + ']')
-      await check('/^2m 0[78]s$/.test(document.querySelector(".background small")?.textContent) && !!document.querySelector("nav .active .dot.running")', 'The background command is not visible')
+      await check('/^2m 0[78]s$/.test(document.querySelector(".background li small")?.textContent) && !!document.querySelector("nav .active .dot.running")', 'The background command is not visible')
       assert.ok(await run('document.querySelector(".background li").offsetHeight <= 28'), 'The background command does not fit on one line')
       assert.ok(await run('!!document.querySelector(".background .stop-task:enabled")'), 'The background command cannot be stopped')
       await capture('background')

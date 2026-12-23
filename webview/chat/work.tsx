@@ -1,6 +1,6 @@
 import { reveal, source } from './state'
 import { Chevron, duration, format, Icon, send, t } from './common'
-import { Link, Text } from './markdown'
+import { CodeLine, Link, Text } from './markdown'
 import { ImagePreview } from './image'
 import { Popup } from './popup'
 import { Glyph, type GlyphName } from './glyph'
@@ -49,7 +49,7 @@ export function Changes({ diff, tab, id, index, copy }: { diff: Diff; tab: strin
     {preview?.lines.map(({ kind, line, text }, i) => <div class={'line ' + kind +
       (kind === 'context' && i && preview.lines[i - 1].kind === 'context' && line > preview.lines[i - 1].line + 1 ? ' gap' : '')}>
       <span>{line}</span><span>{kind === 'add' ? '+' : kind === 'remove' ? '−' : ''}</span>
-      <span class="plain">{text}</span>
+      <span class="plain"><CodeLine text={text} path={path}/></span>
     </div>)}
     {preview?.truncated && <small>… {t.more}</small>}
   </section>

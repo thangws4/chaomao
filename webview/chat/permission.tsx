@@ -32,7 +32,7 @@ export function Permission({ item, tool, current, session, waiting }: {
   // Comments can only be sent. Accepting the plan would discard them.
   const options = comments.length ? [] : item.options
   const agent = providerNames[current.header.provider]
-  const choose = (option: number) => { if (options[option]) send({ type: 'permission', ...at, option }) }
+  const choose = (option: number) => { if (options[option] && !(item.reviewing && options[option].kind === 'allow_always')) send({ type: 'permission', ...at, option }) }
   const canRedirect = item.options.some(o => o.kind === 'reject_once')
   const redirect = () => { if (text.trim() || comments.length) send({ type: 'redirect', ...at, text }) }
   const question = comments.length ? format(comments.length === 1 ? t.sendComment : t.sendComments, comments.length) :
@@ -76,10 +76,13 @@ export function Permission({ item, tool, current, session, waiting }: {
         {tool?.diffs?.map((diff, index) => <Changes key={diff.diffId} copy {...{ diff, ...source(tool, current.id), index }}/>)}
       </>}
       {current.readOnly && <small>{t.codexWarning}</small>}
+      {item.reviewing ? <small role="status">{t.reviewing}</small> :
+        !!tool?.diffs?.length && item.options.some(o => o.kind === 'allow_once') &&
+          <button class="review" onClick={() => send({ type: 'review', ...at })}><Icon name="edit"/>{t.review}</button>}
     </div>
     <div class="options">{options.map(({ kind, name }, option) => {
       const detail = plan === undefined && !plainName.test(name.trim()) ? name : kind === 'allow_always' && plan === undefined ? t.lasting : ''
-      return <button key={option} title={name} class={option ? '' : 'first'} data-kind={kind} aria-keyshortcuts={option < 9 ? String(option + 1) : undefined}
+      return <button key={option} title={name} class={option ? '' : 'first'} data-kind={kind} disabled={item.reviewing && kind === 'allow_always'} aria-keyshortcuts={option < 9 ? String(option + 1) : undefined}
         onClick={() => choose(option)}>
         <kbd>{option + 1}</kbd><span>{plan === undefined ? t[kind] : name}{detail && <small>{detail}</small>}</span>
       </button>

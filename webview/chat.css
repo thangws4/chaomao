@@ -116,7 +116,12 @@ dialog { width: min(440px, 94vw); max-height: 70vh }
 .session-list > .empty { display: block; padding: 10px 8px }
 .session-list section > small { display: block; position: sticky; top: 0; padding: 8px 8px 4px; font-size: 12px; font-weight: 500;
   background: var(--vscode-editorWidget-background) }
-.sessions .record { justify-content: start; gap: 10px; min-height: 30px; padding: 5px 8px; border-color: var(--vscode-contrastBorder, transparent); border-radius: 6px }
+.session-row { display: flex; align-items: center }
+.session-row .manage { flex: none }
+.session-row:not(:hover,:focus-within) .manage { opacity: 0 }
+.sessions .archives { margin: 6px auto 0 }
+.sessions .record { flex: 1; justify-content: start; gap: 10px; min-height: 30px; padding: 5px 8px; border-color: var(--vscode-contrastBorder, transparent); border-radius: 6px }
+.sessions .record .dot { background: currentColor; border: 1px solid currentColor }
 .sessions .record span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .sessions .record :is(time,.chip) { flex: none; font-size: 12px }
 .sessions .record time { color: var(--muted); font-variant-numeric: tabular-nums }
@@ -145,8 +150,8 @@ article:has(.reply) + .user { margin-top: 4px }
 .back-menu button { width: 100%; justify-content: start; padding: 5px 8px; border-color: transparent; border-radius: 5px; font-size: 13px }
 .back-menu button:is(:hover,:focus-visible) { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground, inherit) }
 /* Both actions together stand apart, as the last choice. */
-.back-menu button:nth-child(3) { position: relative; margin-top: 9px }
-.back-menu button:nth-child(3)::before { content: ''; position: absolute; inset: -6px -5px auto; border-top: 1px solid var(--line) }
+.userActions .back-menu button:nth-child(3) { position: relative; margin-top: 9px }
+.userActions .back-menu button:nth-child(3)::before { content: ''; position: absolute; inset: -6px -5px auto; border-top: 1px solid var(--line) }
 .user + article { margin-top: 2px }
 .reply { height: 24px; margin-top: 2px; gap: 6px; font-variant-numeric: tabular-nums; transition: opacity .15s }
 .reply button { border-color: transparent; gap: 6px; padding-inline: 4px; margin-inline-start: -5px }
@@ -169,6 +174,8 @@ main.welcome { grid-row: 3; max-height: 30vh; padding-block: 0 }
 body:has(main.welcome) footer { grid-row: 4; max-height: calc(70dvh - 42px) }
 body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .page { margin: auto; color: var(--vscode-textLink-foreground) }
+/* Room for the button to the newest message. */
+.page:last-child { margin-bottom: 40px }
 .jump { grid-column: 1; grid-row: 2; height: 0; position: relative; align-self: end; justify-self: center; z-index: 1 }
 .jump button { transform: translateY(calc(-100% - 8px)); box-shadow: 0 1px 8px var(--vscode-widget-shadow) }
 
@@ -195,21 +202,28 @@ body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .thought-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px }
 .detail, .thinking > .plain { margin: 2px 0 6px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--line, var(--edge)); font-size: 12px }
 .detail pre { max-height: min(240px, 32vh); white-space: pre-wrap; background: var(--surface); border-radius: 6px }
-.edits { margin: 2px 0 8px 21px; font-size: 12px }
-.diff .toolbar { flex-wrap: wrap; margin-bottom: 3px }
+.edits { margin: 2px 0 8px; font-size: 12px }
+.diff .toolbar { flex-wrap: wrap; min-height: 30px; padding: 3px 4px 3px 0; border-bottom: 1px solid var(--edge) }
 .diff { margin: 5px 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
-  padding-block: 3px; border-radius: 7px; overflow: hidden }
+  border: 1px solid var(--edge); border-radius: 8px; overflow: hidden }
 .diff .link { margin-left: 6px }
 .line { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
-  font: 13px/20px var(--mono); padding-right: 5px }
-.diff { display: grid; grid-template-columns: max-content 14px 1fr }
+  font: 13px/20px var(--mono) }
+.diff { display: grid; grid-template-columns: max-content 18px 1fr }
 .diff > :is(.toolbar,small) { grid-column: 1 / -1 }
-.line span:first-child { text-align: right; padding-inline: 6px; color: var(--muted) }
-.line.gap { border-top: 1px dashed var(--line) }
-.line.add { background: color-mix(in srgb, var(--vscode-diffEditor-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground)) 45%, transparent) }
-.line.remove { background: color-mix(in srgb, var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground)) 45%, transparent) }
-.line.add > span:nth-child(2) { color: var(--vscode-gitDecoration-addedResourceForeground) }
-.line.remove > span:nth-child(2) { color: var(--vscode-gitDecoration-deletedResourceForeground) }
+/* A theme that sets no diff colors still has the colors of the change marks beside its editor. */
+.line.add { --change: var(--vscode-editorGutter-addedBackground) }
+.line.remove { --change: var(--vscode-editorGutter-deletedBackground) }
+.line > span:first-child { text-align: right; padding-inline: 7px 6px; border-left: 3px solid var(--change, transparent); color: var(--muted); user-select: none }
+.line > span:nth-child(2) { text-align: center; user-select: none }
+/* The rest of a long line starts further in than the line itself. */
+.line > .plain { padding: 0 6px 0 calc(6px + 2ch); text-indent: -2ch }
+.line.gap { border-top: 1px dashed var(--edge) }
+/* Red names would look like removed text. */
+.line .hljs-attr { color: inherit }
+.line:is(.add,.remove) { background: color-mix(in srgb, var(--change) 13%, transparent) }
+.line:is(.add,.remove) > span:not(.plain) { background: color-mix(in srgb, var(--change) 14%, transparent); color: var(--vscode-editor-foreground) }
+.line:is(.add,.remove) > span:nth-child(2) { font-weight: 700 }
 .thinking > .plain { font-style: italic; line-height: 1.6 }
 .plan ul { list-style: none }
 .plan li { min-height: 24px }
@@ -245,7 +259,10 @@ main[data-running]::after { content: ''; display: block; width: 26px; height: 6p
 .markdown li + li { margin-top: 4px }
 .markdown strong { font-weight: 650 }
 .markdown blockquote { padding-inline: 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, var(--edge)); color: var(--muted) }
-.table { overflow: auto; scrollbar-width: thin; margin-block: 14px }
+.table, .math { overflow: auto; scrollbar-width: thin; margin-block: 14px }
+.math { display: block; padding: 4px }
+.math math { width: max-content; margin-inline: auto }
+.math code { white-space: pre }
 /* `anywhere` lets a column shrink to one letter. Words stay whole here, and a wide table scrolls. */
 .markdown table { border-collapse: collapse; min-width: 100%; overflow-wrap: break-word }
 .markdown table .link { overflow-wrap: inherit }
@@ -298,10 +315,23 @@ body.vscode-high-contrast :not(pre) > code, body.vscode-high-contrast-light :not
 footer { --dock-inset: max(clamp(13px,4.6vw,22px), (100vw - 740px) / 2);
   grid-row: 3; padding: 10px var(--dock-inset) 7px; max-height: calc(100dvh - 76px); overflow: auto; scrollbar-width: thin }
 .activity { min-height: 24px; padding-inline: 4px; white-space: nowrap }
-.background { list-style: none; margin: 0 0 6px; padding: 0 4px; font-size: 13px; line-height: 18px; color: var(--muted) }
-.background li { display: flex; align-items: center; gap: 2px; margin-inline: -6px }
-.background-task { flex: 1; justify-content: start; gap: 8px; min-height: 26px; padding: 2px 6px; border-color: var(--vscode-contrastBorder, transparent); color: inherit; font-size: inherit }
-.background :is(b,small) { flex: none; font-weight: 500 }
+/* Work and messages that wait above the input. One quiet card holds each list. */
+.dock-list { margin: 0 0 8px; padding: 3px; border: 1px solid var(--vscode-contrastBorder, var(--line)); border-radius: 10px; background: var(--paper); color: var(--muted); font-size: 13px; line-height: 18px }
+.dock-title { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 3px 0 8px; font-size: 12px }
+.dock-title b { font-weight: 500 }
+.dock-title small { font-variant-numeric: tabular-nums; opacity: .8 }
+.dock-title .glyph { flex: none }
+.dock-list :is(ul,ol) { list-style: none; margin: 0; padding: 0; max-height: 158px; overflow: auto; scrollbar-width: thin }
+.dock-list li { display: flex; align-items: center; min-height: 26px; border-radius: 7px }
+.dock-list li:is(:hover,:focus-within) { background: var(--vscode-list-hoverBackground) }
+.dock-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: var(--vscode-foreground) }
+.dock-list li button { border-color: transparent; background: transparent; color: inherit }
+.dock-list li > button:not(.background-task) { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0 }
+.dock-list ol { counter-reset: place }
+.dock-list ol li { counter-increment: place; padding-left: 8px; gap: 2px }
+.dock-list ol li::before { content: counter(place); flex: none; width: 14px; margin-right: 5px; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .8 }
+.background-task { flex: 1; min-width: 0; justify-content: start; gap: 9px; min-height: 26px; padding: 2px 6px 2px 5px; font-size: inherit }
+.background-task small { flex: none; font-size: 12px; font-variant-numeric: tabular-nums }
 .stop-task { flex: none; width: 26px; height: 26px; min-height: 26px; padding: 0; border-color: var(--vscode-contrastBorder, transparent) }
 .stop-task:hover:enabled { color: var(--vscode-errorForeground) }
 
@@ -379,18 +409,13 @@ button.node-card:hover { background: color-mix(in srgb, var(--vscode-foreground)
   border: 1px solid var(--vscode-input-border, var(--edge)) }
 .agent-window form button { width: 32px; height: 32px; padding: 0; border-radius: 50% }
 .agent-window form small { grid-column: 1 / -1 }
-.limit, .queue { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 6px; padding: 0 4px; font-size: 12px; line-height: 17px; color: var(--muted) }
+.limit { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 6px; padding: 0 4px; font-size: 12px; line-height: 17px; color: var(--muted) }
 .limit { flex-wrap: wrap; row-gap: 0 }
 .limit > span { flex: 1 1 170px }
-.queue > span { flex: 1; min-width: 0 }
-.queue > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.queue > b { flex: none; font-weight: 500 }
-.limit button, .queue button { flex: none; min-height: 24px; padding: 2px 7px; color: var(--vscode-textLink-foreground); white-space: nowrap }
-.limit .dismiss, .queue button { width: 26px; padding: 0; color: inherit }
+.limit button { flex: none; min-height: 24px; padding: 2px 7px; color: var(--vscode-textLink-foreground); white-space: nowrap }
+.limit .dismiss { width: 26px; padding: 0; color: inherit }
 .routing .report { align-items: start; gap: 8px; margin-top: 14px; font-size: 13px; cursor: pointer }
 .report small { display: block; margin-top: 2px }
-.background small { font-size: 12px; font-variant-numeric: tabular-nums }
-.background span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tray { gap: 6px; margin-bottom: 4px; flex-wrap: wrap }
 .tray > button { margin-left: auto }
 .tray > .expanded { text-align: left; justify-content: start; background: var(--soft); border-radius: 7px; padding: 6px 8px; flex: 1 1 200px; min-height: 44px; max-height: 12vh; overflow: auto }
@@ -421,6 +446,7 @@ button.node-card:hover { background: color-mix(in srgb, var(--vscode-foreground)
 .open-plan span { flex: 1; font-weight: 600; overflow-wrap: anywhere }
 .open-plan small { flex: none; color: var(--vscode-textLink-foreground) }
 .request-body .open-plan small { margin: 0 }
+.request-body .review { margin-top: 6px }
 .comments { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none }
 .comments li { display: flex; align-items: start; gap: 6px }
 .comments li > div { flex: 1; display: grid; gap: 2px }
@@ -483,10 +509,15 @@ textarea:has(+ .suggestion) { padding-right: 46px }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 16vh; overflow: auto; scrollbar-width: thin }
 .chip { max-width: 100%; flex: none }
 .chip > button, .chip .picture-open { min-height: 22px; padding: 0; border: 0; background: transparent }
+.bubble .open-file { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.chip.open-file { background: transparent; color: inherit; border: 1px dashed var(--vscode-contrastBorder, var(--edge)) }
+.chip.open-file.off { opacity: .65; text-decoration: line-through }
 .chip:enabled:hover { background: var(--vscode-button-secondaryHoverBackground); color: var(--vscode-button-secondaryForeground) }
 .composer .toolbar { font-size: 13px; gap: 4px }
 .composer .toolbar > button { flex: none; padding-inline: 2px }
 .slash { font-size: 1.16rem; font-weight: 500 }
+#add-menu { position-area: top span-right; min-width: 170px }
+#add-menu button { gap: 9px }
 .choices { display: flex; align-items: center; gap: 4px }
 .model, .mode-chip { max-width: 168px; min-width: 0; white-space: nowrap }
 .model { border: 1px solid var(--edge); border-radius: 16px; padding: 4px 8px; gap: 4px; font-weight: 500; max-width: 230px }
@@ -596,9 +627,8 @@ body:is(.vscode-high-contrast,.vscode-high-contrast-light) .picker button.highli
 @media (max-width: 360px) {
   .model .brand, .mode-chip .codicon-chevron-down { display: none }
   .model, .mode-chip { font-size: 12px; padding-inline: 4px; gap: 3px }
-  /* Both can be typed, and Send later needs the space. */
+  /* Send later needs the space. / and @ can also be typed. */
   .toolbar:has(.enqueue) > :is(.slash,.attach), .toolbar:has(.send-now) .mode-chip { display: none }
-  .background b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 }
 @media (max-height: 560px) {
   textarea { max-height: 16vh }

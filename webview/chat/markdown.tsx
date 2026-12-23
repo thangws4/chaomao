@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import { memo } from 'preact/compat'
 import type Token from 'markdown-it/lib/token.mjs'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -21,12 +22,13 @@ import { Diagram } from './diagram'
 import { Glyph } from './glyph'
 import { ImagePreview } from './image'
 import { target } from './links'
+import { Formula, math } from './math'
 
 for (const [name, grammar] of Object.entries({ bash, css, diff, go, javascript, json, python, rust, sql, typescript, xml, yaml })) {
   hljs.registerLanguage(name, grammar)
 }
 
-const md = new MarkdownIt({ html: false, linkify: true })
+const md = new MarkdownIt({ html: false, linkify: true }).use(math)
 md.validateLink = href => !!target(href)
 const tags = new Set(['p','ul','ol','li','blockquote','em','strong','s','table','thead','tbody','tr','th','td',
   'h1','h2','h3','h4','h5','h6'])
@@ -103,6 +105,11 @@ function highlight(code: string, language: string) {
   return spans(new DOMParser().parseFromString('<div>' + result + '</div>', 'text/html').body.firstChild!)
 }
 
+/** One line of a file, in the colors of its language. */
+export const CodeLine = memo(({ text, path }: { text: string; path: string }) =>
+  // shortcut: each line is read alone, so the inside of a multi-line comment or string looks like code. Read whole hunks if that confuses users.
+  <>{highlight(text, /\.(\w+)$/.exec(path)?.[1].toLowerCase() ?? '')}</>)
+
 function Code({ tab, text, language }: { tab: string; text: string; language: string }) {
   const content = useMemo(() => highlight(text, language), [text, language])
   return <section class="code">
@@ -161,6 +168,7 @@ function nodes(tokens: Token[], tab: string, streaming: boolean, insideLink = fa
         case 'softbreak': result.push('\n'); break
         case 'hardbreak': result.push(<br/>); break
         case 'hr': result.push(<hr/>); break
+        case 'math_inline': case 'math_block': result.push(<Formula raw={content} block={type === 'math_block'}/>); break
         case 'code_inline': result.push(<code>{inLink ? content : !streaming && mayBeFile(content) ? <FileName tab={tab} name={content}/> : <Text text={content} tab={tab}/>}</code>); break
         case 'fence': case 'code_block': {
           const language = token.info.trim().split(/\s/)[0].slice(0, 40)

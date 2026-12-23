@@ -23,6 +23,12 @@ const tools = [{
   inputSchema: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', maxLength: 64 } } },
   annotations: { readOnlyHint: true }
 }, {
+  name: 'get_problems',
+  description: 'List the errors and warnings that VS Code shows for the project, from its language servers and linters. Use it after an edit to ' +
+    'check your work. Give a path to see one file or folder.',
+  inputSchema: { type: 'object', additionalProperties: false, properties: { path: { type: 'string', minLength: 1, maxLength: 4096 } } },
+  annotations: { readOnlyHint: true }
+}, {
   name: 'list_agents',
   description: 'List the accounts that can run other agents, with their usage, models and effort levels. Call it before propose_task, and before ' +
     'you run the codex CLI from a shell. To use a Codex account in a shell, put its `shell` value before the command, and pass the model and ' +
@@ -38,6 +44,8 @@ export interface Team {
   agents(): string
   propose(task: Proposal): ProposalResult
   read(id: string): string | { error: string }
+  /** The problems that VS Code shows for the project, as text. */
+  problems(path?: string): string
 }
 export interface ProposalSource extends Team {
   active(sessionId: string): boolean
@@ -48,6 +56,10 @@ export interface ProposalSource extends Team {
 export function proposals(provider: McpOverAcpProvider, ctx: ClientContext, source: ProposalSource) {
   function call(name: unknown, value: unknown) {
     if (name === 'list_agents') return { text: source.agents() }
+    if (name === 'get_problems') {
+      const path = value && typeof value === 'object' && 'path' in value ? value.path : undefined
+      return path === undefined || (typeof path === 'string' && path.length <= 4096) ? { text: source.problems(path) } : { text: 'Invalid path.', isError: true }
+    }
     if (name === 'read_task') {
       const id = value && typeof value === 'object' && 'id' in value ? value.id : undefined
       const text = typeof id === 'string' ? source.read(id) : { error: 'Invalid task ID.' }

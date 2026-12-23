@@ -100,9 +100,9 @@ export async function run({ contexts, evaluate, until, send }) {
   await submit('wait')
   await wait(500)
   await click('footer .stop')
-  await check(ready + ' && [...document.querySelectorAll(".user .bubble")].at(-1).textContent === "wait"', 'The short message was not sent')
+  await check(ready + ' && [...document.querySelectorAll(".user .bubble .plain")].at(-1).textContent === "wait"', 'The short message was not sent')
   assert.ok(await read('(() => { const user = [...document.querySelectorAll("article.user")].at(-1); return !!user.querySelector(".userActions small") && user.querySelector(".userActions").offsetWidth > user.querySelector(".plain").firstChild.length * 9 + 32 })()'), 'The buttons are too narrow for this check')
-  assert.deepEqual(await read(`[...document.querySelectorAll('.user .bubble')].flatMap(b => {
+  assert.deepEqual(await read(`[...document.querySelectorAll('.user .bubble:not(:has(.open-file))')].flatMap(b => {
     const range = document.createRange(); range.selectNodeContents(b.querySelector('.plain'))
     const text = range.getBoundingClientRect(), box = b.getBoundingClientRect()
     return text.height < 30 && box.width - text.width > 34 ? [b.textContent + ' ' + (box.width - text.width)] : []
@@ -147,14 +147,13 @@ export async function run({ contexts, evaluate, until, send }) {
   const clip = await resizeChat({ evaluate, send }, frame, 480)
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: clip.x + x, y: clip.y + y, button: 'left', clickCount: 1 })
-    await wait(150)
   }
   for (const [open, shown] of [['.more', '.menu'], ['header .account', '.accounts[open]'], ['.workers', '.tasks[open]'], ['.mode-chip', '.mode-picker'], ['.model', '.catalog']]) {
     await click(open)
     await check('!!document.querySelector("' + shown + '")', 'Missing ' + shown)
     if (open === '.more') await shot('480-chat-menu', clip)
     await press(6, 130)
-    assert.ok(await read('!document.querySelector("' + shown + '")'), 'A click elsewhere left ' + shown + ' open')
+    await check('!document.querySelector("' + shown + '")', 'A click elsewhere left ' + shown + ' open')
   }
 
   // A bookmark leads back to its response.

@@ -28,6 +28,7 @@ button { display: flex; align-items: baseline; gap: 5px; width: calc(100% + 8px)
   border: 0; border-radius: 5px; font: inherit; color: inherit; text-align: start; background: none; cursor: pointer }
 button:hover { background: var(--vscode-list-hoverBackground) }
 :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+.file-icon { flex: none; align-self: center; width: 16px; height: 16px; margin-inline: 1px 3px; text-align: center; line-height: 16px }
 .badge { flex: none; align-self: center; width: 24px; overflow: hidden; white-space: nowrap; border-radius: 4px; text-align: center; font: 700 8.5px/16px var(--vscode-editor-font-family, monospace);
   background: color-mix(in srgb, var(--tint) 14%, transparent); color: color-mix(in srgb, var(--tint) 45%, var(--vscode-foreground)) }
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .badge {

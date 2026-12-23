@@ -54,6 +54,8 @@ export class Conversation {
   readonly authors = new Map<string, string>()
   switching?: Segment
   submitting = false
+  /** The user asked for the browser. New sessions of this conversation get it too. */
+  browser = false
   archived = false
   /** The current part could not be opened again. Its account can still try. */
   reopen = false
@@ -116,13 +118,13 @@ export class Conversation {
     const entry = this.current ?? this.jobs[0]
     const tab = projectSegment(entry)
     const route = this.current?.id ?? this.id
-    const queued = this.current?.session.queuedText
+    const queue = this.current?.session.queued
     return {
       ...tab, id: this.id, route, accounts, title: this.title, warning: this.warning, archived: this.archived,
       status: this.archived ? 'failed' : this.switching ? 'starting' : tab.status,
       canResume: !writing && !this.archived && this.canSwitch && tab.canResume, switching: !!this.switching,
       issue: state.issue, near: state.near, limitEnds: state.limitEnds, continueAt: this.resume?.at, report: this.report,
-      queuedText: queued && display(queued.slice(0, 300), [this.cwd]),
+      queue: queue?.length ? queue.map(({ id, text }) => ({ id, text: display(text.slice(0, 300), [this.cwd]) })) : undefined,
       proposalTool: !this.archived && !entry.session.lifetime.signal.aborted && entry.session.proposalTool,
       segments: this.segments.map(p => ({ id: p.id, label: label(p), lazy: !!p.load })),
       proposals: [...this.pending].map(([id, value]) => ({ id, ...value })), catalogs: this.pending.size ? state.catalogs : undefined,

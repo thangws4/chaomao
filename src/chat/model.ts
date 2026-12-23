@@ -7,7 +7,10 @@ import { TranscriptImages } from './ui/media'
 
 export const outputLimit = 20 * 1024
 
-export type AttachmentLabel = { type: 'file' | 'image'; name: string }
+/** The hint about the open file that `prepare` adds. A loaded conversation shows only what the user wrote. */
+const openNote = /\n\n\(In my editor, may not be related: "(?:[^"\\]|\\.)*"(?:, lines \d+-\d+ selected)?\)$/
+/** `open`: the file was only open in the editor. */
+export type AttachmentLabel = { type: 'file' | 'image'; name: string; open?: true }
 export type ToolDiff = { path: string; oldText: string; newText: string }
 export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
   'cancelled' | 'disconnected' | 'unknown'
@@ -33,7 +36,9 @@ export type ChatItem =
   /** `tool` is the item that shows what the permission is for. */
   | { kind: 'permission'; id: string; toolCallId: string; title: string; tool?: string;
       toolKind?: ToolKind; command?: string; about?: string; plan?: string;
-      options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
+      options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string;
+      /** The user edits the change in an editor tab. */
+      reviewing?: boolean }
   | { kind: 'subagent'; id: string; name: string; task: string; state: SubagentState }
   | { kind: 'auth'; id: string; state: 'unauthenticated' }
   | { kind: 'error'; quota?: boolean; id: string; message: string; retryable: boolean }
@@ -83,7 +88,8 @@ export class Transcript {
   mode?: string
   /** The next message that the agent expects from the user. */
   suggestion?: string
-  constructor(private readonly change: (index: number) => void) {}
+  /** `local` gives the place of a file in the folder that the user opened. */
+  constructor(private readonly change: (index: number) => void, private readonly local = (path: string) => path) {}
 
   get nextId() { return String(this.items.length) }
 
@@ -207,7 +213,7 @@ export class Transcript {
         this.chunk = { index: Number(id), messageId: u.messageId }
         if (kind === 'user') {
           this.plan = undefined
-          this.putUser(Number(id), text, [])
+          this.putUser(Number(id), text.replace(openNote, ''), [])
           if (u.messageId) this.mark({ message: u.messageId })
         } else if (kind === 'assistant') this.put({ id, kind, markdown: text, streaming: true })
         else this.put({ id, kind, text, streaming: true })
@@ -224,7 +230,7 @@ export class Transcript {
         const output = u.content?.flatMap(c => c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []).join('\n')
         const diffs = u.content?.flatMap(c => {
           if (c.type !== 'diff') return []
-          return this.measure(index, { path: c.path, oldText: c.oldText ?? '', newText: c.newText })
+          return this.measure(index, { path: this.local(c.path), oldText: c.oldText ?? '', newText: c.newText })
         })
         const input = toolInput(u.rawInput)
         const about = (u.kind ?? prior?.toolKind) === 'execute' && input.about || prior?.about
@@ -235,7 +241,7 @@ export class Transcript {
         this.put({ id: String(index), diffs: replacesDiffs ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
           ...(images && { images }), ...(about && { about }), ...(plan && { plan }),
           toolKind: u.kind ?? prior?.toolKind ?? 'other', status: u.status ?? prior?.status ?? 'pending',
-          locations: u.locations?.map(({ path, line }) => ({ path, line: line ?? undefined })) ?? prior?.locations ?? [],
+          locations: u.locations?.map(({ path, line }) => ({ path: this.local(path), line: line ?? undefined })) ?? prior?.locations ?? [],
           output: output != null ? clip((u.kind ?? prior?.toolKind) === 'execute' ? unfence(output) : output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })
         return
       }

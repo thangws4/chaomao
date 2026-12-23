@@ -19,11 +19,13 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **Switch accounts in the same tab.** Your history and draft stay. You choose what the next account gets to read.
 - **Subagents on other accounts.** The main agent can hand tasks to another account, model or effort level. Follow them all in the **Agent map**.
 - **Plan review.** Claude's plans open in an editor tab. Select text to comment, then accept the plan or send your comments back.
-- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave.
+- **Edit before you approve.** Open a proposed change as a diff, change it or take back single parts, and then allow your version.
+- **From the editor to the chat.** Send a problem, a failed test, a notebook cell or merge conflicts to the agent.
+- **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave. Open one and go through the rest with **←** and **→** at the top of the diff. A change leaves the list when you commit it.
 - **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
 - **Plugins.** Find, install, update and turn off plugins for each account.
-- **Everyday tools.** Attach files with `@`, paste images, queue or steer messages, bookmark responses, open diffs, render Mermaid diagrams, and search past sessions.
+- **Everyday tools.** Attach files from your computer or with `@`, let Claude use your Chrome, paste images, queue up to 20 messages or steer the agent, bookmark responses, open diffs, render Mermaid diagrams and math, and rename, group, archive or search past sessions.
 
 The chat follows your VS Code theme, including high contrast, and works with the keyboard.
 
@@ -43,7 +45,12 @@ Requires VS Code 1.106 or later. Chaomao is developed and tested on Linux x64. W
 |---|---|
 | Open chat with an account | Select its name in the sidebar, or press **Ctrl+Esc** (**Cmd+Esc** on macOS) |
 | Open the original CLI | Select ▶ next to the account |
-| Add the selected code to the chat | **Alt+K** |
+| Attach the selected lines to the message | **Alt+K** |
+| Change an edit before you allow it | **Edit in the editor** on the permission card |
+| Let an agent fix a problem | Light bulb menu → **Fix with…** |
+| Move the chat to an editor tab or a window | **⋯ → Open Chat in Editor Tab** or **Open Chat in New Window** |
+| Write a long message, or dictate it (needs VS Code Speech) | **+ → Write in an editor** or **Dictate** |
+| Continue a Claude cloud session in the terminal | **⋯ → Continue a cloud session…** |
 | Send, or start a new line | **Enter**, **Shift+Enter** |
 | Send into the current response (Claude and Codex) | **Alt+Enter** |
 | Use the message that Claude suggests | **Tab** in the empty message box |
@@ -90,7 +97,7 @@ Choose **⋯ → Manage plugins**. A plugin can run code on your computer, so in
 - **Sign-in stays with the CLI.** Chaomao does not read or store your tokens. It asks the CLI who is signed in, and reads the account email from the CLI's configuration to show it.
 - **Usage limits come from the command-line tools.** Codex and Antigravity are asked in the background. Claude Code reports its limits while you chat, so they can be older; the sidebar shows when they were last updated.
 - **Downloads:** Chaomao itself connects only to `registry.npmjs.org`, once, for the Claude Agent SDK, and only after you agree.
-- **Stored in VS Code:** account names, folders, plan, cached usage, open tabs, task names and session IDs. Bookmarks store only a hash of the response. Conversations are not copied; the CLI keeps its own history.
+- **Stored in VS Code:** account names, folders, plan, cached usage, open tabs, task names, session IDs, and the groups and marks of your sessions. Bookmarks store only a hash of the response. Conversations are not copied; the CLI keeps its own history.
 - **Removing an account** from the list keeps its home folder unless you choose to delete it. Deleting it can permanently remove its sign-in and history.
 
 ## Notes for each CLI
@@ -120,6 +127,8 @@ All settings start with `agentAccounts.`, the earlier name of this extension.
 |---|---|---|
 | `defaultOpenMode` | `chat` | Open `chat` or `terminal` when you select an account name or press Ctrl/Cmd+Esc |
 | `chat.enterToSend` | `true` | Send with Enter. When off, use Ctrl/Cmd+Enter |
+| `chat.attachOpenFile` | `false` | Name the open file and the selected lines in your message. The agent gets the path, not the content |
+| `chat.showFixActions` | `true` | Show **Fix with…** in the light bulb menu |
 | `chat.notifications` | `true` | Tell you when an agent needs an answer or finishes while the chat is hidden |
 | `chat.logTraffic` | `false` | Log the names of chat operations, without content |
 | `usage.refreshIntervalMinutes` | `10` | Minutes between usage updates while the window has focus. The minimum is 3 |

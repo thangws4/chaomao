@@ -31,14 +31,14 @@ function User({ item, current, session, redraw }: Props & { item: Item<'user'> }
     if (session.pending || current.worker) return
     session.text = item.text
     session.focus = true
-    session.remind = !!item.attachments.length
+    session.remind = item.attachments.some(a => !a.open)
     session.error = ''
     redraw()
   }
   return <>
     <div class="bubble">
       <div class="plain"><Text tab={current.id} text={item.text}/></div>
-      {item.attachments.map(a => <small class="chip"><Icon name={a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
+      {item.attachments.map(a => <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
     </div>
     {item.text && <div class="userActions">
       {sent && <small>{hour(sent)}</small>}
@@ -152,18 +152,24 @@ export function Timeline(props: Props) {
   const previousCount = useRef(items.length)
   const introduce = useRef(!session.welcomed)
   const start = Math.max(0, (anchor ?? items.length) - pageSize)
-  const end = items.length - start <= pageSize ? items.length : anchor ?? items.length
+  const end = session.paged && items.length - start > pageSize ? anchor! : items.length
   const jump = (index?: number) => {
-    session.anchor = index
+    session.page(index)
     session.scroll = 0
     session.target = 'messages'
     redraw()
   }
+  const follow = () => {
+    const node = list.current!
+    if (session.anchor !== undefined) return
+    node.scrollTop = node.scrollHeight
+    session.scroll = node.scrollTop
+  }
+  const observer = useRef<ResizeObserver>()
+  const last = useRef<Element | null>(null)
   useLayoutEffect(() => {
     const node = list.current!
-    const resize = new ResizeObserver(() => {
-      if (session.anchor === undefined) node.scrollTop = node.scrollHeight
-    })
+    const resize = observer.current = new ResizeObserver(follow)
     resize.observe(node)
     node.scrollTop = session.scroll
     return () => resize.disconnect()
@@ -183,21 +189,28 @@ export function Timeline(props: Props) {
         if (node.scrollHeight - node.scrollTop - node.clientHeight >= 24) session.anchor ??= items.length
       }
     }
-    if (session.anchor === undefined) node.scrollTop = node.scrollHeight
+    follow()
+    // The newest message can still grow without a new patch, for example when its diagram is ready.
+    if (last.current !== node.lastElementChild) {
+      if (last.current) observer.current!.unobserve(last.current)
+      last.current = node.lastElementChild
+      if (last.current) observer.current!.observe(last.current)
+    }
   })
   const provider = current.header.provider
   const welcome = !current.archived && (current.segments?.length ?? 1) <= 1 && !items.length
   return <>
     <main class={welcome ? 'welcome' : ''} id="messages" aria-label={t.messages} tabIndex={0} ref={list}
       data-running={end === items.length && (current.status === 'running' || current.status === 'stopping') ? 'true' : undefined} onLoadCapture={e => {
-      if (e.target instanceof HTMLImageElement && !e.target.closest('dialog') && session.anchor === undefined)
-        e.currentTarget.scrollTop = e.currentTarget.scrollHeight
+      if (e.target instanceof HTMLImageElement && !e.target.closest('dialog')) follow()
     }} onScroll={e => {
       const node = e.currentTarget
+      const up = node.scrollTop < session.scroll
       session.scroll = node.scrollTop
       if (node.scrollHeight - node.clientHeight - node.scrollTop < 24) {
-        if (end === items.length && session.anchor !== undefined) { session.anchor = undefined; redraw() }
-      } else session.anchor ??= items.length
+        if (end === items.length && session.anchor !== undefined) { session.page(); redraw() }
+      // Content that grows also leaves the end, but then the user did not scroll.
+      } else if (up) session.anchor ??= items.length
     }}>
       {welcome && <div class={introduce.current ? 'intro enter' : 'intro'}>
         <i class={'brand ' + provider} aria-hidden="true"/>

@@ -6,7 +6,7 @@ export class Attention {
   private count = 0
   constructor(private readonly show: (c: Conversation, part: Segment) => void) {}
 
-  looking(view: WebviewView | undefined, visible: boolean) {
+  looking(view: Pick<WebviewView, 'visible'> | undefined, visible: boolean) {
     return visible && !!view?.visible && window.state.focused
   }
 

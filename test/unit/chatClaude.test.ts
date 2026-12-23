@@ -142,6 +142,18 @@ it('mở, chọn đúng model và mode quảng bá, hủy rồi load phiên ở 
   }, id)
 })
 
+it('hiện bản tóm tắt khi nén hội thoại thành một bước, không phải tin nhắn của người dùng', async () => {
+  await withClaude(async s => {
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'tool', title: 'Compact conversation', status: 'completed', output: 'Earlier work' })
+    expect(JSON.stringify(s.model.items)).not.toContain('being continued')
+  }, 'fake-1', { FAKE_COMPACTED: '1' })
+  const { spec } = hooks()
+  const step = (status: string, error?: string) => spec.mapUpdate!({ sessionUpdate: 'compaction_update', compactionId: 'a', status, error })
+  expect(step('in_progress')).toMatchObject({ toolCallId: 'a', status: 'in_progress' })
+  expect(step('cancelled')).toMatchObject({ status: 'failed' })
+  expect(step('failed', 'Too long')).toMatchObject({ status: 'failed', content: [{ content: { text: 'Too long' } }] })
+})
+
 it.each(['acceptEdits', 'default'])('giữ cùng phiên và về Hỏi trước khi model mới báo fallback %s', fallback =>
   withClaude(async (s, _reports, trace) => {
     const id = s.sessionId

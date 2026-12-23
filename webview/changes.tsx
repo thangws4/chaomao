@@ -1,5 +1,6 @@
 import { render } from 'preact'
 import type { ChangesMessage } from '../src/chat/changes'
+import type { FileIcons } from '../src/ui/fileIcons'
 import { Birds } from './birds'
 import './changes.css'
 
@@ -12,6 +13,26 @@ const colors: Record<string, string> = {
   CSS: 'purple', SCSS: 'purple', LESS: 'purple', HTML: 'purple',
   MD: 'green', MDX: 'green', TXT: 'green', RST: 'green',
   JSON: 'orange', JSONC: 'orange', YAML: 'orange', YML: 'orange', TOML: 'orange', XML: 'orange', INI: 'orange'
+}
+
+let files: FileIcons
+const fonts = new Set<string>()
+/** The same icon as in the Explorer. A theme without icons leaves the letters of the file type. */
+function FileIcon({ name }: { name: string }) {
+  const icon = files.icons[files.names[name]]
+  if (!icon) return <Badge name={name}/>
+  if ('src' in icon) return <img class="file-icon" src={icon.src} alt=""/>
+  return <span class="file-icon" aria-hidden="true" style={{ fontFamily: 'icons-' + icon.font, fontSize: icon.size, color: icon.color }}>{icon.char}</span>
+}
+
+function receive(message: ChangesMessage) {
+  files = message.files
+  for (const [id, data] of Object.entries(files.fonts)) {
+    if (fonts.has(id)) continue
+    fonts.add(id)
+    document.fonts.add(new FontFace('icons-' + id, Uint8Array.from(atob(data), c => c.charCodeAt(0))))
+  }
+  render(<><Birds {...message}/><List {...message}/></>, document.body)
 }
 
 function Badge({ name }: { name: string }) {
@@ -49,7 +70,7 @@ function List({ groups, empty }: Pick<ChangesMessage, 'groups' | 'empty'>) {
           title={(edit.folder && edit.folder + '/') + edit.name + (edit.positionLabel ? '\n' + edit.positionLabel : '')}
           aria-describedby={[edit.positionLabel && 'position-' + edit.key, note && edits[0].key].filter(Boolean).join(' ') || undefined}
           onClick={() => api.postMessage(edit.key)}>
-          <Badge name={edit.name}/>
+          <FileIcon name={edit.name}/>
           <span class="name">{edit.name}</span>
           {edit.position && <span class="position" aria-hidden="true">{edit.position}</span>}
           {edit.positionLabel && <span hidden id={'position-' + edit.key}>{edit.positionLabel}</span>}
@@ -60,5 +81,5 @@ function List({ groups, empty }: Pick<ChangesMessage, 'groups' | 'empty'>) {
     </details>)}</>
 }
 
-window.addEventListener('message', ({ data }: MessageEvent<ChangesMessage>) => render(<><Birds {...data}/><List {...data}/></>, document.body))
+window.addEventListener('message', ({ data }: MessageEvent<ChangesMessage>) => receive(data))
 api.postMessage('ready')
