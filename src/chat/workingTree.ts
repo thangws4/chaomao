@@ -20,6 +20,49 @@ async function read(path: string) {
   return { stamp, text: !data || data.includes(0) ? undefined : data.toString() }
 }
 
+async function git(cwd: string, args: string[], input?: string) {
+  const { code, stdout } = await exec('git', ['-c', 'core.fsmonitor=false', ...args],
+    { cwd, env: { GIT_OPTIONAL_LOCKS: '0' }, timeoutMs: 4000, input })
+  return { code, stdout: code === 0 ? stdout : undefined }
+}
+
+const lines = (text: string) => text.replaceAll('\r\n', '\n')
+
+/** The edits that the last commit has, or that are gone from the disk. `edits` go from old to new, with paths in `cwd`. */
+export async function settledEdits<T extends ToolDiff>(cwd: string, edits: T[]): Promise<T[]> {
+  if (!edits.length) return []
+  const files = new Map<string, T[]>()
+  for (const edit of edits) {
+    const path = relative(cwd, edit.path).split(sep).join('/')
+    files.set(path, [...files.get(path) ?? [], edit])
+  }
+  const [prefix, status, ignored] = await Promise.all([git(cwd, ['rev-parse', '--show-prefix']),
+    git(cwd, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', '.']),
+    git(cwd, ['check-ignore', '-z', '--stdin'], [...files.keys()].join('\0'))])
+  // Without a repository nothing is ever committed. `check-ignore` ends with 1 if it ignores none of the files.
+  if (prefix.stdout === undefined || status.stdout === undefined || (ignored.code !== 0 && ignored.code !== 1)) return []
+  const inFolder = prefix.stdout.replace(/\r?\n$/, '').length
+  const dirty = status.stdout.split('\0').filter(Boolean).map(row => row.slice(3 + inFolder))
+  // Git never commits an ignored file, and shows another repository inside this one only as a folder.
+  const open = new Set([...dirty, ...ignored.stdout?.split('\0') ?? []]), folders = dirty.filter(path => path.endsWith('/'))
+  const result = await Promise.all([...files].map(async ([path, own]) => {
+    if (folders.some(folder => path.startsWith(folder))) return []
+    if (!open.has(path)) return own
+    if (!dirty.includes(path)) return []
+    const head = (await git(cwd, ['show', 'HEAD:./' + path])).stdout
+    if (head === undefined) return []
+    // The file has newer changes. A CLI can report only a part of the file, so look for its text in the commit.
+    // shortcut: an edit that was changed again by hand before the commit stays in the list until the file is clean, compare single lines if that disturbs
+    const text = lines(head)
+    const last = own.map(({ oldText, newText }) => {
+      const before = lines(oldText), after = lines(newText)
+      return text.includes(after) && (after.includes(before) || !text.includes(before))
+    }).lastIndexOf(true)
+    return own.slice(0, last + 1)
+  }))
+  return result.flat()
+}
+
 /**
  * Finds what a shell command changed, because a CLI reports only the changes of its own edit tools.
  * It asks Git which files differ from the last commit and never writes to the repository.
@@ -44,11 +87,7 @@ export class WorkingTree {
     return result
   }
 
-  private async git(...args: string[]) {
-    const { code, stdout } = await exec('git', ['-c', 'core.fsmonitor=false', ...args],
-      { cwd: this.cwd, env: { GIT_OPTIONAL_LOCKS: '0' }, timeoutMs: 4000 })
-    return code === 0 ? stdout : undefined
-  }
+  private async git(...args: string[]) { return (await git(this.cwd, args)).stdout }
 
   private async status() {
     this.root ??= (await this.git('rev-parse', '--show-toplevel'))?.replace(/\r?\n$/, '')

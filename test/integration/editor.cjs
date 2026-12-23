@@ -127,6 +127,10 @@ exports.run = async ({ until, command, interact }) => {
   await command('agentAccounts.changes.focus')
   await ui(...say('ui-permission-diff'), ['click', '.request [data-kind=allow_once]'], ready, ['page', 'details .file-icon'],
     ['check', '(e => e.matches("span") && e.textContent.length > 0 && getComputedStyle(e).fontFamily.includes("icons-seti") && [...document.fonts].some(f => f.family.includes("icons-seti") && f.status === "loaded"))(document.querySelector("details .file-icon"))', 'Not the icon of the theme'], ['shot', 'icons'])
+  // A commit from outside takes the change out of the list.
+  git('add', '-A')
+  git('commit', '-qm', 'all')
+  await ui(['page', 'header .sky'], ['check', '!document.querySelector("details")', 'The committed changes are still listed'], ['shot', 'committed'], ['page', 'footer textarea'])
 
   // A cloud session belongs to the terminal of the CLI.
   await ui(['click', '.more'], ['click', '.cloud'])

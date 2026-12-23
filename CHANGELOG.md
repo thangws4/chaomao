@@ -2,6 +2,10 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.4
+
+- **AI Diff** shows only changes that are not committed yet. A change leaves the list after you commit or discard it, also from a terminal. Before, some committed changes came back after a reload and others did not. Folders without Git still show all changes.
+
 ## 0.16.3
 
 - The chat no longer adds the file that is open in the editor to your messages, and its chip above the message box is gone. To get it back, turn on `agentAccounts.chat.attachOpenFile`. **Alt+K** and **@** still attach a file when you want it.

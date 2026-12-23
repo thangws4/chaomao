@@ -21,6 +21,21 @@ import type { ClientMessage, SortMode, StateMessage } from './ui/protocol'
 import { SidebarProvider } from './ui/sidebarProvider'
 
 const { commands, window, workspace, l10n } = vscode
+
+/** The part of the API of the built-in Git extension that this file uses. */
+interface GitRepository { state: { onDidChange: vscode.Event<void> } }
+interface GitExports { getAPI(version: 1): { repositories: GitRepository[]; onDidOpenRepository: vscode.Event<GitRepository> } }
+
+/** Runs `changed` after a commit and after other changes of a repository, also from a terminal. */
+async function watchGit(changed: () => void, subscriptions: vscode.Disposable[]) {
+  const git = await vscode.extensions.getExtension<GitExports>('vscode.git')?.activate()
+  // Throws if the user turned Git off.
+  const api = git?.getAPI(1)
+  if (!api) return
+  const watch = (repository: GitRepository) => { subscriptions.push(repository.state.onDidChange(changed)) }
+  api.repositories.forEach(watch)
+  subscriptions.push(api.onDidOpenRepository(watch))
+}
 const settings = () => workspace.getConfiguration('agentAccounts')
 
 let sessions: ChatView | undefined
@@ -310,6 +325,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     void commands.executeCommand('setContext', 'agentAccounts.hasAccounts', !!store.list().length)
   }
   syncContext()
+  void watchGit(() => { void changes.check() }, context.subscriptions).catch(() => {})
   context.subscriptions.push(
     usage, manager, bar, { dispose: () => {
       lifetime.abort()

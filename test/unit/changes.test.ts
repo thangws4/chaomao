@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Uri, WebviewView } from 'vscode'
@@ -5,6 +7,7 @@ import { Changes, reason, type ChangesMessage } from '../../src/chat/changes'
 import type { Segment } from '../../src/chat/conversation'
 import { Transcript } from '../../src/chat/model'
 import type { ProviderId } from '../../src/core/types'
+import { home } from './helpers'
 
 vi.mock('vscode', () => ({
   l10n: { t: (s: string, ...args: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(args[i])) },
@@ -110,6 +113,28 @@ it('sends the birds when the running agents differ, and keeps the changes', () =
   changes.update(parts)
   expect(postMessage).toHaveBeenCalledOnce()
   expect(last()).toMatchObject({ birds: ['claude', 'claude', 'codex'], running: 'Claude × 2 · Codex × 1', groups: [{ steps: [{}] }] })
+})
+
+it('drops a request after its commit, and shows it again if the commit is undone', async () => {
+  const folder = mkdtempSync(join(home, 'changes-'))
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: folder, stdio: 'pipe' })
+  const { changes, host, last } = view(), main = part('main')
+  main.value.session = Object.assign(main.session, { cwd: folder }) as unknown as Segment['session']
+  git('init', '-q')
+  git('commit', '-qm', 'empty', '--allow-empty')
+  writeFileSync(join(folder, 'a.ts'), 'b\n')
+  main.user('First')
+  main.edit(join(folder, 'a.ts'), 'b\n')
+  changes.update([main.value])
+  await changes.check()
+  expect(last().groups.map(g => g.title)).toEqual(['First'])
+  git('add', '-A'); git('commit', '-qm', 'a')
+  await changes.check()
+  expect(last().groups).toEqual([])
+  expect(host.description).toBe('')
+  git('reset', '-q', '--soft', 'HEAD~1')
+  await changes.check()
+  expect(last().groups.map(g => g.title)).toEqual(['First'])
 })
 
 it('takes the reason from the last paragraph and skips code', () => {
