@@ -7,6 +7,8 @@ import type { Account, ProviderId } from '../../src/core/types'
 
 // The temporary folder of macOS is a link.
 export const home = realpathSync(mkdtempSync(join(tmpdir(), 'agent-test-')))
+/** The stored text without the temporary folder, which macOS keeps in /private. */
+export const stored = (value: unknown) => JSON.stringify(value).replaceAll(home, '')
 vi.stubEnv('HOME', home)
 vi.stubEnv('USERPROFILE', home)
 for (const name of ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CODEX_HOME',

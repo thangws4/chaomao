@@ -15,7 +15,7 @@ import { ChatUi } from '../../src/chat/ui'
 import { ChatView } from '../../src/chat/view'
 import { Session } from '../../src/chat/session'
 import { createProviders } from '../../src/providers'
-import { account, home, Memory } from './helpers'
+import { account, home, Memory, stored } from './helpers'
 
 const host = vi.hoisted(() => {
   const subscription = () => ({ dispose() {} })
@@ -436,7 +436,7 @@ it('đọc v1, giữ đoạn khi mở lỗi, tách event, diff, quyền và resu
     await wait(() => expect(second.status).toBe('idle'))
     receive({ type: 'resume', tab: next })
     await wait(() => expect(terminal).toHaveBeenCalledWith('b', { cwd: home, sessionId: second.sessionId }))
-    expect(JSON.stringify(state.data.get('agentAccounts.chat.v1'))).not.toContain('private')
+    expect(stored(state.data.get('agentAccounts.chat.v1'))).not.toContain('private')
   } finally { await chat.dispose(); start.mockRestore(); diff.mockRestore() }
 })
 
