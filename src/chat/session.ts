@@ -451,7 +451,7 @@ export class Session {
       }, signal, async (ctx, mcp) => {
         const cursors = spec.cursors && !!this.team
         const init = await ctx.request('initialize', { protocolVersion: 1,
-          clientCapabilities: { ...((spec.sessionNotices || cursors) && { session: { ...(spec.sessionNotices && { notices: {} }),
+          clientCapabilities: { ...((spec.sessionNotices || cursors) && { session: { ...(spec.sessionNotices && { notices: {}, compaction: {} }),
             // Each suggestion costs a request, and a task has no input box to show it.
             ...(spec.sessionNotices && this.team && { promptSuggestions: {} }), ...(cursors && { cursors: {} }) } }), ...(spec.questions && { elicitation: { form: {} } }) } })
         if (init.protocolVersion !== 1 || (reopen && !init.agentCapabilities?.loadSession)) throw Error('ACP')

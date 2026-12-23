@@ -202,7 +202,7 @@ body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .thought-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px }
 .detail, .thinking > .plain { margin: 2px 0 6px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--line, var(--edge)); font-size: 12px }
 .detail pre { max-height: min(240px, 32vh); white-space: pre-wrap; background: var(--surface); border-radius: 6px }
-.edits { margin: 2px 0 8px 21px; font-size: 12px }
+.edits { margin: 2px 0 8px; font-size: 12px }
 .diff .toolbar { flex-wrap: wrap; min-height: 30px; padding: 3px 4px 3px 0; border-bottom: 1px solid var(--edge) }
 .diff { margin: 5px 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
   border: 1px solid var(--edge); border-radius: 8px; overflow: hidden }

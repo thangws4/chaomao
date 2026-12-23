@@ -46,7 +46,7 @@ if (permission && startup === 'missing') {
 const models = [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }]
 if (permission && provider === 'claude') models.push({ value: 'compatible', name: 'Auto-compatible' })
 let model = 'small', level = effort?.currentValue, mode = permission?.currentValue
-let server, notices, suggests, cursors, prompts = 0
+let server, notices, suggests, compacts, cursors, prompts = 0
 let sessionId, pending, safe = false, onResponse
 const config = () => [{ id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: model,
   options: [{ group: 'test', name: 'Test', options: models }] },
@@ -68,8 +68,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     const client = params.clientCapabilities
     notices = client.session?.notices != null
     suggests = client.session?.promptSuggestions != null
+    compacts = client.session?.compaction != null
     if (Object.keys(client).some(key => key !== 'session' && key !== 'elicitation') ||
-      (client.session && Object.keys(client.session).some(key => !['notices', 'promptSuggestions', 'cursors'].includes(key)))) process.exit(2)
+      (client.session && Object.keys(client.session).some(key => !['notices', 'compaction', 'promptSuggestions', 'cursors'].includes(key)))) process.exit(2)
     cursors = client.session?.cursors != null
     if (cursors || provider === 'antigravity') load[0].result.agentCapabilities.sessionCapabilities = { ...load[0].result.agentCapabilities.sessionCapabilities, fork: {} }
     if (pastId) Object.assign(load[0].result.agentCapabilities.sessionCapabilities, { title: {}, delete: {} })
@@ -103,6 +104,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       }
       if (sessionId !== 'fake-901' && sessionId !== 'fake-903') {
         for (const m of load) if (m.method === 'session/update') update(m.params.update)
+        // Like the adapter: a client without the compaction contract gets the summary as a message of the user.
+        if (process.env.FAKE_COMPACTED) update(compacts
+          ? { sessionUpdate: 'compaction_update', compactionId: 'summary', status: 'completed', summary: [{ type: 'text', text: 'Earlier work' }] }
+          : { sessionUpdate: 'user_message_chunk', messageId: 'summary', content: { type: 'text', text: 'This session is being continued. Earlier work' } })
       }
       if (['fake-901', 'fake-903', 'fake-904'].includes(sessionId)) {
         send({ id, error: { code: -32002, message: 'Resource not found',

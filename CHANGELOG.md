@@ -2,6 +2,11 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.2
+
+- Fixed: after Claude shortened a long conversation, the reopened chat showed its internal summary as a message from you. It is now a **Compact conversation** step, and you can open it to read the summary.
+- Changes in a response start at the same edge as the icon of their step, so lines have more room.
+
 ## 0.16.1
 
 - Fixed: if you opened a folder through a symbolic link, the chat and **AI Diff** did not show the edits of an agent. **Edit in the editor**, links with a full path, and files from the Source Control view did not work either.

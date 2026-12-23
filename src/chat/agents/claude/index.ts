@@ -81,7 +81,16 @@ export const claude: Agent = (cli, bundle, env) => {
     },
     // Claude Code ignores an MCP server with the name of its Chrome tools, so only the flag works.
     meta: meta(), browserMeta: meta({ chrome: null }),
-    mapUpdate: u => children.isAgent(u) ? null : undefined,
+    mapUpdate(u) {
+      // Without this contract, a loaded conversation shows the summary as a message of the user.
+      if (u.sessionUpdate === 'compaction_update') {
+        const text = u.error ?? u.summary?.flatMap(c => c.type === 'text' ? [c.text] : []).join('\n')
+        return { sessionUpdate: 'tool_call', toolCallId: u.compactionId, title: l10n.t('Compact conversation'), kind: 'think',
+          status: u.status === 'in_progress' || u.status === 'completed' ? u.status : 'failed',
+          ...(text && { content: [{ type: 'content', content: { type: 'text', text } }] }) }
+      }
+      return children.isAgent(u) ? null : undefined
+    },
     tasks: () => turns.tasks(),
     observe(event, sink) {
       switch (event.type) {
