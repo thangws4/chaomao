@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 export async function run({ contexts, evaluate, until }) {
   let chat, sidebar
   for (const ctx of contexts) {
-    if (await evaluate('!!document.querySelector("textarea") && document.body.innerText.includes("Demo")', ctx)) chat = ctx
+    if (await evaluate('!!document.querySelector("textarea") && !!document.querySelector(".account")?.ariaLabel.includes("Demo")', ctx)) chat = ctx
     if (await evaluate('!!document.querySelector("article progress")', ctx)) sidebar = ctx
   }
   assert.ok(chat && sidebar, 'Thiếu chat hoặc sidebar Codex')

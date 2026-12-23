@@ -33,7 +33,7 @@ export async function run({ contexts, evaluate, until, send }) {
       await until(`document.querySelector('${selector}').matches(':hover')`, 'Thiếu hover ' + selector, frame)
     }
     const capture = async name => {
-      assert.ok(await run('!document.activeElement.matches("button,.diff")'), 'Focus thừa ở ' + name)
+      assert.ok(name === 'sessions' || await run('!document.activeElement.matches("button,.diff")'), 'Focus thừa ở ' + name)
       assert.ok(await run(`[document.documentElement, ...document.querySelectorAll("header, main, footer, .toolbar, .options")]
         .every(el => el.scrollWidth <= el.clientWidth)`), 'Tràn ngang ở ' + name)
       await wait(180)
@@ -87,29 +87,45 @@ export async function run({ contexts, evaluate, until, send }) {
     await run('document.activeElement.blur()')
     await capture('error')
     await run('window.stage.crowd()')
-    // The bar has no scrollbar, so the active tab must be in view and a list must have the others.
+    // One row has the name of the conversation, and a dot because another one runs.
+    await until(`document.querySelector('.title b')?.textContent === document.querySelector('nav .active b').textContent &&
+      !!document.querySelector('.title .dot') && document.querySelector('header').offsetHeight < 50 &&
+      getComputedStyle(document.querySelector('nav')).display === 'none' &&
+      document.querySelector('.routes').scrollWidth <= document.querySelector('.routes').clientWidth`, 'The header is not one row', frame)
+    await capture('header')
+    await run('document.querySelector(".title").click()')
     await until(`(() => {
-      const nav = document.querySelector('nav'), a = nav.getBoundingClientRect(), b = nav.querySelector('.active').getBoundingClientRect()
-      return !!document.querySelector('.all-tabs') && nav.offsetHeight === nav.clientHeight && b.left >= a.left - 1 && b.right <= a.right + 1
-    })()`, 'The active tab is hidden, or the list of tabs is missing', frame)
-    await capture('tabs')
-    await run(`document.querySelector('nav').dispatchEvent(new WheelEvent('wheel', { deltaY: -60, bubbles: true }))`)
-    await hover('nav span:nth-last-child(2) button')
-    await until('getComputedStyle(document.querySelector("nav span:nth-last-child(2) button:last-child")).opacity === "1"', 'No close button under the pointer', frame)
-    await capture('tabs-hover')
-    await run('document.querySelector(".all-tabs").click()')
-    await until(`(() => {
-      const list = document.querySelector('.tab-list'), box = list?.getBoundingClientRect()
-      return list?.querySelectorAll('button').length === document.querySelectorAll('nav > span').length && box.left >= 0 && box.right <= innerWidth && list.scrollWidth <= list.clientWidth
-    })()`, 'The list of tabs is incomplete or outside the view', frame)
-    await capture('tabs-list')
-    await run('document.querySelector(".tab-list .active").click()')
-    await until('!document.querySelector(".tab-list")', 'The list of tabs stayed open', frame)
+      const list = document.querySelector('nav:popover-open'), box = list?.getBoundingClientRect()
+      return !!list && box.left >= 0 && box.right <= innerWidth && box.top >= document.querySelector('.title').getBoundingClientRect().bottom &&
+        list.scrollWidth <= list.clientWidth && document.activeElement === list.querySelector('.active button')
+    })()`, 'The list of sessions is outside the view or has no focus', frame)
+    await capture('sessions')
+    await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))`)
+    await until('document.activeElement === document.querySelector("nav button")', 'Home does not go to the first session', frame)
+    await run('document.querySelector("nav .active button").click()')
+    await until('!document.querySelector("nav:popover-open")', 'The list of sessions stayed open', frame)
     await hover('main')
     await run('window.stage.restore()')
     await until('!!document.querySelector(".request") && !!document.querySelector(".diff")', 'Mất quyền hoặc diff', frame)
   }
+  if (mode === 'light') await checkBorders({ evaluate, until, send }, frame)
   await send('Emulation.clearDeviceMetricsOverride')
+}
+
+async function checkBorders({ evaluate, until, send }, frame) {
+  // A normal theme with a contrast border.
+  const colors = { contrastBorder: '#35426E40', 'sideBar-background': '#EDE5D0', 'editor-background': '#F5EFE0', foreground: '#35426E', descriptionForeground: '#6B6656' }
+  const clip = await resizeChat({ evaluate, send }, frame, 860)
+  await evaluate(`Object.entries(${JSON.stringify(colors)}).forEach(([name, value]) => document.documentElement.style.setProperty('--vscode-' + name, value));
+    window.stage.crowd()`, frame)
+  await until('!!document.querySelector(".title .dot")', 'The sessions did not appear', frame)
+  assert.ok(await evaluate(`(lefts => lefts.every((x, i) => !i || x > lefts[i - 1]))(['.attach', '.slash', '.mode-chip', '.model', '.stop'].map(s => document.querySelector('.composer ' + s).getBoundingClientRect().left))`, frame), 'The controls of the message box are not in order')
+  assert.ok(await evaluate(`[...document.querySelectorAll('.routes button, .composer .toolbar button')].filter(b => !b.closest('.flyout,.back-menu')).every(b => getComputedStyle(b).borderTopColor === 'rgba(0, 0, 0, 0)')`, frame), 'A box around a button of the header or the composer')
+  await wait(180)
+  const shot = await send('Page.captureScreenshot', { format: 'png', clip })
+  await writeFile(join(process.env.CHAT_UI_CAPTURE, 'light-860-border.png'), Buffer.from(shot.data, 'base64'))
+  await evaluate(`Object.keys(${JSON.stringify(colors)}).forEach(name => document.documentElement.style.removeProperty('--vscode-' + name)); window.stage.restore()`, frame)
+  await until('!!document.querySelector(".request") && !!document.querySelector(".diff")', 'The request did not come back', frame)
 }
 
 // Use a temporary tab so that the pending ACP request stays intact.

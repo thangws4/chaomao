@@ -24,7 +24,10 @@ export async function run({ contexts, evaluate, until }) {
   await evaluate('document.querySelector(".more").click()', frame)
   await prompt('agy-plan')
   await check(has('Skipped · Lint') + ' && ' + has('Reviewer') + ' && ' + has('Idle'), 'Sai plan hoặc subagent')
-  await evaluate('document.querySelector(".workers").click()', frame)
+  // The agent has ended, so the header has no button for it.
+  await evaluate('document.querySelector(".more").click()', frame)
+  await check('!!document.querySelector(".show-workers")', 'Missing Subagents in the menu')
+  await evaluate('document.querySelector(".show-workers").click()', frame)
   await check('!!document.querySelector(\'.node-card[data-id^="item-"]\')', 'Thiếu trợ lý trong sơ đồ')
   await evaluate('document.querySelector(\'.node-card[data-id^="item-"]\').click()', frame)
   await check('!!document.querySelector(".agent-window summary")', 'Thiếu cửa sổ của trợ lý')

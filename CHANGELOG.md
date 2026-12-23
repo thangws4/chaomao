@@ -2,6 +2,14 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.3
+
+- The chat header is now one simple row. The name of the conversation replaces the tab bar: click it to see, change or close the open sessions. A dot next to the name shows that another session runs or needs you.
+- **Session history** and **New session** are icons in the header. **⋯** has **Switch account** and **Subagents**. The logo next to the name also switches the account, and **Subagents** has its own icon while there are some.
+- The message box has a new order: **+**, **/** and the mode are on the left, and the model with its effort is next to the send button.
+- Fixed: a Claude conversation that you open again showed **Default (recommended)** instead of its model, such as **Opus 5.6**. The list of models no longer has this second entry for the same model.
+- Fixed: with a theme that sets a contrast border, such as DTCode Light, each button of the header and the message box had a box around it. The model button has no border in any theme now, except under the pointer in high contrast.
+
 ## 0.17.1
 
 - New tab bar in the chat. It has no scrollbar: the edges fade where more tabs are, the mouse wheel scrolls, and **⌄** lists all open sessions with longer names. Tabs that you do not use show their close button only under the pointer, and the state of an agent is a dot on its icon. **Subagents** is only an icon while there are none.

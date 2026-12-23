@@ -37,7 +37,7 @@ export async function run({ contexts, evaluate, until, send }) {
     }
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 990, deviceScaleFactor: 1, mobile: false })
-  await check(ready + ' && document.querySelector(".routes").innerText.includes("Work")', 'The Claude tab is not ready')
+  await check(ready + ' && document.querySelector(".routes .account").ariaLabel.includes("Work")', 'The Claude tab is not ready')
 
   // A command names its purpose, shows its text as code, and takes other instructions.
   await submit('claude-command')
@@ -148,7 +148,8 @@ export async function run({ contexts, evaluate, until, send }) {
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: clip.x + x, y: clip.y + y, button: 'left', clickCount: 1 })
   }
-  for (const [open, shown] of [['.more', '.menu'], ['header .account', '.accounts[open]'], ['.workers', '.tasks[open]'], ['.mode-chip', '.mode-picker'], ['.model', '.catalog']]) {
+  for (const [open, shown] of [['.more', '.menu'], ['header .account', '.accounts[open]'], ['.show-workers', '.tasks[open]'], ['.mode-chip', '.mode-picker'], ['.model', '.catalog']]) {
+    if (open === '.show-workers') await click('.more')
     await click(open)
     await check('!!document.querySelector("' + shown + '")', 'Missing ' + shown)
     if (open === '.more') await shot('480-chat-menu', clip)

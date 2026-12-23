@@ -307,15 +307,6 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
       {suggestion && <button class="suggestion" title={t.acceptSuggestion} aria-label={t.acceptSuggestion + ' · ' + suggestion}
         onClick={() => accept(suggestion)}><kbd>Tab</kbd></button>}
       <div class="toolbar">
-        <Choices current={current} setting={setting} disabled={settingsDisabled}
-          open={name => { setPicker(undefined); setSetting(name) }}
-          close={restore => {
-            // The old picker can lose focus while its replacement is mounting.
-            setSetting(active => active === setting ? undefined : active)
-            if (restore && !request) input.current?.focus()
-          }}/>
-        <button class="slash" title={t.slash} aria-label={t.slash} disabled={pending || reading || !!request}
-          onClick={slash}>/</button>
         <button class="attach" popovertarget="add-menu" title={t.add} aria-label={t.add} disabled={pending || reading || !!request}><Glyph name="plus"/></button>
         <div class="back-menu" id="add-menu" ref={menu} popover="auto" onClick={() => menu.current?.hidePopover()}>
           <button title={t.attachHelp} onClick={() => send({ type: 'attach', tab })}><Glyph name="upload"/>{t.attach}</button>
@@ -325,6 +316,15 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
           {header.provider === 'claude' && <button title={status === 'idle' ? t.browseHelp : t.busyCommand} disabled={status !== 'idle'}
             onClick={() => { send({ type: 'browse', tab }); insert('@browser ') }}><Glyph name="globe"/>{t.browse}</button>}
         </div>
+        <button class="slash" title={t.slash} aria-label={t.slash} disabled={pending || reading || !!request}
+          onClick={slash}>/</button>
+        <Choices current={current} setting={setting} disabled={settingsDisabled}
+          open={name => { setPicker(undefined); setSetting(name) }}
+          close={restore => {
+            // The old picker can lose focus while its replacement is mounting.
+            setSetting(active => active === setting ? undefined : active)
+            if (restore && !request) input.current?.focus()
+          }}/>
         <div class="actions">
           {canQueue && ready && <button class="enqueue" title={t.enqueue} aria-label={t.enqueue} onClick={() => submit()}><Glyph name="clock"/></button>}
           {canSteer && ready && <button class="enqueue send-now" title={t.sendNow + ' (Alt+Enter)'} aria-label={t.sendNow} onClick={() => submit(true)}><Icon name="arrow-up"/></button>}

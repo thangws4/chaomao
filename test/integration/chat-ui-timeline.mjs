@@ -25,7 +25,6 @@ export async function run({ contexts, evaluate, until }) {
   await check(idle, 'Chat has not opened')
   assert.ok(await run(`![...document.querySelectorAll('footer .toolbar button')].some(
     button => button.getAttribute('aria-label')?.includes('sample.txt'))`), 'The active file still appears in the composer')
-  await click('.more')
   await click('.history')
   await check('document.querySelector("dialog[open] .record")?.textContent.includes("History")', 'Thiếu phiên trong lịch sử')
   assert.equal(await run('document.querySelectorAll(".record").length'), 1, 'Lộ phiên ngoài thư mục')

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useImperativeHandle, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useImperativeHandle } from 'preact/hooks'
 import type { Ref } from 'preact'
 import type { Place } from '../../src/chat/ui/protocol'
 import type { Tab } from '../../src/chat/protocol'
@@ -15,60 +15,51 @@ import type { Item } from './reader'
 import { Files } from './work'
 import type { Conversation } from './state'
 
-export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
-  const bar = useRef<HTMLElement>(null)
-  const [crowded, setCrowded] = useState(false)
-  const [open, setOpen] = useState(false)
+/** The name of the conversation. It opens a list of all open ones. */
+function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
+  const nav = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    const node = bar.current!
-    const reveal = () => {
-      node.querySelector('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-      const more = node.scrollWidth > node.clientWidth
-      setCrowded(more)
-      if (!more) setOpen(false)
-    }
-    const observer = new ResizeObserver(reveal)
-    observer.observe(node)
-    reveal()
-    return () => observer.disconnect()
-  }, [active, tabs.length])
+    // A click outside the webview does not reach the popover.
+    const hide = () => nav.current?.hidePopover()
+    window.addEventListener('blur', hide)
+    return () => window.removeEventListener('blur', hide)
+  }, [])
   const list = tabs.map(({ id, label, title, status, header }, index) => {
     const name = title || t.conversation + ' ' + (index + 1)
-    const background = status === 'idle' && !!header.background?.length
-    const state = background ? t.background : t.status[status]
-    return { id, label, name, full: name + ' · ' + label + ' · ' + state,
-      brand: <i class={'brand ' + header.provider} aria-hidden="true"/>, dot: <i class={'dot ' + (background ? 'running' : status)} role="img" aria-label={state}/> }
+    const state = status === 'idle' && header.background?.length ? 'running' : status
+    return { id, label, name, state, provider: header.provider, text: status !== state ? t.background : t.status[status] }
   })
-  return <div class="tabs"><nav aria-label={t.tabs} ref={bar} onWheel={e => { if (!e.deltaX && !e.shiftKey) e.currentTarget.scrollLeft += e.deltaY }}>
-    {list.map(({ id, label, name, full, brand, dot }, index) => <span key={id} class={id === active ? 'active' : ''}>
-      <button aria-pressed={id === active} aria-label={full} title={full}
-        onClick={() => send({ type: 'select', tab: id })} onKeyDown={e => {
-          if (e.key === 'Delete') return send({ type: 'close', tab: id })
-          const next = e.key === 'ArrowLeft' ? index - 1 : e.key === 'ArrowRight' ? index + 1 :
-            e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : undefined
-          if (next === undefined) return
-          e.preventDefault()
-          const position = (next + tabs.length) % tabs.length
-          bar.current?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[position]?.focus()
-          send({ type: 'select', tab: tabs[position].id })
-        }}>{brand}{dot}<b>{name}</b></button>
-      <button aria-label={t.close + ' · ' + label} title={t.close} onClick={() => send({ type: 'close', tab: id })}>
-        <Icon name="close"/></button>
-    </span>)}
-  </nav>
-    <button class="new-tab icon-tip" aria-label={t.newTab} onClick={() => send({ type: 'new' })}><Icon name="add"/></button>
-    {crowded && <div class="menu-anchor">
-      <button class="all-tabs icon-tip" aria-label={t.allTabs} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="chevron-down"/></button>
-      {open && <Menu class="tab-list" label={t.allTabs} close={() => setOpen(false)}>
-        {list.map(({ id, name, full, brand, dot }) => <button key={id} class={id === active ? 'active' : ''} aria-current={id === active} aria-label={full} title={full}
-          onClick={() => send({ type: 'select', tab: id })}>{brand}<b>{name}</b>{dot}</button>)}
-      </Menu>}
-    </div>}
-  </div>
+  const others = list.filter(({ id }) => id !== active)
+  const notice = others.find(({ state }) => state === 'permission') ?? others.find(({ state }) => state === 'running')
+  const current = list.find(({ id }) => id === active)
+  return <>
+    <button class="title" popovertarget="sessions" aria-haspopup="true" aria-label={current?.name + ' · ' + t.allTabs + ' (' + tabs.length + ')'}
+      title={current?.name + ' · ' + current?.label}><b>{current?.name}</b>
+      {notice && <i class={'dot ' + notice.state} role="img" aria-label={notice.name + ' · ' + notice.text}/>}
+      {!!others.length && <Icon name="chevron-down"/>}</button>
+    <nav id="sessions" popover="auto" aria-label={t.tabs} ref={nav} onToggle={e => {
+      if (e.newState === 'open') e.currentTarget.querySelector<HTMLElement>('.active button')?.focus()
+    }} onKeyDown={e => {
+      const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+      const at = rows.indexOf((e.target as Element).closest('span')?.querySelector('button') as HTMLElement)
+      const next = e.key === 'ArrowUp' ? at - 1 : e.key === 'ArrowDown' ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : undefined
+      if (e.key === 'Delete' && list[at]) send({ type: 'close', tab: list[at].id })
+      if (next === undefined) return
+      e.preventDefault()
+      rows[(next + rows.length) % rows.length]?.focus()
+    }}>
+      {list.map(({ id, label, name, state, text, provider }) => <span key={id} class={id === active ? 'active' : ''}>
+        <button aria-pressed={id === active} aria-label={name + ' · ' + label + ' · ' + text} title={name + ' · ' + label + ' · ' + text}
+          onClick={() => { nav.current?.hidePopover(); send({ type: 'select', tab: id }) }}>
+          <i class={'brand ' + provider} aria-hidden="true"/><b>{name}</b><i class={'dot ' + state} role="img" aria-label={text}/></button>
+        <button aria-label={t.close + ' · ' + label} title={t.close} onClick={() => send({ type: 'close', tab: id })}><Icon name="close"/></button>
+      </span>)}
+    </nav>
+  </>
 }
 
-export function Header({ current, session, redraw, historyRef, where }: {
-  current: Tab; session: Conversation; redraw: () => void; historyRef: Ref<() => void>; where: Place
+export function Header({ tabs, active, current, session, redraw, historyRef, where }: {
+  tabs: Tab[]; active: string; current: Tab; session: Conversation; redraw: () => void; historyRef: Ref<() => void>; where: Place
 }) {
   const { id: tab, header: h, jobs = [], proposals = [], issue } = current
   const count = jobs.length + proposals.length + (h.background?.length ?? 0) +
@@ -104,20 +95,22 @@ export function Header({ current, session, redraw, historyRef, where }: {
     <div class="toolbar routes">
       <button class="account" title={t.primary + ' · ' + current.label} aria-label={t.primary + ' · ' + current.label}
         aria-haspopup="dialog" onClick={() => panel('accounts')}><i class={'brand ' + h.provider} aria-hidden="true"/>
-        <span>{current.archived ? t.selectAccount : h.account}</span>
-        {issue && !current.archived && <small class="failed">{t[issue]}</small>}<Icon name="chevron-down"/></button>
+        {current.archived ? <span>{t.selectAccount}</span> : issue && <small class="failed">{t[issue]}</small>}</button>
+      <Tabs tabs={tabs} active={active}/>
       {!!edits.length && <span class="session-changes" title={t.changedFiles}><Files {...{ session, redraw, group }} id="session" steps={edits}/></span>}
-      <button class={'workers' + (waiting || proposals.length ? ' attention' : '')} aria-label={t.subagent + ' (' + count + ')'}
+      {!!count && <button class={'workers' + (waiting || proposals.length ? ' attention' : '')} aria-label={t.subagent + ' (' + count + ')'}
         title={waiting ? t.permission : t.subagent} aria-haspopup="dialog" onClick={() => panel('tasks')}>
-        <Icon name="organization"/>{!!count && <><span>{t.subagent}</span><b class="worker-count">{count}</b></>}</button>
+        <Icon name="organization"/><b class="worker-count">{count}</b></button>}
       <button class={'bookmarks' + (marks ? '' : ' unused')} aria-label={t.bookmarks + ' (' + marks + ')'} title={t.bookmarks} aria-haspopup="dialog" onClick={() => panel('bookmarks')}>
         <Glyph name="bookmark"/>{!!marks && <b class="worker-count">{marks}</b>}</button>
+      <button class="history icon-tip" aria-label={t.history} aria-haspopup="dialog" disabled={!idle} onClick={history}><Icon name="history"/></button>
+      <button class="new-tab icon-tip" aria-label={t.newTab} onClick={() => send({ type: 'new' })}><Glyph name="chat"/></button>
       <div class="menu-anchor">
         <button class="more icon-tip" aria-label={t.menu} aria-expanded={session.panel === 'menu'}
           onClick={() => panel(session.panel === 'menu' ? undefined : 'menu')}><Icon name="ellipsis"/></button>
         {session.panel === 'menu' && <Menu class="menu" label={t.menu} close={() => { if (session.panel === 'menu') panel() }}>
-          <button onClick={() => send({ type: 'new' })}><Icon name="add"/>{t.newTab}</button>
-          <button class="history" disabled={!idle} onClick={history}><Icon name="history"/>{t.history}</button>
+          <button class="change-account" onClick={() => panel('accounts')}><Icon name="account"/>{t.change}</button>
+          <button class="show-workers" onClick={() => panel('tasks')}><Icon name="organization"/>{t.subagent}</button>
           <button disabled={!current.canResume} title={!current.canResume ? t.noResume : undefined}
             aria-label={t.resume} onClick={() => send({ type: 'resume', tab })}><Icon name="terminal"/>{t.resume}</button>
           {h.provider === 'claude' && <button class="cloud" onClick={() => send({ type: 'cloud', tab })}><Icon name="cloud"/>{t.cloud}</button>}

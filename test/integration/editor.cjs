@@ -118,7 +118,7 @@ exports.run = async ({ until, command, interact }) => {
   await ui(input('=== "Keep this draft too"'), ready, ['type', ''])
 
   // A group in the session list.
-  await ui(['click', '.more'], ['click', '.history'], ['click', '.session-row .manage'], ['page', 'workbench'],
+  await ui(['click', '.history'], ['click', '.session-row .manage'], ['page', 'workbench'],
     ['check', 'document.querySelector(".quick-input-widget")?.innerText.includes("Move to group")', 'The session has no actions'], ['shot', 'manage'],
     ['insert', 'Move to group'], ['key', 'Enter'], ['check', 'document.querySelector(".quick-input-widget")?.innerText.includes("Leave empty")', 'No group name'], ['insert', 'Release'], ['key', 'Enter'],
     ['page', 'footer textarea'], ['check', 'document.querySelector(".session-list section")?.ariaLabel === "Release"', 'The session is not in its group'], ['shot', 'group'], ['click', '.sessions .toolbar button'])
