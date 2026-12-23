@@ -150,10 +150,8 @@ export async function run({ contexts, evaluate, until }) {
   })()`)
   assert.ok(await run('!document.querySelector(".jump")'), 'Cuộn lên chưa có tin mới')
   await prompt('ui-header')
-  await check('!!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("ui-header")',
-    'Tin mới không xuất hiện trên trang ngắn')
-  await run('document.querySelector("main").scrollTop = document.querySelector("main").scrollHeight')
-  await check('!document.querySelector(".jump")', 'Cuộn tay tới cuối không bật lại tự cuộn')
+  await check('!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("ui-header") && ' +
+    '(m => m.scrollHeight - m.clientHeight - m.scrollTop < 24)(document.querySelector("main"))', 'Gửi tin không đưa về cuối')
   await click('.code .copy')
   await click('.code .insert')
   await prompt('ui-long')

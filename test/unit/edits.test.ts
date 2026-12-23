@@ -6,8 +6,10 @@ import { expect, it, vi } from 'vitest'
 import { agents, type LaunchSpec } from '../../src/chat/agents'
 import { applyDiff, proposedEdits, saveEdits, type FileEdit } from '../../src/chat/edits'
 import { problems } from '../../src/chat/editorActions'
+import { project } from '../../src/chat/patch'
 import { Session } from '../../src/chat/session'
 import { lineRange, prepare } from '../../src/chat/ui/files'
+import { resolveLink } from '../../src/core/safePath'
 import { home } from './helpers'
 
 const host = vi.hoisted(() => ({ l10n: { t: (s: string, ...values: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(values[i])) },
@@ -138,4 +140,23 @@ it('chỉ đưa cho agent các lỗi trong dự án, lỗi nặng trước', () 
   expect(JSON.parse(problems(join(home, 'p'), 'src')).total).toBe(2)
   expect(JSON.parse(problems(join(home, 'p'), 'src/b.ts')).total).toBe(0)
   expect(JSON.parse(problems(join(home, 'p'), '../other.ts'))).toHaveProperty('error')
+})
+
+it.skipIf(process.platform === 'win32')('thư mục mở qua symlink vẫn hiện thay đổi, link và lỗi của file', async () => {
+  const real = await folder(), cwd = real + '-link'
+  await symlink(real, cwd)
+  await writeFile(join(real, 'a.txt'), 'one\n')
+  const session = new Session(cwd, vi.fn(), vi.fn())
+  // A CLI names the folder without its links.
+  const tool = (path: string) => session.model.update({ sessionUpdate: 'tool_call', toolCallId: path, title: 'Edit', kind: 'edit', status: 'completed',
+    content: [{ type: 'diff', path, oldText: 'one', newText: '1' }], locations: [{ path, line: 1 }] })
+  tool(join(real, 'a.txt'))
+  tool(join(real + '-other', 'a.txt'))
+  expect(session.model.items.map(item => project(item, cwd))).toMatchObject([
+    { diffs: [{ path: 'a.txt' }], locations: [{ path: 'a.txt', line: 1 }] }, { diffs: [], locations: [] }])
+  const [diff] = session.model.diffs.values()
+  expect(await proposedEdits([diff], false, cwd, [cwd])).toEqual([{ path: join(cwd, 'a.txt'), before: 'one\n', after: '1\n' }])
+  expect(await resolveLink(join(real, 'a.txt') + ':1', cwd, [cwd])).toEqual({ path: join(cwd, 'a.txt'), line: 0, column: 0 })
+  host.languages.getDiagnostics.mockReturnValue([[{ scheme: 'file', fsPath: join(cwd, 'a.txt') }, [{ message: 'bad', severity: 0, range: { start: { line: 0 } } }]]])
+  expect(JSON.parse(problems(cwd, join(real, 'a.txt')))).toMatchObject({ total: 1, problems: [{ file: 'a.txt' }] })
 })

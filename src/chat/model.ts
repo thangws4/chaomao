@@ -88,7 +88,8 @@ export class Transcript {
   mode?: string
   /** The next message that the agent expects from the user. */
   suggestion?: string
-  constructor(private readonly change: (index: number) => void) {}
+  /** `local` gives the place of a file in the folder that the user opened. */
+  constructor(private readonly change: (index: number) => void, private readonly local = (path: string) => path) {}
 
   get nextId() { return String(this.items.length) }
 
@@ -229,7 +230,7 @@ export class Transcript {
         const output = u.content?.flatMap(c => c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []).join('\n')
         const diffs = u.content?.flatMap(c => {
           if (c.type !== 'diff') return []
-          return this.measure(index, { path: c.path, oldText: c.oldText ?? '', newText: c.newText })
+          return this.measure(index, { path: this.local(c.path), oldText: c.oldText ?? '', newText: c.newText })
         })
         const input = toolInput(u.rawInput)
         const about = (u.kind ?? prior?.toolKind) === 'execute' && input.about || prior?.about
@@ -240,7 +241,7 @@ export class Transcript {
         this.put({ id: String(index), diffs: replacesDiffs ? diffs : prior?.diffs, kind: 'tool', title: u.title ?? prior?.title ?? u.kind ?? 'Tool',
           ...(images && { images }), ...(about && { about }), ...(plan && { plan }),
           toolKind: u.kind ?? prior?.toolKind ?? 'other', status: u.status ?? prior?.status ?? 'pending',
-          locations: u.locations?.map(({ path, line }) => ({ path, line: line ?? undefined })) ?? prior?.locations ?? [],
+          locations: u.locations?.map(({ path, line }) => ({ path: this.local(path), line: line ?? undefined })) ?? prior?.locations ?? [],
           output: output != null ? clip((u.kind ?? prior?.toolKind) === 'execute' ? unfence(output) : output) : typeof u.rawOutput === 'string' ? clip(u.rawOutput) : prior?.output })
         return
       }

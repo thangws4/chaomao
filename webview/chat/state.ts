@@ -34,7 +34,10 @@ export class Conversation {
   clocks = new Clocks()
   foldRevision = 0
   folds = new Map<string, boolean>()
+  /** The number of items when the user left the newest message, or the end of an older page. */
   anchor?: number
+  /** The list ends at `anchor`. If not, new messages still join it. */
+  paged = false
   scroll = 0
   target?: string
   remind = false
@@ -59,12 +62,18 @@ export class Conversation {
   error: '' | 'limit' | 'tooLong' | 'invalidImage' | 'unsupported' | 'unknownCommand' | 'busyCommand' = ''
   reading = false
   announcement?: ChatItem
+
+  /** Shows the page that ends at an item, or follows the newest message. */
+  page(end?: number) {
+    this.paged = end !== undefined && end < this.items.length
+    this.anchor = end
+  }
 }
 
 /** Scrolls to an element of an item, also if its page is not shown. */
 export function reveal(session: Conversation, id: string, target: string) {
-  const position = Number(id), end = session.anchor ?? session.items.length
-  if (position < end - pageSize || position >= end) session.anchor = Math.min(session.items.length, position + pageSize)
+  const position = Number(id), { length } = session.items, end = session.anchor ?? length
+  if (position < end - pageSize || position >= (session.paged ? end : length)) session.page(Math.min(length, position + pageSize))
   session.target = target
 }
 
@@ -115,7 +124,7 @@ export class ChatState {
           session.entries = session.files = session.pending = session.panel = session.agent = session.map = session.plugins = undefined
           session.steers.clear()
           session.route = tab.route
-          session.anchor = undefined
+          session.page()
           session.folds.clear()
         }
         const segments = tab.segments ?? [{ id: tab.id, label: tab.label }]
@@ -186,7 +195,7 @@ export class ChatState {
           if (target.jobs?.some(job => job.id === message.part)) { session.branch = message.part; break }
           const start = session.items.find(item => item.kind === 'notice' && item.boundary && source(item, '').tab === message.part)
           if (!start) break
-          session.anchor = Math.min(session.items.length, Number(start.id) + pageSize)
+          session.page(Math.min(session.items.length, Number(start.id) + pageSize))
           session.target = 'item-' + start.id
           break
         }
@@ -222,6 +231,7 @@ export class ChatState {
             session.attachments = session.attachments.slice(session.pending.attachments)
             session.remind = false
             session.error = ''
+            session.page()
           }
           if (message.unknownCommand) session.error = 'unknownCommand'
           session.pending = undefined

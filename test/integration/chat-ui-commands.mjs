@@ -323,12 +323,16 @@ export async function run({ contexts, evaluate, until, send }) {
     if (theme) assert.ok(await run(`replyNode === document.querySelector("main article:last-child") &&
       document.activeElement === draft && Number(replyNode.dataset.arrivals || 0) === ${reduced ? 0 : 1}`),
     'Response animation restarted or focus changed between chunks')
+    await hold('silent')
+    await submit('ui-silent')
+    // Sending goes to the end. The response arrives while the user reads above.
+    await check('!!document.querySelector("footer .stop") && (m => m.scrollHeight - m.clientHeight - m.scrollTop < 24)(document.querySelector("main"))', 'Sending did not show the newest message')
     await run(`(() => {
       const main = document.querySelector('main')
       main.scrollTop = 0
       main.dispatchEvent(new Event('scroll'))
     })()`)
-    await submit('ui-header')
+    await release('silent')
     await check('!!document.querySelector(".jump button") && ' + ready, 'Latest did not appear after a new message')
     const bounds = await run(`(() => {
       const box = selector => {
@@ -344,7 +348,7 @@ export async function run({ contexts, evaluate, until, send }) {
     'Latest displaced the transcript or composer ' + JSON.stringify(bounds))
     await capture('latest')
     await click('.jump button')
-    await check(`!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("ui-header") &&
+    await check(`!document.querySelector(".jump") && document.querySelector("main article:last-child").textContent.includes("The delayed answer arrived.") &&
       document.querySelector("main article:last-child").getBoundingClientRect().bottom <= document.querySelector("main").getBoundingClientRect().bottom`,
       'Latest did not return to the newest message')
     if (theme) {

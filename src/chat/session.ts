@@ -7,7 +7,7 @@ import { formContent, readForm } from './questions'
 import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ForkSessionResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
-import { realFolder } from '../core/safePath'
+import { realFolder, viaFolder } from '../core/safePath'
 import { connect } from './acpClient'
 import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from './agents'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -131,7 +131,7 @@ export class Session {
     private readonly turnEnded?: () => void,
     private readonly team?: Team, private readonly analysisOnly = false,
     private readonly canPrompt: () => boolean = () => true) {
-    this.model = new Transcript(change)
+    this.model = new Transcript(change, path => viaFolder(cwd, path))
     // A read-only task cannot change files.
     if (!analysisOnly) this.tree = new WorkingTree(cwd)
   }

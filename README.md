@@ -25,7 +25,7 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
 - **Plugins.** Find, install, update and turn off plugins for each account.
-- **Everyday tools.** Attach files from your computer or with `@`, let Claude use your Chrome, paste images, queue several messages or steer the agent, bookmark responses, open diffs, render Mermaid diagrams and math, and rename, group, archive or search past sessions.
+- **Everyday tools.** Attach files from your computer or with `@`, let Claude use your Chrome, paste images, queue up to 20 messages or steer the agent, bookmark responses, open diffs, render Mermaid diagrams and math, and rename, group, archive or search past sessions.
 
 The chat follows your VS Code theme, including high contrast, and works with the keyboard.
 

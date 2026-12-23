@@ -9,8 +9,8 @@ import { Permission } from './permission'
 import { lastItem, openRequests, type Item } from './reader'
 import type { Conversation } from './state'
 
-function Agent({ item, count }: { item: Item<'subagent'>; count?: number }) {
-  return <span class="agent"><span class="toolbar"><Icon name="organization"/>{t.managed}{count && ' (' + count + ')'} · {item.name}
+function Agent({ item }: { item: Item<'subagent'> }) {
+  return <span class="agent"><span class="toolbar"><Icon name="organization"/>{t.managed} · {item.name}
     <small class={item.state}>{agentStatus(item)}</small></span><span>{item.task}</span></span>
 }
 
@@ -45,16 +45,12 @@ export function Tray({ session, current, redraw, compact }: {
   useClock(running || !!background.length)
   const time = running && duration(session.clocks.turn())
   const silent = running && session.clocks.silent(items) && format(t.noResponse, providerNames[current.header.provider])
-  const wide = !compact && active
-  const pill = agents.length > 0 && !wide ? <button class="subagents" title={t.openMap} onClick={() => map()}>
-    <i class={'dot ' + (active?.state ?? 'idle')}/>{t.subagent} ({agents.length})</button> : undefined
   return <>
     <div role="status" aria-label={silent || t.status[current.status]} class={running || current.status === 'stopping' ? 'activity' : 'sr'}>
       <Icon name="loading"/>{time && <span class="time" aria-hidden="true">{time} · </span>}<span>{silent || running && task || t.status[current.status]}</span>
     </div>
     {!!background.length && <section class="dock-list background" aria-label={t.background}>
-      <div class="dock-title"><b>{t.background}</b><small>{background.length}</small>
-        {pill ?? <button title={t.openMap} aria-label={t.openMap} onClick={() => map()}><Icon name="type-hierarchy-sub"/></button>}</div>
+      <div class="dock-title"><b>{t.background}</b><small>{background.length}</small></div>
       <ul>{background.map(task => <li key={task.id}>
         <button class="background-task" title={t.openMap + ' · ' + task.name} onClick={() => map(task.id)}><i class="dot running"/>
           <span>{task.name}</span><small>{taskTime(task)}</small></button>
@@ -68,8 +64,7 @@ export function Tray({ session, current, redraw, compact }: {
           onClick={() => send({ type: 'unqueue', tab: current.id, id, now: true })}><Icon name="arrow-up"/></button>}
         <button class="queue-edit" title={t.unqueue} aria-label={t.unqueue + ' · ' + text} onClick={() => send({ type: 'unqueue', tab: current.id, id, now: false })}><Icon name="edit"/></button></li>)}</ol>
     </section>}
-    {wide ? <div class="tray"><button class="expanded" title={t.openMap} onClick={() => map()}><Agent item={wide} count={agents.length}/></button></div> :
-      pill && !background.length && <div class="tray">{pill}</div>}
+    {!compact && active && <div class="tray"><button class="expanded" title={t.openMap} onClick={() => map()}><Agent item={active}/></button></div>}
   </>
 }
 

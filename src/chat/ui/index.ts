@@ -7,7 +7,7 @@ import { env, l10n, RelativePattern, Uri, window, workspace, type Range } from '
 import type { Account } from '../../core/types'
 import type { SessionMarks } from '../sessionMarks'
 import { openLink } from '../../core/openLink'
-import { inside, safePath } from '../../core/safePath'
+import { inside, safePath, viaFolder } from '../../core/safePath'
 import { display, project } from '../patch'
 import type { Attachment, FileAttachment, HostMessage, UiMessage } from '../protocol'
 import type { Session } from '../session'
@@ -41,15 +41,17 @@ export class ChatUi {
   constructor(private readonly post: (message: HostMessage) => void) {}
 
   private currentEditor(cwd: string) {
-    const local = (uri: Uri) => ['file', 'vscode-remote'].includes(uri.scheme) && inside(cwd, uri.fsPath)
+    const local = (uri: Uri) => ['file', 'vscode-remote'].includes(uri.scheme) && inside(cwd, viaFolder(cwd, uri.fsPath))
     const editor = window.activeTextEditor ?? window.visibleTextEditors?.find(e => local(e.document.uri))
     return editor && local(editor.document.uri) ? editor : undefined
   }
 
   /** A place in the project as an attachment. The lines count only if the file on the disk is the same as in the editor. */
   place(cwd: string, uri: Uri, range?: Range): FileAttachment | undefined {
-    if (!['file', 'vscode-remote'].includes(uri.scheme) || !inside(cwd, uri.fsPath)) return
-    const local = file(cwd, uri.fsPath)
+    // The Git extension opens files by the folder without its links.
+    const path = viaFolder(cwd, uri.fsPath)
+    if (!['file', 'vscode-remote'].includes(uri.scheme) || !inside(cwd, path)) return
+    const local = file(cwd, path)
     if (!local.path || !canSuggest(local)) return
     const dirty = workspace.textDocuments?.some(doc => doc.isDirty && doc.uri.toString() === uri.toString())
     return { ...local, ...(range && !dirty && { range: lineRange(range) }) }
@@ -95,8 +97,8 @@ export class ChatUi {
     const title = l10n.t('Attach file')
     const uris = await window.showOpenDialog({ title, openLabel: l10n.t('Attach'), canSelectMany: true, defaultUri: Uri.file(cwd) })
     // One more than a message takes, so that the chat shows the limit.
-    const files = await Promise.all((uris ?? []).slice(0, 17).map(async ({ fsPath }): Promise<Attachment | undefined> => {
-      const path = await realpath(fsPath).catch(() => undefined)
+    const files = await Promise.all((uris ?? []).slice(0, 17).map(async (uri): Promise<Attachment | undefined> => {
+      const fsPath = viaFolder(cwd, uri.fsPath), path = await realpath(fsPath).catch(() => undefined)
       if (!path) return
       const src = header.image ? await imageDataUrl({ path }, dirname(path), () => true) : undefined
       const [, mimeType, data] = imageAttachment.exec(src ?? '') ?? []

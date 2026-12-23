@@ -24,7 +24,7 @@ export async function run({ contexts, evaluate, until }) {
   await evaluate('document.querySelector(".more").click()', frame)
   await prompt('agy-plan')
   await check(has('Skipped · Lint') + ' && ' + has('Reviewer') + ' && ' + has('Idle'), 'Sai plan hoặc subagent')
-  await evaluate('document.querySelector(".tray > button").click()', frame)
+  await evaluate('document.querySelector(".workers").click()', frame)
   await check('!!document.querySelector(\'.node-card[data-id^="item-"]\')', 'Thiếu trợ lý trong sơ đồ')
   await evaluate('document.querySelector(\'.node-card[data-id^="item-"]\').click()', frame)
   await check('!!document.querySelector(".agent-window summary")', 'Thiếu cửa sổ của trợ lý')

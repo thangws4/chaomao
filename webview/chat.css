@@ -174,6 +174,8 @@ main.welcome { grid-row: 3; max-height: 30vh; padding-block: 0 }
 body:has(main.welcome) footer { grid-row: 4; max-height: calc(70dvh - 42px) }
 body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .page { margin: auto; color: var(--vscode-textLink-foreground) }
+/* Room for the button to the newest message. */
+.page:last-child { margin-bottom: 40px }
 .jump { grid-column: 1; grid-row: 2; height: 0; position: relative; align-self: end; justify-self: center; z-index: 1 }
 .jump button { transform: translateY(calc(-100% - 8px)); box-shadow: 0 1px 8px var(--vscode-widget-shadow) }
 
@@ -201,20 +203,27 @@ body:has(main.welcome) textarea { min-height: min(9vh, 76px) }
 .detail, .thinking > .plain { margin: 2px 0 6px 6px; padding: 2px 0 2px 15px; border-left: 1px solid var(--line, var(--edge)); font-size: 12px }
 .detail pre { max-height: min(240px, 32vh); white-space: pre-wrap; background: var(--surface); border-radius: 6px }
 .edits { margin: 2px 0 8px 21px; font-size: 12px }
-.diff .toolbar { flex-wrap: wrap; margin-bottom: 3px }
+.diff .toolbar { flex-wrap: wrap; min-height: 30px; padding: 3px 4px 3px 0; border-bottom: 1px solid var(--edge) }
 .diff { margin: 5px 0; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
-  padding-block: 3px; border-radius: 7px; overflow: hidden }
+  border: 1px solid var(--edge); border-radius: 8px; overflow: hidden }
 .diff .link { margin-left: 6px }
 .line { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
-  font: 13px/20px var(--mono); padding-right: 5px }
-.diff { display: grid; grid-template-columns: max-content 14px 1fr }
+  font: 13px/20px var(--mono) }
+.diff { display: grid; grid-template-columns: max-content 18px 1fr }
 .diff > :is(.toolbar,small) { grid-column: 1 / -1 }
-.line span:first-child { text-align: right; padding-inline: 6px; color: var(--muted) }
-.line.gap { border-top: 1px dashed var(--line) }
-.line.add { background: color-mix(in srgb, var(--vscode-diffEditor-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground)) 45%, transparent) }
-.line.remove { background: color-mix(in srgb, var(--vscode-diffEditor-removedLineBackground, var(--vscode-diffEditor-removedTextBackground)) 45%, transparent) }
-.line.add > span:nth-child(2) { color: var(--vscode-gitDecoration-addedResourceForeground) }
-.line.remove > span:nth-child(2) { color: var(--vscode-gitDecoration-deletedResourceForeground) }
+/* A theme that sets no diff colors still has the colors of the change marks beside its editor. */
+.line.add { --change: var(--vscode-editorGutter-addedBackground) }
+.line.remove { --change: var(--vscode-editorGutter-deletedBackground) }
+.line > span:first-child { text-align: right; padding-inline: 7px 6px; border-left: 3px solid var(--change, transparent); color: var(--muted); user-select: none }
+.line > span:nth-child(2) { text-align: center; user-select: none }
+/* The rest of a long line starts further in than the line itself. */
+.line > .plain { padding: 0 6px 0 calc(6px + 2ch); text-indent: -2ch }
+.line.gap { border-top: 1px dashed var(--edge) }
+/* Red names would look like removed text. */
+.line .hljs-attr { color: inherit }
+.line:is(.add,.remove) { background: color-mix(in srgb, var(--change) 13%, transparent) }
+.line:is(.add,.remove) > span:not(.plain) { background: color-mix(in srgb, var(--change) 14%, transparent); color: var(--vscode-editor-foreground) }
+.line:is(.add,.remove) > span:nth-child(2) { font-weight: 700 }
 .thinking > .plain { font-style: italic; line-height: 1.6 }
 .plan ul { list-style: none }
 .plan li { min-height: 24px }
@@ -311,7 +320,6 @@ footer { --dock-inset: max(clamp(13px,4.6vw,22px), (100vw - 740px) / 2);
 .dock-title { display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 3px 0 8px; font-size: 12px }
 .dock-title b { font-weight: 500 }
 .dock-title small { font-variant-numeric: tabular-nums; opacity: .8 }
-.dock-title button { margin-left: auto; min-height: 22px; padding: 0 6px; border-color: transparent; color: inherit; font-size: 12px }
 .dock-title .glyph { flex: none }
 .dock-list :is(ul,ol) { list-style: none; margin: 0; padding: 0; max-height: 158px; overflow: auto; scrollbar-width: thin }
 .dock-list li { display: flex; align-items: center; min-height: 26px; border-radius: 7px }

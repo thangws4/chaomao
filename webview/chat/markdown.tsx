@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import { memo } from 'preact/compat'
 import type Token from 'markdown-it/lib/token.mjs'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -103,6 +104,11 @@ function highlight(code: string, language: string) {
     child instanceof HTMLSpanElement ? <span class={child.className}>{spans(child)}</span> : child.textContent)
   return spans(new DOMParser().parseFromString('<div>' + result + '</div>', 'text/html').body.firstChild!)
 }
+
+/** One line of a file, in the colors of its language. */
+export const CodeLine = memo(({ text, path }: { text: string; path: string }) =>
+  // shortcut: each line is read alone, so the inside of a multi-line comment or string looks like code. Read whole hunks if that confuses users.
+  <>{highlight(text, /\.(\w+)$/.exec(path)?.[1].toLowerCase() ?? '')}</>)
 
 function Code({ tab, text, language }: { tab: string; text: string; language: string }) {
   const content = useMemo(() => highlight(text, language), [text, language])

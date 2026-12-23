@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { commands, l10n, TabInputText, TabInputTextDiff, Uri, ViewColumn, window, workspace, type Disposable, type ExtensionContext, type WebviewPanel, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId, type UsageSnapshot } from '../core/types'
 import { ChangeEvent } from '../core/event'
-import { inside, realFolder } from '../core/safePath'
+import { inside, realFolder, viaFolder } from '../core/safePath'
 import { launchSpec } from './agents'
 import { AgentMap } from './agentMap'
 import { Attention } from './attention'
@@ -312,7 +312,7 @@ export class ChatView implements WebviewViewProvider {
     try {
       const done = await session.allowEdited(id, edits, async () => {
         const paths = edits.map(({ path }) => resolve(session.cwd, path))
-        if (workspace.textDocuments.some(doc => doc.isDirty && paths.includes(doc.uri.fsPath))) throw new Error('dirty')
+        if (workspace.textDocuments.some(doc => doc.isDirty && paths.includes(viaFolder(session.cwd, doc.uri.fsPath)))) throw new Error('dirty')
         await saveEdits(edits, session.cwd, folders())
       })
       if (!done) void window.showInformationMessage(l10n.t('Answer the earlier request in the chat first.'))

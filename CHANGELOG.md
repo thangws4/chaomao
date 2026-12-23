@@ -2,6 +2,13 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.1
+
+- Fixed: if you opened a folder through a symbolic link, the chat and **AI Diff** did not show the edits of an agent. **Edit in the editor**, links with a full path, and files from the Source Control view did not work either.
+- Fixed: in a long conversation, new messages could stay behind **Later messages**, and the chat did not follow the response again after you scrolled to the end. Sending a message now also shows the newest message.
+- The second **Subagents** button above the message box is gone. The one at the top opens the same Agent map and counts the agents that work now.
+- Changes in a response are easier to read: clear colors for added and removed lines in every theme, a mark at the edge, and code in the colors of its language.
+
 ## 0.16.0
 
 Editing and reviewing

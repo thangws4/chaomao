@@ -1,10 +1,10 @@
-import { basename, join, relative, sep } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import {
   CodeAction, CodeActionKind, commands, env, extensions, l10n, languages, NotebookRange, Range, Uri, window, workspace,
   type Diagnostic, type NotebookCell, type Position, type TestItem, type TestMessage
 } from 'vscode'
 import { exec } from '../core/exec'
-import { inside } from '../core/safePath'
+import { inside, viaFolder } from '../core/safePath'
 import type { ChatView } from './view'
 
 /** Text for the message box, with the places that it is about. */
@@ -20,11 +20,12 @@ const fence = (text: string, language = '') => {
 
 /** The problems that VS Code shows for the project, as text for an agent. */
 export function problems(cwd: string, path?: string) {
-  const file = path === undefined ? undefined : join(cwd, relative(cwd, path.startsWith('/') || /^[a-z]:/i.test(path) ? path : join(cwd, path)))
+  const file = path === undefined ? undefined : viaFolder(cwd, resolve(cwd, path))
   if (file && !inside(cwd, file)) return JSON.stringify({ error: 'The file is outside the project.' })
-  const all = languages.getDiagnostics().filter(([uri]) => ['file', 'vscode-remote'].includes(uri.scheme) && inside(cwd, uri.fsPath) &&
-    (!file || inside(file, uri.fsPath))).flatMap(([uri, list]) => list.map(d => ({
-    file: relative(cwd, uri.fsPath).split(sep).join('/'), line: d.range.start.line + 1, severity: severities[d.severity],
+  const all = languages.getDiagnostics().filter(([uri]) => ['file', 'vscode-remote'].includes(uri.scheme))
+    .map(([uri, list]) => [viaFolder(cwd, uri.fsPath), list] as const)
+    .filter(([place]) => inside(cwd, place) && (!file || inside(file, place))).flatMap(([place, list]) => list.map(d => ({
+    file: relative(cwd, place).split(sep).join('/'), line: d.range.start.line + 1, severity: severities[d.severity],
     source: d.source, code: code(d), message: d.message.slice(0, 500) })))
     .sort((a, b) => severities.indexOf(a.severity) - severities.indexOf(b.severity))
   return JSON.stringify({ total: all.length, problems: all.slice(0, 100),
