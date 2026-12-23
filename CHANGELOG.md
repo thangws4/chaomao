@@ -2,6 +2,10 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.4
+
+- New README with a quick start, a table of what works with each command-line tool, and screenshots of the new chat header. The extension itself did not change.
+
 ## 0.17.3
 
 - The chat header is now one simple row. The name of the conversation replaces the tab bar: click it to see, change or close the open sessions. A dot next to the name shows that another session runs or needs you.
