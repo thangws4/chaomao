@@ -62,19 +62,38 @@ nav b, .account span, .chip span, .model span, .mode-chip span, .target, .activi
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tabs { width: 100%; gap: 4px }
-.tabs .new-tab { flex: none; width: 28px; height: 28px; border-radius: 7px; color: var(--muted) }
-.new-tab:hover:enabled { color: var(--vscode-foreground) }
-nav { flex: 1; overflow-x: auto; gap: 3px; scrollbar-width: thin }
-nav span { gap: 0; flex: 0 0 auto; max-width: min(172px,100%); padding: 1px; min-height: 29px;
-  color: var(--muted); border: 1px solid transparent; border-radius: 8px }
-nav span.active { color: var(--vscode-foreground);
-  border-color: var(--vscode-contrastBorder, var(--edge)); background: var(--vscode-editor-background) }
-nav b, .counts b { font-weight: 400 }
-nav .active b { font-weight: 600 }
-nav span button:first-child { flex: 1; gap: 5px; padding-inline: 6px 3px; justify-content: start }
-nav span button:last-child { padding-inline: 2px }
-nav span .brand { width: 12px; height: 12px }
-nav span .dot { margin-inline: 1px 2px; width: 5px; height: 5px }
+.tabs :is(.new-tab,.all-tabs) { flex: none; width: 28px; height: 28px; border-radius: 7px; color: var(--muted) }
+.tabs :is(.new-tab,.all-tabs):is(:hover,[aria-expanded=true]) { color: var(--vscode-foreground) }
+.tabs .menu-anchor { margin-inline-start: auto }
+/* The edges fade where more tabs are hidden, so the bar needs no scrollbar. */
+@property --before { syntax: '<length>'; inherits: false; initial-value: 0px }
+@property --after { syntax: '<length>'; inherits: false; initial-value: 0px }
+@keyframes more-tabs { 0% { --before: 0px; --after: 20px } 5%, 95% { --before: 20px; --after: 20px } 100% { --before: 20px; --after: 0px } }
+nav { flex: 0 1 auto; overflow-x: auto; gap: 3px; scrollbar-width: none; scroll-padding-inline: 20px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+  animation: more-tabs linear both; animation-timeline: scroll(self inline) }
+nav span { --tab: var(--vscode-sideBar-background); position: relative; gap: 0; flex: 0 1 auto; width: 180px; min-width: 110px; height: 30px; padding: 1px;
+  color: var(--muted); background: var(--tab); border: 1px solid transparent; border-radius: 8px }
+nav span:hover { --tab: var(--soft) }
+nav span.active { --tab: var(--vscode-editor-background); min-width: 150px; color: var(--vscode-foreground);
+  border-color: var(--vscode-contrastBorder, var(--edge)) }
+nav span:not(.active,:hover) + span:not(.active,:hover)::before { content: ''; position: absolute; inset: 8px auto 8px -2px; border-left: 1px solid var(--edge) }
+nav b, .tab-list b, .counts b { font-weight: 400 }
+nav .active b, .tab-list .active b { font-weight: 600 }
+nav span button:enabled:hover { background: none }
+nav span button:first-child { position: relative; flex: 1; align-self: stretch; gap: 7px; padding-inline: 8px 6px; justify-content: start }
+nav span button:last-child { flex: none; width: 22px; min-width: 22px; min-height: 22px; margin-inline-end: 3px; padding: 0 }
+nav span button:last-child:enabled:hover { background: var(--vscode-toolbar-hoverBackground) }
+/* Only the active tab always shows its close button. The names of the others need the space. */
+nav span:not(.active) button:last-child { position: absolute; inset-inline-end: 0; background: var(--tab); box-shadow: -6px 0 6px var(--tab) }
+nav span:not(.active,:hover,:focus-within) button:last-child { opacity: 0; pointer-events: none }
+nav span .brand { width: 14px; height: 14px }
+/* The state sits on the corner of the brand. */
+nav span .dot { position: absolute; left: 16px; bottom: 4px; width: 8px; height: 8px; margin: 0; border: 1.5px solid var(--tab) }
+.tab-list { width: min(340px, 100vw - 24px); max-width: none; max-height: 60vh; overflow: auto; scrollbar-width: thin }
+.tab-list b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tab-list .brand { width: 14px; height: 14px }
+.tab-list .dot.idle { visibility: hidden }
 .brand { width: 16px; height: 16px; flex: none; mask: center / contain no-repeat }
 .claude { mask-image: url(../media/claude.svg); background: var(--vscode-charts-orange) }
 .codex { mask-image: url(../media/codex.svg); background: var(--vscode-charts-blue) }

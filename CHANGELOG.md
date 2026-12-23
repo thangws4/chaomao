@@ -2,6 +2,12 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.1
+
+- New tab bar in the chat. It has no scrollbar: the edges fade where more tabs are, the mouse wheel scrolls, and **⌄** lists all open sessions with longer names. Tabs that you do not use show their close button only under the pointer, and the state of an agent is a dot on its icon. **Subagents** is only an icon while there are none.
+- Fixed on Windows: a file with unsaved changes was not saved for Claude if the path had other separators or case.
+- Fixed on Windows: the agent list did not match a Codex run in another folder to its command.
+
 ## 0.17.0
 
 - **Claude reads what you see.** A file with unsaved changes is saved before Claude reads or changes it. Before, Claude could work with an older version without telling you. If the file cannot be saved, Claude is told. To turn it off, use `agentAccounts.chat.autosave`.

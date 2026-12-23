@@ -3,7 +3,7 @@ import { l10n } from 'vscode'
 export function chatStrings() {
   const plan = l10n.t('Plan'), auto = l10n.t('Auto')
   return {
-    tabs: l10n.t('Chat sessions'), change: l10n.t('Switch account'),
+    tabs: l10n.t('Chat sessions'), allTabs: l10n.t('All open sessions'), change: l10n.t('Switch account'),
     loadSegment: l10n.t('Load this segment'), resultLimit: l10n.t('Showing the first 16,000 characters.'),
     conversation: l10n.t('Conversation'), primary: l10n.t('Primary account'), menu: l10n.t('Actions'),
     openInEditor: l10n.t('Open Chat in Editor Tab'),
