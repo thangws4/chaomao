@@ -10,7 +10,7 @@ exports.activate = () => {
   }, error => {
     if (process.env.ROUTING_CAPTURE) writeFileSync(join(process.env.ROUTING_CAPTURE, 'error.log'), error.stack)
     const step = error.cmd?.split(' ').at(-1) ?? 'suite'
-    const detail = error.stderr?.match(/AssertionError \[ERR_ASSERTION\]: ([^\n]+)/)?.[1]
+    const detail = error.stderr?.match(/AssertionError \[ERR_ASSERTION\]: ([^\n]+)/)?.[1] ?? (error.cmd ? undefined : error.message?.split('\n')[0])
     const location = error.stack?.match(/suite\.cjs:\d+/)?.[0]
     writeFileSync(join(process.env.HOME, 'result'), [step, detail, location, error.code].filter(Boolean).join(' '))
   }).finally(() => vscode.commands.executeCommand('workbench.action.quit'))

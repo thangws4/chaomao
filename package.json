@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.14.1",
+  "version": "0.16.0",
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -48,6 +48,7 @@
   },
   "activationEvents": [
     "onView:agentAccounts.chatView",
+    "onWebviewPanel:agentAccounts.chatPanel",
     "onView:agentAccounts.sidebar",
     "onCommand:agentAccounts.openTerminal",
     "onCommand:agentAccounts.addAccount",
@@ -113,6 +114,24 @@
         "enablement": "isWorkspaceTrusted && editorHasSelection"
       },
       {
+        "command": "agentAccounts.chat.openInEditor",
+        "title": "%openInEditor%",
+        "category": "Chaomao",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.openInWindow",
+        "title": "%openInWindow%",
+        "category": "Chaomao",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.openInSideBar",
+        "title": "%openInSideBar%",
+        "category": "Chaomao",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "agentAccounts.chat.resume",
         "title": "%resume%",
         "category": "Chaomao",
@@ -157,6 +176,54 @@
         "title": "%testTerminal%",
         "category": "Chaomao",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.fix",
+        "title": "%fix%",
+        "category": "Chaomao",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.fixTest",
+        "title": "%fixTest%",
+        "category": "Chaomao",
+        "icon": "$(comment-discussion)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.addCell",
+        "title": "%addCell%",
+        "category": "Chaomao",
+        "icon": "$(comment-discussion)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.resolveConflicts",
+        "title": "%resolveConflicts%",
+        "category": "Chaomao",
+        "icon": "$(comment-discussion)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.acceptEdit",
+        "title": "%acceptEdit%",
+        "category": "Chaomao",
+        "icon": "$(check)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.rejectEdit",
+        "title": "%rejectEdit%",
+        "category": "Chaomao",
+        "icon": "$(close)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "agentAccounts.chat.useMessage",
+        "title": "%useMessage%",
+        "category": "Chaomao",
+        "icon": "$(check)",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "menus": {
@@ -170,12 +237,79 @@
           "command": "agentAccounts.openTerminal",
           "group": "navigation",
           "when": "isWorkspaceTrusted && config.agentAccounts.defaultOpenMode == terminal && agentAccounts.hasAccounts"
+        },
+        {
+          "command": "agentAccounts.chat.resolveConflicts",
+          "group": "navigation",
+          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts && !isInDiffEditor && !isMergeEditor && resource in git.mergeChanges"
+        },
+        {
+          "command": "agentAccounts.chat.acceptEdit",
+          "group": "navigation@-20",
+          "when": "resourceScheme == agent-accounts-edit && isInDiffEditor"
+        },
+        {
+          "command": "agentAccounts.chat.rejectEdit",
+          "group": "navigation@-19",
+          "when": "resourceScheme == agent-accounts-edit && isInDiffEditor"
+        },
+        {
+          "command": "agentAccounts.chat.useMessage",
+          "group": "navigation@-20",
+          "when": "resourceScheme == agent-accounts-edit && !isInDiffEditor"
         }
       ],
       "commandPalette": [
         {
           "command": "agentAccounts.openTestTerminal",
           "when": "agentAccounts.development"
+        },
+        {
+          "command": "agentAccounts.chat.fixTest",
+          "when": "false"
+        },
+        {
+          "command": "agentAccounts.chat.addCell",
+          "when": "activeEditor == 'workbench.editor.notebook'"
+        },
+        {
+          "command": "agentAccounts.chat.acceptEdit",
+          "when": "resourceScheme == agent-accounts-edit && isInDiffEditor"
+        },
+        {
+          "command": "agentAccounts.chat.rejectEdit",
+          "when": "resourceScheme == agent-accounts-edit && isInDiffEditor"
+        },
+        {
+          "command": "agentAccounts.chat.useMessage",
+          "when": "resourceScheme == agent-accounts-edit && !isInDiffEditor"
+        }
+      ],
+      "scm/resourceGroup/context": [
+        {
+          "command": "agentAccounts.chat.resolveConflicts",
+          "group": "inline@0",
+          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts && scmProvider == git && scmResourceGroup == merge"
+        }
+      ],
+      "testing/message/context": [
+        {
+          "command": "agentAccounts.chat.fixTest",
+          "group": "inline@2",
+          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts && config.agentAccounts.chat.showFixActions"
+        }
+      ],
+      "testing/message/content": [
+        {
+          "command": "agentAccounts.chat.fixTest",
+          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts && config.agentAccounts.chat.showFixActions && !testMessage && !testResultOutdated"
+        }
+      ],
+      "notebook/cell/title": [
+        {
+          "command": "agentAccounts.chat.addCell",
+          "group": "0_chat@1",
+          "when": "isWorkspaceTrusted && agentAccounts.hasAccounts"
         }
       ]
     },
@@ -225,6 +359,16 @@
           "type": "boolean",
           "default": true,
           "description": "%notifications%"
+        },
+        "agentAccounts.chat.attachOpenFile": {
+          "type": "boolean",
+          "default": true,
+          "description": "%attachOpenFile%"
+        },
+        "agentAccounts.chat.showFixActions": {
+          "type": "boolean",
+          "default": true,
+          "description": "%showFixActions%"
         },
         "agentAccounts.chat.logTraffic": {
           "type": "boolean",
@@ -320,6 +464,7 @@
     "esbuild": "^0.28.0",
     "eslint": "^9.20.0",
     "highlight.js": "^11.13.0",
+    "katex": "^0.19.1",
     "markdown-it": "^14.3.4",
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.30.0",

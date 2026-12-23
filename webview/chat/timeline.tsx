@@ -31,14 +31,14 @@ function User({ item, current, session, redraw }: Props & { item: Item<'user'> }
     if (session.pending || current.worker) return
     session.text = item.text
     session.focus = true
-    session.remind = !!item.attachments.length
+    session.remind = item.attachments.some(a => !a.open)
     session.error = ''
     redraw()
   }
   return <>
     <div class="bubble">
       <div class="plain"><Text tab={current.id} text={item.text}/></div>
-      {item.attachments.map(a => <small class="chip"><Icon name={a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
+      {item.attachments.map(a => <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
     </div>
     {item.text && <div class="userActions">
       {sent && <small>{hour(sent)}</small>}

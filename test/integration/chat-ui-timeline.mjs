@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setTimeout as wait } from 'node:timers/promises'
 
 export async function run({ contexts, evaluate, until }) {
   let frame
@@ -59,6 +60,7 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelector(".context")?.textContent.includes("25%") && document.querySelector(".model-name").textContent === "Large"', 'Sai mô hình hoặc ngữ cảnh')
   await type('')
   await click('.attach')
+  await click('#add-menu button:nth-of-type(2)')
   await check('document.querySelector("textarea").value === "@"', 'The attachment button did not open the file picker')
   await type('@sam')
   await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
@@ -71,7 +73,7 @@ export async function run({ contexts, evaluate, until }) {
   await prompt('keep draft')
   await check('window.lastSubmitted?.accepted === false && !document.querySelector("textarea").readOnly && ' +
     'document.querySelector("textarea").value === "keep draft"', 'Nháp bị khóa sau khi host từ chối')
-  await click('.chips .chip')
+  await click('.chips .chip:not(.open-file)')
   await type('/he')
   await check('document.querySelector(".picker button")?.textContent.includes("/help")', 'Thiếu lệnh')
   await key('Tab')
@@ -80,9 +82,9 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelector(".picker button")?.textContent.includes("src/ChatPanel/index.ts")', 'Không tìm theo tên thư mục')
   await type('@sam')
   await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
-  assert.equal(await run('document.querySelectorAll(".picker button").length'), 1, 'Lộ tệp đã loại trừ')
+  assert.deepEqual(await run('[...document.querySelectorAll(".picker button")].map(b => b.textContent.trim())'), ['sample.txt', 'sample chart.png'], 'Lộ tệp đã loại trừ')
   await key('Enter')
-  await check('!!document.querySelector(".chips .chip") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
+  await check('!!document.querySelector(".chips .chip:not(.open-file)") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
   await run(`(() => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array([137,80,78,71])], 'test.png', { type: 'image/png' }))
@@ -91,6 +93,9 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelectorAll(".chips .chip").length === 2', 'Thiếu ảnh')
   await click('.chips .picture-open')
   await until('[...document.querySelectorAll(".tab .label-name")].some(e => /\\.png$/.test(e.textContent))', 'The image chip did not open the image')
+  // The picture covers the file that takes the inserted code later.
+  await evaluate('[...document.querySelectorAll(".tab")].find(tab => tab.textContent.includes("sample.txt")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))')
+  await until('document.querySelector(".tab.active")?.textContent.includes("sample.txt")', 'The file did not come back to the front')
   await check('document.querySelectorAll(".chips .chip").length === 2', 'Opening the image removed it')
   await prompt('ui-files')
   await check('document.body.textContent.includes("Tệp và ảnh đã đến.")', 'Sai resource_link hoặc ảnh')
@@ -110,8 +115,11 @@ export async function run({ contexts, evaluate, until }) {
   for (const flag of ['repeat', 'shiftKey', 'altKey', 'isComposing']) {
     await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ${flag}: true, bubbles: true }))`)
   }
+  // A card that has just taken the focus ignores typing for a moment.
+  await wait(800)
   await key('4')
   await check('document.activeElement.matches(".request") && document.activeElement.textContent.includes("Kiểm tra C") && document.body.textContent.includes("Đã rút B.")', 'Đóng nhầm quyền khi agent rút yêu cầu')
+  await wait(800)
   await key('3')
   await check('!document.querySelector(".request") && ' + idle, 'Phím từ chối không hoạt động')
   await check('document.activeElement.matches("textarea")', 'Không trả focus sau khi hết quyền')
@@ -127,7 +135,7 @@ export async function run({ contexts, evaluate, until }) {
   await settings(true)
   await type('đợi')
   await click('.enqueue')
-  await check('document.querySelector("footer").textContent.includes("One message queued") && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
+  await check('document.querySelector(".queue li span")?.textContent === "đợi" && !document.querySelector("textarea").value', 'Thiếu hàng đợi')
   await click('.stop')
   await check('document.body.textContent.includes("The queued message was not sent.") && document.querySelector("textarea").value === "đợi" && ' + idle, 'Mất tin đang chờ')
   await prompt('ui-markdown')
@@ -150,6 +158,9 @@ export async function run({ contexts, evaluate, until }) {
   await click('.code .insert')
   await prompt('ui-long')
   await check('document.activeElement.matches(".request") && !!document.querySelector(".work .counts")', 'Không gộp công việc')
+  // The file list closes when its heading is out of view.
+  await run('document.querySelector(".work .counts").scrollIntoView({ block: "center" })')
+  await wait(200)
   await click('.work .counts')
   await check('!!document.querySelector(".flyout:not([hidden]) button")', 'Không mở cây tệp')
   await click('.flyout:not([hidden]) button')

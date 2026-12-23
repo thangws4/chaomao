@@ -5,14 +5,16 @@ import { AccountStore } from './core/accountStore'
 import { inheritedOverrides } from './core/env'
 import { Log } from './core/log'
 import { homeRoot } from './core/paths'
-import { TerminalManager } from './core/terminalManager'
+import { shellKind, TerminalManager } from './core/terminalManager'
 import { UsageService } from './core/usageService'
 import { Changes } from './chat/changes'
 import { LiveUsage } from './chat/liveUsage'
 import { viewerScheme } from './chat/ui/viewer'
-import { ChatView, chatViewId } from './chat/view'
+import { editorActions, installCommand, offerInstall } from './chat/editorActions'
+import { ChatView, chatPanelId, chatViewId } from './chat/view'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
+import { IconTheme } from './ui/fileIcons'
 import { statusBar } from './ui/statusBar'
 import { sidebarStrings } from './ui/strings'
 import type { ClientMessage, SortMode, StateMessage } from './ui/protocol'
@@ -61,6 +63,12 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   }
   context.subscriptions.push(
+    window.registerWebviewPanelSerializer(chatPanelId, {
+      async deserializeWebviewPanel(panel, state) {
+        if (!workspace.isTrusted || !sessions) return panel.dispose()
+        await sessions.deserializeWebviewPanel(panel, state)
+      }
+    }),
     window.registerWebviewViewProvider('agentAccounts.sidebar', provider('sidebar')),
     window.registerWebviewViewProvider(chatViewId, provider('chat'), { webviewOptions: { retainContextWhenHidden: true } })
   )
@@ -129,7 +137,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       }
     }
     const errorView = new SidebarProvider(context.extensionUri, [], failure)
-    for (const name of ['openChat', 'chat.sendSelection', 'chat.resume', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
+    for (const name of ['openChat', 'chat.sendSelection', 'chat.resume', 'chat.openInEditor', 'chat.openInWindow', 'chat.openInSideBar', 'chat.fix', 'chat.fixTest', 'chat.addCell', 'chat.resolveConflicts', 'openTerminal', 'refresh', 'addAccount', 'sort', 'remove']) {
       context.subscriptions.push(commands.registerCommand('agentAccounts.' + name, report))
     }
     void report()
@@ -199,8 +207,9 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       if (snapshot) usage.record(id, snapshot)
       update()
     }, snapshotFor)
-  const changes = new Changes(context.extensionUri, edit => chat.openChange(edit))
-  context.subscriptions.push(chat)
+  const changes: Changes = new Changes(context.extensionUri, edit => chat.openChange(edit), names => icons.get(names))
+  const icons = new IconTheme(() => changes.post())
+  context.subscriptions.push(chat, icons)
   const run = accountCommands({
     closeChat: id => chat.closeAccount(id),
     store, root, manager, usage, providers, signal: lifetime.signal, removing, log, refreshIdentity,
@@ -265,7 +274,11 @@ async function activateTrusted(context: vscode.ExtensionContext) {
       switch (message.type) {
         case 'focus': case 'ready': return
         case 'guide': return await showGuide()
-        case 'install': return await vscode.env.openExternal(vscode.Uri.parse(install[message.provider]))
+        case 'install': {
+          const command = installCommand(message.provider, shellKind(vscode.env.shell))
+          if (command) return offerInstall(command, providerNames[message.provider])
+          return await vscode.env.openExternal(vscode.Uri.parse(install[message.provider]))
+        }
         case 'reorder':
           if (state().sort === 'manual') await store.reorder(message.ids)
           return
@@ -317,7 +330,14 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('agentAccounts')) { usage.schedule(); update() }
     }),
+    ...editorActions(chat),
+    window.onDidChangeActiveTextEditor(() => chat.editorChanged()),
+    window.onDidChangeTextEditorSelection(() => chat.editorChanged()),
+    workspace.onDidSaveTextDocument(() => chat.editorChanged()),
     commands.registerCommand('agentAccounts.chat.sendSelection', () => chat.sendSelection()),
+    commands.registerCommand('agentAccounts.chat.openInEditor', () => chat.place('editor')),
+    commands.registerCommand('agentAccounts.chat.openInWindow', () => chat.place('window')),
+    commands.registerCommand('agentAccounts.chat.openInSideBar', () => chat.place('side')),
     commands.registerCommand('agentAccounts.chat.resume', () => chat.resume()),
     commands.registerCommand('agentAccounts.openChat', (id?: unknown) => chat.open(typeof id === 'string' ? id : undefined)),
     commands.registerCommand('agentAccounts.sort', () => dispatch({ type: 'sort' })),

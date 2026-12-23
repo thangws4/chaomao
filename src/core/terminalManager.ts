@@ -38,7 +38,8 @@ export function quoteArgv(argv: readonly string[], shell: Shell) {
   }
 }
 
-export interface Resume { sessionId: string; cwd: string }
+/** Without a session ID, Claude Code lets the user choose one of the sessions in the cloud. */
+export interface Resume { sessionId?: string; cwd: string }
 
 export function canResume(provider: Account['provider'], id: unknown): id is string {
   return provider !== 'antigravity' && typeof id === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(id) &&
@@ -116,7 +117,7 @@ export class TerminalManager<T extends Terminal> {
     if (adapter.id !== account.provider) throw new Error('The provider does not match the account')
     const id = account.id
     const resume = options.resume
-    if (resume && (options.login || !canResume(account.provider, resume.sessionId))) throw new Error('Invalid session')
+    if (resume && (options.login || !(resume.sessionId === undefined ? account.provider === 'claude' : canResume(account.provider, resume.sessionId)))) throw new Error('Invalid session')
     const reuse = !resume && !options.newTab && !options.login && this.host.reuse()
     if (reuse) {
       const existing = this.terminals(id).filter(t => !this.loginTabs.has(t)).at(-1)
@@ -129,7 +130,8 @@ export class TerminalManager<T extends Terminal> {
     }
     const creating = adapter.prepareHome(account).then(() => {
       const argv = options.login ? adapter.loginArgs(account) : [...adapter.launchArgs(account)]
-      if (resume) {
+      if (resume && resume.sessionId === undefined) argv.push('--teleport')
+      else if (resume?.sessionId) {
         if (account.provider === 'codex' && !account.isSystemDefault && !argv.includes('--no-daemon')) argv.push('--no-daemon')
         argv.push(account.provider === 'codex' ? 'resume' : '--resume', resume.sessionId)
       }

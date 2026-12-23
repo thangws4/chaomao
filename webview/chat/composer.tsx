@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import type { Attachment, FileAttachment, Tab } from '../../src/chat/protocol'
+import { queueLimit, type Attachment, type FileAttachment, type Tab } from '../../src/chat/protocol'
 import { percent } from '../format'
 import { providerNames } from '../../src/core/types'
 import { openRequests } from './reader'
@@ -12,7 +12,7 @@ import { commandList, route, type LocalCommand } from '../../src/chat/commands'
 import { fileName, imageBytes, trigger, type Conversation } from './state'
 
 type Suggestion = { name: string; description?: string; action?: LocalCommand; file?: FileAttachment }
-type Props = { current: Tab; session: Conversation; enterToSend: boolean; history: () => void; redraw: () => void }
+type Props = { current: Tab; session: Conversation; enterToSend: boolean; sync: () => void; history: () => void; redraw: () => void }
 
 async function readImage(file: File): Promise<Attachment> {
   const mimeType = file.type
@@ -26,8 +26,8 @@ async function readImage(file: File): Promise<Attachment> {
   return { type: 'image', mimeType, data }
 }
 
-export function Composer({ current, session, enterToSend, history, redraw }: Props) {
-  const { id: tab, header, status, queued } = current
+export function Composer({ current, session, enterToSend, sync, history, redraw }: Props) {
+  const { id: tab, header, status, queue = [] } = current
   const { text, attachments, reading, error } = session
   const pending = !!session.pending
   // The CLI takes a new model, effort or mode also while it answers.
@@ -35,13 +35,14 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
   const settingsDisabled = pending || reading || !configurable
   const { context } = header
   const input = useRef<HTMLTextAreaElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const [picker, setPicker] = useState<ReturnType<typeof trigger> | { kind: '/'; query: ''; start: 0; end: 0; browse: true }>()
   const browse = picker && 'browse' in picker
   const [setting, setSetting] = useState<Setting>()
   const [help, setHelp] = useState(false)
   const [row, setRow] = useState(0)
   const [, update] = useState(0)
-  const refresh = () => update(n => n + 1)
+  const refresh = () => { sync(); update(n => n + 1) }
   const request = openRequests(session.items).at(0)
   useLayoutEffect(() => {
     if (request || !configurable) {
@@ -127,14 +128,19 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
     setPicker({ kind: '/', query: '', start: 0, end: 0, browse: true })
     setRow(0)
   }
-  function insertFile() {
+  function insert(token: string) {
     const node = input.current!
     node.focus()
     const prefix = text.slice(0, node.selectionStart)
-    const start = prefix + (prefix && !/\s$/.test(prefix) ? ' ' : '') + '@'
+    const start = prefix + (prefix && !/\s$/.test(prefix) ? ' ' : '') + token
     change(start + text.slice(node.selectionEnd), start.length)
     node.value = session.text
     node.setSelectionRange(start.length, start.length)
+  }
+  /** The text comes back when the user closes the editor tab. */
+  function write(dictate: boolean) {
+    send({ type: 'write', tab, text, dictate })
+    change('', 0, false)
   }
   async function paste(images: File[]) {
     if (!header.image) session.error = 'unsupported'
@@ -154,7 +160,7 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
     redraw()
   }
   const running = ['running', 'permission', 'stopping'].includes(status)
-  const canQueue = status === 'running' && !queued && !session.handoff
+  const canQueue = status === 'running' && queue.length < queueLimit && !session.handoff
   // A command needs a turn of its own.
   const canSteer = status === 'running' && !!header.steer && !session.handoff && !text.trimStart().startsWith('/')
   const ready = !pending && !reading && (!!text.trim() || !!attachments.length)
@@ -165,6 +171,13 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
     node.focus()
     node.value = value
     node.setSelectionRange(value.length, value.length)
+  }
+  const { open } = session
+  const included = open && session.hidden !== open.path
+  const known = attachments.some(a => a.type === 'file' && a.path === open?.path)
+  /** What goes with the message. A command takes no context. */
+  function outgoing() {
+    return included && !known && attachments.length < 16 && !text.trimStart().startsWith('/') ? [...attachments, open] : attachments
   }
   function submit(now = false) {
     if (!ready || request) return
@@ -187,7 +200,8 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
     session.pending = { length: text.length, attachments: attachments.length }
     setPicker(undefined)
     refresh()
-    send({ type: status === 'idle' ? 'prompt' : now ? 'interject' : 'enqueue', tab, text, ...(session.handoff ? { handoff: session.handoff } : {}), ...(attachments.length ? { attachments } : {}) })
+    const files = outgoing()
+    send({ type: status === 'idle' ? 'prompt' : now ? 'interject' : 'enqueue', tab, text, ...(session.handoff ? { handoff: session.handoff } : {}), ...(files.length ? { attachments: files } : {}) })
   }
 
   return <footer>
@@ -201,7 +215,7 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
     <div class="composer">
       {help && !request && <Help {...{ current, enterToSend }} close={() => setHelp(false)}/>}
       {picker && !request && <Picker active={active}>
-        <div role="listbox" id="suggestions" aria-label={files ? t.attach : t.slash}>
+        <div role="listbox" id="suggestions" aria-label={files ? t.mention : t.slash}>
           {!results.length && <small>{files ? session.files?.query !== query ? t.loading : t.noResults : t.unknownCommand}</small>}
           {results.map((item, i) => <>
             {!files && (!i || !!item.action !== !!results[i - 1].action) &&
@@ -215,6 +229,9 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
         </div>
       </Picker>}
       <div class="chips">
+        {open && !known && <button class={'chip open-file' + (included ? '' : ' off')} aria-pressed={included} title={included ? t.openFile : t.openFileOff} disabled={pending}
+          onClick={() => { session.hidden = included ? open.path : undefined; refresh() }}>
+          <Icon name={included ? 'eye' : 'eye-closed'}/><span>{fileName({ ...open, path: open.path.split('/').at(-1)! })}</span></button>}
         {attachments.map((a, i) => {
           const label = a.type === 'file' ? fileName(a) : t.image + ' ' + (i + 1) + ' · ' + a.mimeType.slice(6)
           const remove = { 'aria-label': t.remove + ' · ' + label, disabled: pending || reading,
@@ -299,8 +316,15 @@ export function Composer({ current, session, enterToSend, history, redraw }: Pro
           }}/>
         <button class="slash" title={t.slash} aria-label={t.slash} disabled={pending || reading || !!request}
           onClick={slash}>/</button>
-        <button class="attach" title={t.attach} aria-label={t.attach} disabled={pending || reading || !!request}
-          onClick={insertFile}><Icon name="mention"/></button>
+        <button class="attach" popovertarget="add-menu" title={t.add} aria-label={t.add} disabled={pending || reading || !!request}><Glyph name="plus"/></button>
+        <div class="back-menu" id="add-menu" ref={menu} popover="auto" onClick={() => menu.current?.hidePopover()}>
+          <button title={t.attachHelp} onClick={() => send({ type: 'attach', tab })}><Glyph name="upload"/>{t.attach}</button>
+          <button title={t.mentionHelp} onClick={() => insert('@')}><Glyph name="file"/>{t.mention}</button>
+          <button title={t.writeHelp} onClick={() => write(false)}><Glyph name="pencil"/>{t.writeInEditor}</button>
+          <button title={t.dictateHelp} onClick={() => write(true)}><Glyph name="mic"/>{t.dictate}</button>
+          {header.provider === 'claude' && <button title={status === 'idle' ? t.browseHelp : t.busyCommand} disabled={status !== 'idle'}
+            onClick={() => { send({ type: 'browse', tab }); insert('@browser ') }}><Glyph name="globe"/>{t.browse}</button>}
+        </div>
         <div class="actions">
           {canQueue && ready && <button class="enqueue" title={t.enqueue} aria-label={t.enqueue} onClick={() => submit()}><Glyph name="clock"/></button>}
           {canSteer && ready && <button class="enqueue send-now" title={t.sendNow + ' (Alt+Enter)'} aria-label={t.sendNow} onClick={() => submit(true)}><Icon name="arrow-up"/></button>}

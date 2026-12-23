@@ -2,7 +2,7 @@ import { Conversation, issue, type Segment, type Job } from './conversation'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { join, relative, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { commands, l10n, Uri, window, workspace, type ExtensionContext, type WebviewView, type WebviewViewProvider } from 'vscode'
+import { commands, l10n, TabInputText, TabInputTextDiff, Uri, ViewColumn, window, workspace, type Disposable, type ExtensionContext, type WebviewPanel, type WebviewView, type WebviewViewProvider } from 'vscode'
 import { providerNames, type Account, type ProviderAdapter, type ProviderId, type UsageSnapshot } from '../core/types'
 import { ChangeEvent } from '../core/event'
 import { inside, realFolder } from '../core/safePath'
@@ -10,8 +10,11 @@ import { launchSpec } from './agents'
 import { AgentMap } from './agentMap'
 import { Attention } from './attention'
 import { Bookmarks } from './bookmarks'
+import { SessionMarks } from './sessionMarks'
 import { Catalogs, findChoice } from './catalog'
 import type { Edit } from './changes'
+import { proposedEdits, saveEdits } from './edits'
+import { dictate, problems, type Prefill } from './editorActions'
 import { ClaudeSdk } from './claudeSdk'
 import { FollowUps } from './followUps'
 import { allowCommand, configurePlugin } from './pluginOptions'
@@ -20,7 +23,7 @@ import { Limits } from './limits'
 import { displayText, excerpt } from './preview'
 import { result } from './results'
 import { display, PatchQueue, project } from './patch'
-import { validate, type AccountChoice, type HostMessage, type ClientMessage, type TabUsage } from './protocol'
+import { validate, type AccountChoice, type FileAttachment, type HostMessage, type ClientMessage, type TabUsage } from './protocol'
 import type { ProposalResult } from './proposals'
 import type { Proposal } from './validation'
 import { ChatTabs, owner } from './tabs'
@@ -29,12 +32,16 @@ import { chatStrings } from './strings'
 import { canResume, type Resume } from '../core/terminalManager'
 import { ChatUi } from './ui'
 import { diagramAsset } from './ui/diagramAsset'
+import { panelHost, placeholder, sideHost, type ChatHost } from './ui/host'
 import { Plans } from './ui/plan'
+import { Reviews } from './ui/review'
+import { Scratch } from './ui/scratch'
 import { folders } from './workspace'
 import { windowLabel } from '../../webview/format'
-import type { AgentMessage } from './ui/protocol'
+import type { AgentMessage, Place } from './ui/protocol'
 
 export const chatViewId = 'agentAccounts.chatView'
+export const chatPanelId = 'agentAccounts.chatPanel'
 const reportKey = 'agentAccounts.chat.report'
 
 export class ChatView implements WebviewViewProvider {
@@ -46,12 +53,23 @@ export class ChatView implements WebviewViewProvider {
   /** Gives the parts of the open conversations after their transcripts or states changed. */
   readonly onTranscripts = this.transcripts.subscribe
 
-  private view?: WebviewView
+  private view?: ChatHost
+  private side?: WebviewView
+  private panel?: WebviewPanel
+  private where: Place = 'side'
+  private notice?: Disposable
+  private detach?: () => void
   private readonly ui = new ChatUi(message => { void this.view?.webview.postMessage(message) })
   private ready = false
-  private selection?: { tab: string; text: string }
-  /** Unsent messages, until the webview can take them back. */
-  private drafts: ({ tab: string } & Draft)[] = []
+  private selection?: { tab: string; text: string; files?: FileAttachment[] }
+  /** The last news about the editor, so that nothing is sent twice. */
+  private editor = ''
+  private readonly scratch = new Scratch(uri => this.scratchClosed(uri))
+  private readonly reviews = new Reviews(this.scratch)
+  /** Drafts in editor tabs, by the path of their text. */
+  private readonly messages = new Map<string, string>()
+  /** Keep the last input in memory in case VS Code closes the panel. */
+  private readonly drafts = new Map<string, Draft & { remind?: boolean }>()
   private active = ''
   private readonly entries = new Map<string, Conversation>()
   private readonly choices = new Map<string, string>()
@@ -70,6 +88,7 @@ export class ChatView implements WebviewViewProvider {
   })
   private readonly plans: Plans
   private readonly bookmarks: Bookmarks
+  private readonly marks: SessionMarks
   private readonly claudeSdk: ClaudeSdk
   private readonly attention = new Attention((c, part) => { void this.show(c, part) })
   private restored = false
@@ -82,9 +101,10 @@ export class ChatView implements WebviewViewProvider {
     private readonly usage: (id: string) => UsageSnapshot | undefined) {
     this.tabs = new ChatTabs(context.workspaceState)
     this.plans = new Plans(context.extensionUri, message => { void this.view?.webview.postMessage(message) },
-      (m, session) => { if (m.type === 'link' || m.type === 'openImage' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session, [], () => {}) })
+      (m, session) => { if (m.type === 'link' || m.type === 'openImage' || m.type === 'copy' || m.type === 'insert') void this.ui.receive(m, session) })
     this.catalogs = new Catalogs(context.globalState)
     this.bookmarks = new Bookmarks(context.workspaceState)
+    this.marks = new SessionMarks(context.workspaceState)
     this.claudeSdk = new ClaudeSdk(join(context.globalStorageUri.fsPath, 'claude-agent-sdk'))
     this.limits = new Limits(usage)
     this.followUps = new FollowUps({
@@ -170,17 +190,23 @@ export class ChatView implements WebviewViewProvider {
   private name({ account }: Segment) { return providerNames[account.provider] + ' · ' + display(account.label) }
 
   private returnDraft(tab: string, draft: Draft & { remind?: boolean }) {
-    this.drafts.push({ tab, ...draft })
-    this.flushDrafts()
+    if (!this.entries.has(tab)) return
+    // The webview may close before it can report the combined draft.
+    const before = this.drafts.get(tab)
+    this.drafts.set(tab, before ? {
+      text: [draft.text, before.text].filter(Boolean).join('\n'), remind: draft.remind || before.remind,
+      attachments: [...draft.attachments ?? [], ...before.attachments ?? []]
+    } : draft)
+    if (this.ready) void this.view?.webview.postMessage({ type: 'draft', tab, ...draft } satisfies HostMessage)
   }
 
   private flushDrafts() {
-    if (!this.ready || !this.view) return
-    for (const draft of this.drafts.splice(0)) void this.view.webview.postMessage({ type: 'draft', ...draft } satisfies HostMessage)
+    for (const [tab, draft] of this.drafts) void this.view?.webview.postMessage({ type: 'draft', tab, ...draft } satisfies HostMessage)
   }
 
   private async focus() {
-    await commands.executeCommand(chatViewId + '.focus')
+    if (this.panel) this.panel.reveal(this.panel.viewColumn)
+    else await commands.executeCommand(chatViewId + '.focus')
     // VS Code may finish the focus command before resolving the webview.
     this.restore()
   }
@@ -199,7 +225,7 @@ export class ChatView implements WebviewViewProvider {
   }
 
   openChange({ session, id, index }: Edit) {
-    void this.ui.receive({ type: 'openDiff', tab: '', id, index }, session, [], () => {})
+    void this.ui.receive({ type: 'openDiff', tab: '', id, index }, session)
   }
 
   refresh() {
@@ -210,17 +236,133 @@ export class ChatView implements WebviewViewProvider {
   async sendSelection() {
     const editor = window.activeTextEditor
     if (!workspace.isTrusted || !editor || editor.selection.isEmpty) return
-    const text = editor.document.getText(editor.selection)
+    const { document: { uri, isDirty }, selection } = editor
+    const text = editor.document.getText(selection)
+    const cwd = this.folder
+    // The agent reads the lines from the disk. Text that is not there goes into the message.
+    if (cwd && !isDirty && this.ui.place(cwd, uri, selection)) return this.prefill({ text: '', places: [{ uri, range: selection }] })
     if (text.length > 100000) return void window.showWarningMessage(l10n.t('The selection is too long.'))
+    await this.prefill({ text })
+  }
+
+  /** The folder of the open conversation, or of the next one. */
+  get folder() {
+    const file = window.activeTextEditor?.document.uri
+    return this.entries.get(this.active)?.cwd ?? (file && workspace.getWorkspaceFolder(file)?.uri.fsPath) ?? folders()[0]
+  }
+
+  /** The agent that gets the next message. */
+  get activeName() {
+    const c = this.entries.get(this.active)
+    return c?.current && !c.archived ? this.name(c.current) : undefined
+  }
+
+  /** Puts text and files in the message box. The user reads the message and sends it. */
+  async prefill({ text, places = [] }: Prefill, another = false) {
+    if (!workspace.isTrusted) return
     await this.focus()
-    if (!this.active) {
+    if (another || !this.active) {
       if (!await this.open()) return
       // Publish the new tab before its selection, even if the patch timer has not fired.
       this.send(new Map())
     }
-    if (!this.active || this.disposed || !workspace.isTrusted) return
-    this.selection = { tab: this.active, text: displayText(text) }
+    const c = this.entries.get(this.active)
+    if (!c || this.disposed || !workspace.isTrusted) return
+    const files = places.flatMap(({ uri, range }) => this.ui.place(c.cwd, uri, range) ?? [])
+    this.selection = { tab: c.id, text: displayText(text), ...(files.length && { files }) }
     this.flushSelection()
+  }
+
+  /** Tells the chat which file the user looks at. */
+  editorChanged() {
+    const c = this.entries.get(this.active)
+    if (!this.ready || !this.view || !c || !workspace.isTrusted) return
+    const message: HostMessage = { type: 'editor', tab: c.id, file: this.ui.openFile(c.cwd) }
+    const text = JSON.stringify(message)
+    if (text === this.editor) return
+    this.editor = text
+    void this.view.webview.postMessage(message)
+  }
+
+  private readonly reviewKey = (part: Segment, id: string) => part.id + ':' + id
+
+  /** Opens what a request would change, so that the user can edit it. */
+  private async review(part: Segment, id: string) {
+    const { session } = part
+    const proposal = session.proposal(id)
+    if (!proposal) return
+    const edits = await proposedEdits(proposal.diffs, proposal.all, session.cwd, folders()).catch(() => undefined)
+    if (!edits) return void window.showWarningMessage(l10n.t('This change cannot be edited here, for example because the file has changed or is outside the project. You can still allow or deny it.'))
+    // The request can be over by now.
+    if (!session.proposal(id)) return
+    await this.reviews.open(this.reviewKey(part, id), edits)
+    session.reviewing(id, true)
+  }
+
+  /** Answers a request with the version in the editor. */
+  private async decide(part: Segment, id: string, accept: boolean) {
+    const { session } = part
+    const item = session.model.items[Number(id)]
+    const result = this.reviews.result(this.reviewKey(part, id))
+    if (!result || item?.kind !== 'permission') return
+    const { edits, changed } = result
+    const option = (kind: string) => item.options.findIndex(o => o.kind === kind)
+    if (!accept || !edits.length) return session.choose(id, option('reject_once'))
+    if (!changed) return session.choose(id, option('allow_once'))
+    try {
+      const done = await session.allowEdited(id, edits, async () => {
+        const paths = edits.map(({ path }) => resolve(session.cwd, path))
+        if (workspace.textDocuments.some(doc => doc.isDirty && paths.includes(doc.uri.fsPath))) throw new Error('dirty')
+        await saveEdits(edits, session.cwd, folders())
+      })
+      if (!done) void window.showInformationMessage(l10n.t('Answer the earlier request in the chat first.'))
+    } catch { void window.showWarningMessage(l10n.t('Could not save your version, because the file has changed. Save or close the file, then try again.')) }
+  }
+
+  /** The text that a command of the editor title is for. */
+  private static target(uri?: Uri) {
+    const input = window.tabGroups.activeTabGroup.activeTab?.input
+    return uri ?? (input instanceof TabInputTextDiff ? input.modified : input instanceof TabInputText ? input.uri : undefined)
+  }
+
+  decideReview(accept: boolean, uri?: Uri) {
+    const key = this.reviews.find(ChatView.target(uri))
+    for (const c of this.entries.values()) for (const part of c.all) {
+      if (key?.startsWith(part.id + ':') && this.valid(c, part)) return this.decide(part, key.slice(part.id.length + 1), accept)
+    }
+  }
+
+  private async write(c: Conversation, text: string, speak: boolean) {
+    const uri = this.scratch.add(l10n.t('Message') + '.md', text)
+    this.messages.set(uri.path, c.id)
+    try { await window.showTextDocument(uri, { preview: false }) }
+    catch { return this.scratchClosed(uri) }
+    if (speak) await dictate()
+  }
+
+  /** Puts the text of an editor tab back in the message box. */
+  async useMessage(uri?: Uri) {
+    const target = ChatView.target(uri)
+    if (target && this.messages.has(target.path)) await this.scratch.close(target)
+  }
+
+  private scratchClosed(uri: Uri) {
+    const tab = this.messages.get(uri.path)
+    const key = this.reviews.find(uri)
+    if (tab !== undefined) {
+      const text = this.scratch.text(uri)
+      this.messages.delete(uri.path)
+      this.scratch.forget(uri)
+      if (!text || !this.entries.has(tab)) return
+      this.returnDraft(tab, { text: text.slice(0, 100000) })
+      void this.focus()
+    } else if (key) {
+      // Without its tab, the change goes back to what the agent asked for.
+      this.reviews.close(key)
+      for (const part of [...this.entries.values()].flatMap(c => c.all)) {
+        if (key.startsWith(part.id + ':')) part.session.reviewing(key.slice(part.id.length + 1), false)
+      }
+    }
   }
 
   private flushSelection() {
@@ -282,6 +424,8 @@ export class ChatView implements WebviewViewProvider {
       if (index !== undefined) {
         this.plans.changed(id, session, index, this.looking(c) && part === c.current)
         this.bookmarks.restore(account, session, index)
+        const item = session.model.items[index]
+        if (item?.kind === 'permission' && item.resolved !== undefined) this.reviews.close(this.reviewKey(part, item.id))
       }
       if (running !== session.running) {
         running = session.running
@@ -301,13 +445,13 @@ export class ChatView implements WebviewViewProvider {
     }, () => this.ended(c, part), role === 'parent' ? {
       agents: () => this.team(c),
       propose: task => !this.valid(c, part) || c.current !== part || c.archived ? { error: 'Proposal unavailable.' } : this.propose(c, part, task),
-      read: id => this.readTask(c, part, id)
+      read: id => this.readTask(c, part, id), problems: path => problems(c.cwd, path)
     } : undefined, role === 'read', () => this.valid(c, part) && (role === 'parent'
       ? c.current === part && !c.archived && !this.writers.size
       : c.jobs.some(job => job === part && job.live && !job.outcome)))
     const part: Segment = { account, session, id }
     // A task has no input box of its own, and the main one belongs to another agent.
-    if (role === 'parent') session.onDraft = draft => this.returnDraft(c.id, draft)
+    if (role === 'parent') { session.onDraft = draft => this.returnDraft(c.id, draft); session.browser = c.browser }
     return part
   }
 
@@ -395,7 +539,11 @@ export class ChatView implements WebviewViewProvider {
       () => this.claudeSdk.load())
       .then(value => this.valid(c, part) ? value : undefined)
     session.start(spec, load, purpose, fork)
-    void session.opened.then(ok => { if (ok) this.catalogs.learn(account.provider, session.header) })
+    void session.opened.then(ok => {
+      if (!ok) return
+      this.catalogs.learn(account.provider, session.header)
+      if (load && session.sessionId === load) this.marks.read(account, load)
+    })
     return session.opened
   }
 
@@ -657,21 +805,87 @@ export class ChatView implements WebviewViewProvider {
     void commands.executeCommand('setContext', 'agentAccounts.chatFocused', value)
   }
 
+  async place(where: Place) {
+    if (this.disposed || !workspace.isTrusted) return
+    if (where === 'side') {
+      this.panel?.dispose()
+      return this.focus()
+    }
+    if (this.panel) {
+      this.panel.reveal(where === 'editor' && this.where === 'window' ? ViewColumn.One : this.panel.viewColumn)
+      if (where === this.where) return
+      this.where = where
+      if (this.ready) this.ui.settings(where)
+    } else {
+      // Diffs open in the first column and must not cover the question about them.
+      const panel = window.createWebviewPanel(chatPanelId, l10n.t('Agent Chat'), ViewColumn.Beside,
+        { retainContextWhenHidden: true, enableScripts: true, localResourceRoots: [this.dist] })
+      this.openPanel(panel, where)
+    }
+    if (where === 'window') await commands.executeCommand('workbench.action.moveEditorToNewWindow')
+  }
+
+  async deserializeWebviewPanel(panel: WebviewPanel, state: unknown) {
+    if (this.disposed || !workspace.isTrusted || this.panel) return panel.dispose()
+    this.openPanel(panel, state && typeof state === 'object' && 'where' in state && state.where === 'window' ? 'window' : 'editor')
+  }
+
+  private openPanel(panel: WebviewPanel, where: Place) {
+    this.panel = panel
+    this.where = where
+    panel.iconPath = Uri.joinPath(this.context.extensionUri, 'media', 'icon.png')
+    panel.onDidDispose(() => {
+      if (this.panel !== panel) return
+      this.panel = undefined
+      this.where = 'side'
+      this.detach?.()
+      this.showSide()
+    })
+    this.detach?.()
+    this.showSide()
+    this.attach(panelHost(panel))
+  }
+
   resolveWebviewView(view: WebviewView) {
     if (this.disposed || !workspace.isTrusted) return
+    this.side = view
+    this.attention.forget()
+    view.onDidDispose(() => {
+      if (this.side !== view) return
+      this.side = undefined
+      this.notice?.dispose()
+      if (!this.panel) this.detach?.()
+    })
+    this.showSide()
+    if (this.panel) this.queue.schedule()
+  }
+
+  private showSide() {
+    this.notice?.dispose()
+    if (!this.side || this.disposed || !workspace.isTrusted) return
+    if (!this.panel) return this.attach(sideHost(this.side))
+    const panel = this.panel
+    this.notice = placeholder(this.side, this.dist, () => {
+      if (this.panel === panel) void this.place('side')
+    })
+  }
+
+  private get dist() { return Uri.joinPath(this.context.extensionUri, 'dist', 'webview') }
+
+  private attach(view: ChatHost) {
+    this.detach?.()
     this.restore()
     this.ready = false
     this.view = view
-    this.attention.forget()
     this.focused(false)
     this.visibility(view.visible)
     const web = view.webview
-    const dist = Uri.joinPath(this.context.extensionUri, 'dist', 'webview')
+    const dist = this.dist
     const nonce = randomBytes(24).toString('base64')
     let diagram: Promise<string> | undefined
     web.options = { enableScripts: true, localResourceRoots: [dist] }
     const settings = workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('agentAccounts.chat.enterToSend')) this.ui.settings()
+      if (event.affectsConfiguration('agentAccounts.chat.enterToSend')) this.ui.settings(this.where)
     })
     const focus = window.onDidChangeWindowState(() => this.queue.schedule())
     const listener = web.onDidReceiveMessage((m: unknown) => {
@@ -685,14 +899,15 @@ export class ChatView implements WebviewViewProvider {
         }
         return
       }
-      if (m.type === 'focus') return this.focused(view.visible && m.focused)
+      if (m.type === 'focus') return this.focused(view.visible && this.panel?.active !== false && m.focused)
       if (m.type === 'ready') {
         for (const c of this.entries.values()) c.viewing = undefined
         this.ready = true
+        this.editor = ''
         this.send()
-        this.ui.settings()
-        this.flushSelection()
+        this.ui.settings(this.where)
         this.flushDrafts()
+        this.flushSelection()
         this.plans.resend()
         return
       }
@@ -708,9 +923,16 @@ export class ChatView implements WebviewViewProvider {
         })
       }
       if (!('tab' in m)) return
+      if (m.type === 'compose') {
+        if (!this.entries.has(m.tab)) return
+        const attachments = m.attachments ?? this.drafts.get(m.tab)?.attachments
+        if (m.text || attachments?.length) this.drafts.set(m.tab, { text: m.text, remind: m.remind, attachments })
+        else this.drafts.delete(m.tab)
+        return
+      }
       if (m.type === 'close') return void this.remove(m.tab)
       if (m.type === 'select') {
-        if (this.entries.has(m.tab)) { this.active = m.tab; this.save(); this.queue.schedule() }
+        if (this.entries.has(m.tab)) { this.active = m.tab; this.save(); this.queue.schedule(); this.editorChanged() }
         return
       }
       // Other actions carry a segment handle, never an ACP id or account.
@@ -726,10 +948,14 @@ export class ChatView implements WebviewViewProvider {
         c.warning = undefined
         c.submitting = !!m.attachments
         this.followUps.reset(c)
+        const draft = this.drafts.get(c.id)
         return void this.ui.submit(part.session, m, () => this.valid(c, part) && c.current === part &&
-          !this.writers.size && !c.switching).finally(() => { c.submitting = false; this.followUps.deliver(c) })
+          !this.writers.size && !c.switching).then(accepted => {
+          if (accepted && this.drafts.get(c.id) === draft) this.drafts.delete(c.id)
+        }).finally(() => { c.submitting = false; this.followUps.deliver(c) })
       }
       if (!c || c.id !== this.active || !this.valid(c)) return
+      if (m.type === 'place') return void this.place(m.where)
       if (m.type === 'switch' && primary && !c.viewing) {
         const account = this.account(m.account)
         if (account) void this.switch(c, account)
@@ -763,9 +989,12 @@ export class ChatView implements WebviewViewProvider {
       }
       if (m.type === 'openPlan') return this.plans.open(part.id, session, m.id)
       if (m.type === 'bookmark') return this.bookmarks.set(account, session, Number(m.id), m.on)
-      if (m.type === 'expand') return void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
+      if (m.type === 'expand') {
+        if (!this.panel) void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
+        return
+      }
       if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'openImage' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
-        return void this.ui.receive(m, session, [], () => {})
+        return void this.ui.receive(m, session)
       }
       if (!this.valid(c, part) || (!primary && !job)) return
       if (m.type === 'cancel') {
@@ -778,12 +1007,20 @@ export class ChatView implements WebviewViewProvider {
         return
       }
       if (m.type === 'comment' || m.type === 'uncomment') return this.plans.change(m)
-      if ((m.type === 'permission' || m.type === 'answer' || m.type === 'redirect') && c.viewing !== job?.id) return
+      if ((m.type === 'permission' || m.type === 'answer' || m.type === 'redirect' || m.type === 'review') && c.viewing !== job?.id) return
       if (m.type === 'redirect') {
         const text = [this.plans.feedback(part.id, m.id), m.text.trim()].filter(Boolean).join('\n\n')
         return text ? void session.redirect(m.id, text) : undefined
       }
       if (m.type === 'answer') return session.answer(m.id, m.answers)
+      if (m.type === 'review') return void this.review(part, m.id).catch(() => window.showWarningMessage(l10n.t('Could not open the change.')))
+      const chosen = m.type === 'permission' ? session.model.items[Number(m.id)] : undefined
+      if (m.type === 'permission' && chosen?.kind === 'permission' && chosen.reviewing) {
+        const kind = chosen.options[m.option]?.kind
+        // A rule for later requests cannot depend on an edit.
+        if (kind === 'allow_once') return void this.decide(part, m.id, true)
+        if (kind === 'allow_always') return
+      }
       if (m.type === 'permission') return void session.choose(m.id, m.option, async () => {
         const allow = l10n.t('Always allow')
         const warning = l10n.t('The CLI may remember this permission for the current session or change the rules for future sessions. Continue?')
@@ -798,7 +1035,7 @@ export class ChatView implements WebviewViewProvider {
       }
       switch (m.type) {
         case 'switch': return
-        case 'unqueue': return void session.unqueue(m.now)
+        case 'unqueue': return void session.unqueue(m.id, m.now)
         case 'continue': return this.followUps.schedule(c, m.on)
         case 'report':
           c.report = m.on
@@ -815,6 +1052,15 @@ export class ChatView implements WebviewViewProvider {
         case 'fork': return void this.fork(part, Number(m.id))
         case 'rewind': return void this.rewind(c, part, Number(m.id), m.fork)
         case 'restart': return void this.restart(c)
+        case 'attach': return void this.ui.pick(session).then(attachments => {
+          if (attachments.length && this.valid(c)) this.returnDraft(c.id, { text: '', attachments })
+        })
+        case 'browse':
+          c.browser = true
+          // The CLI takes the browser only when it opens a conversation.
+          return session.browser ? undefined : void this.restart(c)
+        case 'cloud': return account.provider === 'claude' ? this.terminal(account.id, { cwd: session.cwd }) : undefined
+        case 'write': return void this.write(c, m.text, m.dictate)
         case 'login': case 'resume': return void this.terminalAction(m.type)
         case 'setOption': return void session.configure(m)
         case 'setMode': return void session.configure(m, async choice => {
@@ -826,41 +1072,46 @@ export class ChatView implements WebviewViewProvider {
             !c.archived && !c.switching && this.valid(c, part)
         })
         default: {
-          const matching = [...this.entries.values()].flatMap(other => other.all.filter(p =>
+          const matching = () => [...this.entries.values()].flatMap(other => other.all.filter(p =>
             owner(p.account) === owner(account) && p.session.cwd === session.cwd).map(p => ({
             other, part: p, id: p.session.sessionId ?? p.load
           })))
-          return void this.ui.receive(m, session, matching.flatMap(p => p.id ? [p.id] : []), id => {
-            const existing = matching.find(p => p.id === id)
+          const saved = () => matching().flatMap(p => p.id ? [p.id] : [])
+          // Recheck every tab after confirmation, including tasks and parts waiting to load.
+          const open = (id: string) => [...this.entries.values()].some(other => other.all.some(p => p.session.sessionId === id || p.load === id))
+          const load = (id: string) => {
+            const existing = matching().find(p => p.id === id)
             if (existing) {
               const { other, part } = existing
               this.active = other.id
+              this.marks.read(account, id)
               this.refresh()
               // An earlier segment or a task is only a part of its conversation.
-              if (part !== other.current) void view.webview.postMessage({ type: 'reveal', tab: other.id, part: part.id })
+              if (part !== other.current) void this.view?.webview.postMessage({ type: 'reveal', tab: other.id, part: part.id })
             }
             else this.add(account, session.cwd, randomUUID(), id)
-          })
+          }
+          return void this.ui.receive(m, session, { account, marks: this.marks, saved, open, load })
         }
       }
     })
     const visibility = view.onDidChangeVisibility(() => {
       if (this.view !== view) return
       this.visibility(view.visible)
+      if (this.panel && !this.panel.active) this.focused(false)
       this.flushSelection()
       this.queue.schedule()
     })
-    view.onDidDispose(() => {
+    this.detach = () => {
       visibility.dispose()
       focus.dispose()
       settings.dispose()
       listener.dispose()
-      if (this.view === view) {
-        this.visibility(false)
-        this.ready = false
-        this.view = undefined
-      }
-    })
+      this.visibility(false)
+      this.ready = false
+      this.view = undefined
+      this.detach = undefined
+    }
     const resource = (name: string) => web.asWebviewUri(Uri.joinPath(dist, name))
     web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource} 'nonce-${nonce}'; font-src ${web.cspSource}; img-src ${web.cspSource} data:; frame-src blob:; script-src 'nonce-${nonce}'">
@@ -889,7 +1140,8 @@ export class ChatView implements WebviewViewProvider {
         limitEnds: part?.session.quota && part.session.status === 'idle' ? limit?.until : undefined })
     })
     for (const c of entries) if (this.looking(c)) c.unread = false
-    this.attention.badge(this.view, entries, c => this.looking(c))
+    this.editorChanged()
+    if (this.side) this.attention.badge(this.side, entries, c => this.looking(c))
     const patches = entries.flatMap(c => [...c.segments, ...c.jobs]).flatMap(({ id: tab, session }) => {
       const changes = batch?.get(tab)
       if (batch && !changes) return []
@@ -918,6 +1170,7 @@ export class ChatView implements WebviewViewProvider {
     const c = this.entries.get(id)
     if (!c) return
     this.entries.delete(id)
+    this.drafts.delete(id)
     this.followUps.close(c)
     const tasks = c.all.map(p => this.stop(p))
     this.activity.fire()
@@ -929,7 +1182,7 @@ export class ChatView implements WebviewViewProvider {
 
   async closeAccount(account: string) {
     this.removed.add(account)
-    for (const a of this.accounts()) if (a.id === account) { this.choices.delete(owner(a)); this.bookmarks.forget(a) }
+    for (const a of this.accounts()) if (a.id === account) { this.choices.delete(owner(a)); this.bookmarks.forget(a); this.marks.forget(a) }
     for (const c of this.entries.values()) {
       const matches = (p: Segment) => p.account.id === account
       for (const part of c.all.filter(matches)) void this.stop(part)
@@ -958,13 +1211,13 @@ export class ChatView implements WebviewViewProvider {
   }
 
   async dispose() {
-    if (!this.disposed) { this.save(); this.ui.dispose(); this.plugins.dispose(); this.plans.dispose() }
+    if (!this.disposed) { this.save(); this.ui.dispose(); this.scratch.dispose(); this.plugins.dispose(); this.plans.dispose() }
     this.activity.dispose()
     this.turns.dispose()
     this.transcripts.dispose()
-    if (this.view) this.visibility(false)
     this.disposed = true
-    this.view = undefined
+    this.notice?.dispose()
+    this.detach?.()
     this.clear()
     await Promise.all(this.closing.keys())
   }

@@ -1,7 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { providerNames } from '../../src/core/types'
-import type { AgentNode, JobView, Tab } from '../../src/chat/protocol'
+import { queueLimit, type AgentNode, type JobView, type Tab } from '../../src/chat/protocol'
 import { duration, format, Icon, send, t, useClock } from './common'
 import { Glyph } from './glyph'
 import { choiceName, modelName, tokenCount, type Item } from './reader'
@@ -40,8 +40,8 @@ function steer({ current, session, redraw }: Props, id: string, change?: string)
   send({ type: 'steer', tab: current.id, id, ...(change && { change }) })
   redraw()
 }
-const canSteer = ({ status, queued, archived }: Tab, session: Conversation) =>
-  !archived && !session.pending && (status === 'idle' || (status === 'running' && !queued))
+const canSteer = ({ status, queue = [], archived }: Tab, session: Conversation) =>
+  !archived && !session.pending && (status === 'idle' || (status === 'running' && queue.length < queueLimit))
 
 export function StopTask({ id, name, label, ...props }: Props & { id: string; name: string; label?: boolean }) {
   const asked = props.session.steers.get(id)

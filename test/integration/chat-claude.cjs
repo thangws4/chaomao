@@ -28,17 +28,18 @@ function fakeClaude() {
   let mode = args.find(a => a.startsWith('--permission-mode='))?.split('=')[1]
   const session = args.find(a => a.startsWith('--session-id=')).slice('--session-id='.length)
   fs.writeFileSync(marker, JSON.stringify({ pid: process.ppid, session }))
-  const model = { value: 'haiku', displayName: 'Haiku', description: 'Test' }
+  const model = { value: 'haiku', displayName: 'Haiku', description: 'Test', supportsAutoMode: true }
   require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
     const { type, request_id, request } = JSON.parse(line)
     if (type === 'control_request') {
       if (request.subtype === 'set_permission_mode') mode = request.mode
       const response = request.subtype === 'initialize'
-        ? { models: [model], commands: [], agents: [], account: { subscriptionType: 'pro' } } : {}
+        ? { models: [model], commands: [], agents: [], account: { subscriptionType: 'pro' }, mcp_servers_applied: true } : {}
       print({ type: 'control_response', response: { subtype: 'success', request_id, response } })
     }
     if (type === 'user') {
-      if (mode !== 'default') process.exit(7)
+      // A new conversation starts in Auto.
+      if (mode !== 'auto') process.exit(7)
       const usage = { input_tokens: 42, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
       print({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rateLimitType: 'five_hour',
         utilization: 0.83, resetsAt: Math.round(Date.now() / 1000) + 600 } })

@@ -7,7 +7,10 @@ import { TranscriptImages } from './ui/media'
 
 export const outputLimit = 20 * 1024
 
-export type AttachmentLabel = { type: 'file' | 'image'; name: string }
+/** The hint about the open file that `prepare` adds. A loaded conversation shows only what the user wrote. */
+const openNote = /\n\n\(In my editor, may not be related: "(?:[^"\\]|\\.)*"(?:, lines \d+-\d+ selected)?\)$/
+/** `open`: the file was only open in the editor. */
+export type AttachmentLabel = { type: 'file' | 'image'; name: string; open?: true }
 export type ToolDiff = { path: string; oldText: string; newText: string }
 export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
   'cancelled' | 'disconnected' | 'unknown'
@@ -33,7 +36,9 @@ export type ChatItem =
   /** `tool` is the item that shows what the permission is for. */
   | { kind: 'permission'; id: string; toolCallId: string; title: string; tool?: string;
       toolKind?: ToolKind; command?: string; about?: string; plan?: string;
-      options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string }
+      options: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>[]; resolved?: string;
+      /** The user edits the change in an editor tab. */
+      reviewing?: boolean }
   | { kind: 'subagent'; id: string; name: string; task: string; state: SubagentState }
   | { kind: 'auth'; id: string; state: 'unauthenticated' }
   | { kind: 'error'; quota?: boolean; id: string; message: string; retryable: boolean }
@@ -207,7 +212,7 @@ export class Transcript {
         this.chunk = { index: Number(id), messageId: u.messageId }
         if (kind === 'user') {
           this.plan = undefined
-          this.putUser(Number(id), text, [])
+          this.putUser(Number(id), text.replace(openNote, ''), [])
           if (u.messageId) this.mark({ message: u.messageId })
         } else if (kind === 'assistant') this.put({ id, kind, markdown: text, streaming: true })
         else this.put({ id, kind, text, streaming: true })

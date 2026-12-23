@@ -29,7 +29,7 @@ function part(id: string, provider: ProviderId = 'claude', title?: string) {
 }
 
 function view() {
-  const open = vi.fn(), changes = new Changes({} as Uri, open), postMessage = vi.fn<(m: ChangesMessage) => void>()
+  const open = vi.fn(), changes = new Changes({} as Uri, open, () => ({ names: {}, icons: {}, fonts: {} })), postMessage = vi.fn<(m: ChangesMessage) => void>()
   let send: (m: unknown) => void = () => {}
   const host = { description: '', onDidDispose() {}, webview: { postMessage, asWebviewUri: String,
     onDidReceiveMessage: (f: typeof send) => { send = f } } }
@@ -87,7 +87,7 @@ it('numbers repeated edits across steps and opens each one separately', () => {
 it('sends the changes when the page is ready and when the edits differ', () => {
   const { changes, postMessage, last, send } = view(), { value, edit, agent } = part('a')
   send('ready')
-  expect(last()).toEqual({ groups: [], empty: expect.any(String), birds: [], running: 'No agents running' })
+  expect(last()).toEqual({ files: { names: {}, icons: {}, fonts: {} }, groups: [], empty: expect.any(String), birds: [], running: 'No agents running' })
   edit('a.ts', 'b\n')
   changes.update([value])
   expect(last().groups[0].title).toBe('Changes without a message')

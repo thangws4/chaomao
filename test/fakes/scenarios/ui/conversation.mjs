@@ -166,6 +166,28 @@ export default {
     send({ ...ask(sessionId, 601, 'Edit sample.txt'), params: { ...ask(sessionId, 601, '').params, toolCall: edit } })
     return () => { update({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' }); done('end_turn') }
   },
+  'ui-math'({ update, done }) {
+    update(reply('The root is $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, and it costs $5 or $10 in $HOME/$USER.\n\n' +
+      '$$\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$$\n\n\\[ \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} \\]\n\n$$\\frac{$$'))
+    done('end_turn')
+  },
+  // Three background commands outlive the turn, which waits for a message.
+  'ui-dock'({ send, sessionId, done }) {
+    const start = Date.now() / 1000 | 0
+    cli(send, sessionId, { type: 'system', subtype: 'background_tasks_changed', tasks: ['math rendering', 'session management', 'chat location'].map((name, i) =>
+      ({ task_id: 'dock-' + i, task_type: 'local_bash', description: 'Astra 6.3 High: ' + name, start_time: (start - 83 * (i + 1)) * 1000 })) })
+    return { steer: () => {
+      cli(send, sessionId, { type: 'system', subtype: 'background_tasks_changed', tasks: [] })
+      done('end_turn')
+    } }
+  },
+  // Says what came back, so that a test sees the version of the user.
+  'permission-edit'({ sessionId, send, update, done }) {
+    const edit = { toolCallId: 'edit-2', kind: 'edit', title: 'Edit review.txt', rawInput: { file_path: 'review.txt', old_string: 'two', new_string: '2\nmore' } }
+    update({ sessionUpdate: 'tool_call', ...edit, status: 'pending', content: [{ type: 'diff', path: 'review.txt', oldText: 'two', newText: '2\nmore' }] })
+    send({ ...ask(sessionId, 602, ''), params: { ...ask(sessionId, 602, '').params, toolCall: edit } })
+    return ({ result }) => { update(reply('Answer: ' + JSON.stringify(result))); done('end_turn') }
+  },
   // The CLI process dies during the prompt of the user and never reports that it is idle.
   'crash-in-turn'({ send, sessionId, fail }) {
     cli(send, sessionId, { type: 'system', subtype: 'session_state_changed', state: 'running' })

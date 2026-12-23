@@ -6,8 +6,10 @@ import type { LaunchSpec } from '../../src/chat/agents'
 import type { Account } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
 import { Diffs } from '../../src/chat/ui/diff'
-import { resolve } from 'node:path'
-import type { ExtensionContext, WebviewView } from 'vscode'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { ExtensionContext, WebviewPanel, WebviewView } from 'vscode'
 import { expect, it, vi } from 'vitest'
 import { ChatView } from '../../src/chat/view'
 import { Session } from '../../src/chat/session'
@@ -17,14 +19,15 @@ import { account, home, Memory } from './helpers'
 const host = vi.hoisted(() => {
   const subscription = () => ({ dispose() {} })
   const view = {
-    webview: { asWebviewUri: String, onDidReceiveMessage: vi.fn<(listener: (message: unknown) => void) => ReturnType<typeof subscription>>(subscription), postMessage: vi.fn() },
+    webview: { html: '', asWebviewUri: String, onDidReceiveMessage: vi.fn<(listener: (message: unknown) => void) => ReturnType<typeof subscription>>(subscription), postMessage: vi.fn() },
     visible: true, onDidDispose: vi.fn(), onDidChangeVisibility: vi.fn<(listener: () => void) => ReturnType<typeof subscription>>(subscription)
   }
   return {
     /** Added to each launch. */
     spec: {} as Partial<LaunchSpec>,
-    view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource' }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
-    window: { showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
+    view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource', file: (path: string) => ({ fsPath: path }) }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
+    ViewColumn: { Beside: -2, One: 1 },
+    window: { createWebviewPanel: vi.fn(), showQuickPick: vi.fn(), showInputBox: vi.fn(), showOpenDialog: vi.fn<() => Promise<{ fsPath: string }[] | undefined>>(async () => undefined), showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
       state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription },
     workspace: {
       isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[],
@@ -66,10 +69,126 @@ function setup(state = new Memory(), others: Account[] = []) {
   return { chat, a, records, attach, latest, terminal }
 }
 
+function fakePanel() {
+  const subscription = () => ({ dispose() {} })
+  const webview = { html: '', asWebviewUri: String, postMessage: vi.fn(),
+    onDidReceiveMessage: vi.fn<(receive: (m: unknown) => void) => ReturnType<typeof subscription>>(subscription) }
+  const onDidDispose = vi.fn()
+  const panel = { webview, active: true, visible: true, viewColumn: 2, reveal: vi.fn(), onDidDispose,
+    dispose: vi.fn(() => onDidDispose.mock.calls.at(-1)?.[0]()), onDidChangeViewState: vi.fn<(listener: () => void) => ReturnType<typeof subscription>>(subscription) }
+  host.window.createWebviewPanel.mockReset().mockReturnValue(panel)
+  return panel
+}
+
+it('chuyển chat đang chạy giữ phiên, hàng đợi và nháp, đóng tab trả về thanh bên mà không lấy focus', async () => {
+  const { chat, attach, a, latest } = setup()
+  const start = vi.spyOn(Session.prototype, 'start').mockImplementation(function (this: Session) {
+    this.status = 'running'
+    this.sessionId = 'private-acp-session'
+  })
+  const panel = fakePanel()
+  const { view, commands } = host
+  const post = panel.webview.postMessage
+  try {
+    const side = attach()
+    await chat.open(a.id)
+    await vi.waitFor(() => expect(latest()?.status).toBe('running'))
+    const tab = latest().id
+    side({ type: 'enqueue', tab, text: 'later' })
+    await vi.waitFor(() => expect(latest().queue?.[0].text).toBe('later'))
+    const state = new ChatState()
+    state.receive({ type: 'patch', tabs: [latest()], active: tab, patches: [] })
+    const input = state.sessions.get(tab)!
+    input.attachments = [{ type: 'file', path: 'src/a.ts' }]
+    state.sync(side)
+    input.text = 'draft'
+    state.sync(side)
+    side({ type: 'place', tab, where: 'editor' })
+    expect(host.window.createWebviewPanel).toHaveBeenCalledWith('agentAccounts.chatPanel', 'Agent Chat', -2,
+      expect.objectContaining({ retainContextWhenHidden: true, enableScripts: true, localResourceRoots: ['resource'] }))
+    expect(view.webview.html).toContain('Move chat here')
+    expect(view.webview.html).not.toContain('chat.js')
+    view.webview.postMessage.mockClear()
+    commands.executeCommand.mockClear()
+    const receive = panel.webview.onDidReceiveMessage.mock.calls[0][0]
+    receive({ type: 'ready' })
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'snapshot', active: tab,
+      tabs: [expect.objectContaining({ queue: [{ id: expect.any(String), text: 'later' }] })] }))
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'draft', tab, text: 'draft', attachments: input.attachments }))
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'settings', where: 'editor' }))
+    expect(JSON.stringify(post.mock.calls)).not.toContain('private-acp-session')
+    side({ type: 'close', tab })
+    side({ type: 'focus', focused: true })
+    expect(commands.executeCommand).not.toHaveBeenCalled()
+    receive({ type: 'focus', focused: true })
+    expect(commands.executeCommand).toHaveBeenCalledWith('setContext', 'agentAccounts.chatFocused', true)
+    receive({ type: 'expand', tab })
+    expect(commands.executeCommand).not.toHaveBeenCalledWith('workbench.action.toggleMaximizedAuxiliaryBar')
+    await chat.place('window')
+    await chat.place('window')
+    expect(host.window.createWebviewPanel).toHaveBeenCalledOnce()
+    expect(panel.reveal).toHaveBeenCalled()
+    expect(commands.executeCommand.mock.calls.filter(([id]) => id === 'workbench.action.moveEditorToNewWindow')).toHaveLength(1)
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'settings', where: 'window' }))
+    await chat.place('editor')
+    expect(panel.reveal).toHaveBeenLastCalledWith(host.ViewColumn.One)
+    const session = start.mock.instances[0] as Session
+    session.status = 'permission'
+    panel.visible = false
+    panel.onDidChangeViewState.mock.calls[0][0]()
+    await vi.waitFor(() => expect((view as unknown as WebviewView).badge?.value).toBe(1))
+    receive({ type: 'compose', tab, text: 'changed', remind: false })
+    expect(view.webview.postMessage).not.toHaveBeenCalled()
+    panel.dispose()
+    post.mockClear()
+    receive({ type: 'close', tab })
+    side({ type: 'close', tab })
+    view.webview.onDidReceiveMessage.mock.calls.at(-1)![0]({ type: 'ready' })
+    expect(latest().queue?.[0].text).toBe('later')
+    expect((view as unknown as WebviewView).badge).toBeUndefined()
+    expect(view.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'draft', tab, text: 'changed' }))
+    expect(view.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'settings', where: 'side' }))
+    expect(commands.executeCommand).not.toHaveBeenCalledWith('agentAccounts.chatView.focus')
+    expect(post).not.toHaveBeenCalled()
+    expect(chat.isRunning(a.id)).toBe(true)
+    expect(start).toHaveBeenCalledOnce()
+  } finally { start.mockRestore(); await chat.dispose() }
+})
+
+it('khôi phục cửa sổ, theo dõi trạng thái và chỉ cho nút của thanh bên chuyển chat về', async () => {
+  const { chat, attach } = setup()
+  const panel = fakePanel()
+  try {
+    await chat.deserializeWebviewPanel(panel as unknown as WebviewPanel, { where: 'window' })
+    const receive = panel.webview.onDidReceiveMessage.mock.calls[0][0]
+    receive({ type: 'ready' })
+    expect(panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'settings', where: 'window' }))
+    const move = attach()
+    const tab = /tab: '([^']+)'/.exec(host.view.webview.html)![1]
+    move({ type: 'place', tab: randomUUID(), where: 'side' })
+    expect(panel.dispose).not.toHaveBeenCalled()
+    panel.visible = false
+    panel.onDidChangeViewState.mock.calls[0][0]()
+    expect(host.commands.executeCommand).toHaveBeenCalledWith('setContext', 'agentAccounts.chatVisible', false)
+    await chat.resume()
+    expect(panel.reveal).toHaveBeenCalledWith(panel.viewColumn)
+    move({ type: 'place', tab, where: 'side' })
+    expect(panel.dispose).toHaveBeenCalledOnce()
+    expect(host.commands.executeCommand).toHaveBeenLastCalledWith('agentAccounts.chatView.focus')
+  } finally { await chat.dispose() }
+})
+
 it('chặn mở chat kể cả khi có tài khoản và thư mục nhưng workspace chưa tin cậy', async () => {
   const { chat, a } = setup()
+  const panel = fakePanel()
   host.workspace.isTrusted = false
   try {
+    await chat.place('editor')
+    expect(host.window.createWebviewPanel).not.toHaveBeenCalled()
+    await chat.deserializeWebviewPanel(panel as unknown as WebviewPanel, { where: 'window' })
+    expect(panel.dispose).toHaveBeenCalledOnce()
+    expect(panel.webview.html).toBe('')
+    expect(panel.webview.postMessage).not.toHaveBeenCalled()
     expect(await chat.open(a.id)).toBeUndefined()
     expect(host.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('trusted folder'))
   } finally {
@@ -520,11 +639,11 @@ it('gives an unsent message back, also when the webview opens later', async () =
     host.view.webview.postMessage.mockClear()
     receive({ type: 'prompt', tab, text: 'wait' })
     receive({ type: 'enqueue', tab, text: 'ui-header' })
-    await wait(() => expect(latest().queuedText).toBe('ui-header'))
-    receive({ type: 'unqueue', tab, now: false })
+    await wait(() => expect(latest().queue?.[0].text).toBe('ui-header'))
+    receive({ type: 'unqueue', tab, id: latest().queue![0].id, now: false })
     expect(drafts()).toEqual(['ui-header'])
     receive({ type: 'enqueue', tab, text: 'again' })
-    await wait(() => expect(latest().queuedText).toBe('again'))
+    await wait(() => expect(latest().queue?.[0].text).toBe('again'))
     host.view.onDidDispose.mock.calls.at(-1)![0]()
     const { session } = chat['entries'].get(latest().id)!.current!
     await session.cancel()
@@ -640,6 +759,142 @@ it('restarts a conversation with the same CLI session, keeps its place, and can 
     await chat.dispose()
     vi.stubEnv('FAKE_LOCK', undefined)
   }
+})
+
+it('opens the same conversation again with the browser, once, and adds the files that the user picks', { timeout: 20_000 }, async () => {
+  const log = join(home, 'meta.log')
+  host.spec = { env: { FAKE_META: log }, meta: { plain: true }, browserMeta: { browser: true } }
+  const { chat, a, records, attach, latest } = setup()
+  const opened = () => readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as unknown[])
+  try {
+    await chat.open(a.id)
+    await vi.waitFor(() => expect(records()).toHaveLength(1), { timeout: 5000 })
+    const receive = attach()
+    await vi.waitFor(() => expect(latest().status).toBe('idle'))
+    const { route } = latest(), { sessionId } = records()![0]
+    receive({ type: 'prompt', tab: route, text: 'Fix the cart' })
+    await vi.waitFor(() => expect(latest()).toMatchObject({ status: 'idle', title: 'Fix the cart' }))
+    receive({ type: 'browse', tab: route })
+    await vi.waitFor(() => {
+      expect(latest().route).not.toBe(route)
+      expect(latest().status).toBe('idle')
+    }, { timeout: 5000 })
+    receive({ type: 'browse', tab: latest().route })
+    expect(latest().status).toBe('idle')
+    expect(opened()).toEqual([['session/new', null, { plain: true }], ['session/load', sessionId, { browser: true }]])
+
+    const { id, route: next } = latest()
+    const outside = mkdtempSync(join(tmpdir(), 'picked-'))
+    writeFileSync(join(outside, 'note.txt'), 'x')
+    writeFileSync(join(home, 'inside.txt'), 'x')
+    host.window.showOpenDialog.mockResolvedValueOnce([{ fsPath: join(outside, 'note.txt') }, { fsPath: join(home, 'inside.txt') }])
+    host.view.webview.postMessage.mockClear()
+    receive({ type: 'attach', tab: next })
+    const drafts = () => host.view.webview.postMessage.mock.calls.flatMap(([m]) => m.type === 'draft' ? [m] : [])
+    await vi.waitFor(() => expect(drafts()).toHaveLength(1))
+    // The chat gets a key for the file outside the project, never its folder.
+    expect(drafts()[0]).toEqual({ type: 'draft', tab: id, text: '', attachments: [
+      { type: 'file', path: 'note.txt', key: expect.any(String) }, { type: 'file', path: 'inside.txt' }] })
+    rmSync(outside, { recursive: true })
+  } finally {
+    host.spec = {}
+    await chat.dispose()
+  }
+})
+
+it.each([{ archived: true }, { worker: 'Task' }])('ẩn lệnh xóa cho phần chưa nạp của hội thoại %j', async extra => {
+  const state = new Memory(), tab = randomUUID()
+  const record = { owner: owner(account()), cwd: home, group: tab }
+  await state.update('agentAccounts.chat.v1', { active: tab, tabs: [
+    { ...record, id: randomUUID(), sessionId: 'fake-8', ...extra }, { ...record, id: tab, sessionId: 'fake-9' }
+  ] })
+  const { chat, attach, latest } = setup(state)
+  host.spec = { env: { FAKE_HISTORY: 'fake-8' } }
+  try {
+    const receive = attach()
+    await vi.waitFor(() => expect(latest()?.status).toBe('idle'), { timeout: 5000 })
+    receive({ type: 'history', tab })
+    const list = () => host.view.webview.postMessage.mock.calls.find(([m]) => m.type === 'history' && m.tab === tab)?.[0].entries
+    await vi.waitFor(() => expect(list()?.[1].open).toBe(true))
+    receive({ type: 'manage', tab, id: list()[1].id })
+    expect(host.window.showQuickPick.mock.calls.at(-1)![0]).toEqual(['Rename…', 'Move to group…', 'Mark as unread', 'Archive'])
+  } finally { host.spec = {}; await chat.dispose() }
+})
+
+it('không xóa phiên đang mở kể cả khi mở trong lúc chờ xác nhận', async () => {
+  const { chat, a, attach, latest } = setup()
+  const { showQuickPick, showWarningMessage } = host.window
+  const remove = vi.spyOn(Session.prototype, 'remove')
+  host.spec = { env: { FAKE_HISTORY: 'fake-8' } }
+  try {
+    const receive = attach()
+    await chat.open(a.id)
+    await vi.waitFor(() => expect(latest()?.status).toBe('idle'), { timeout: 5000 })
+    const tab = latest().route!
+    const entries = () => host.view.webview.postMessage.mock.calls.find(([m]) => m.type === 'history' && m.tab === tab)?.[0].entries
+    receive({ type: 'history', tab })
+    await vi.waitFor(() => expect(entries()).toHaveLength(2))
+    const [current, past] = entries()
+    chat['marks'].set(a, 'fake-8', { unread: true, group: 'Work' })
+    expect(JSON.stringify(entries())).not.toContain('fake-')
+    receive({ type: 'manage', tab, id: current.id })
+    expect(showQuickPick.mock.calls.at(-1)![0]).not.toContain('Delete…')
+    showQuickPick.mockResolvedValueOnce('Delete…')
+    showWarningMessage.mockImplementationOnce(async () => {
+      receive({ type: 'load', tab, id: past.id })
+      return 'Delete'
+    })
+    receive({ type: 'manage', tab, id: past.id })
+    await vi.waitFor(() => expect(chat['entries'].size).toBe(2))
+    expect(showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('cannot be undone'), { modal: true }, 'Delete')
+    await vi.waitFor(() => expect(chat['marks'].get(a, 'fake-8')).toEqual({ group: 'Work' }))
+    expect(remove).not.toHaveBeenCalled()
+    receive({ type: 'select', tab })
+    receive({ type: 'manage', tab, id: past.id })
+    expect(showQuickPick.mock.calls.at(-1)![0]).not.toContain('Delete…')
+  } finally { host.spec = {}; remove.mockRestore(); await chat.dispose() }
+})
+
+it('làm mới lịch sử sau mỗi thay đổi và chỉ bỏ dấu khi CLI xóa thành công', async () => {
+  const state = new Memory()
+  const { chat, a, attach, latest } = setup(state)
+  const { showQuickPick, showWarningMessage, showInputBox } = host.window
+  host.spec = { env: { FAKE_HISTORY: 'fake-8' } }
+  try {
+    const receive = attach()
+    await chat.open(a.id)
+    await vi.waitFor(() => expect(latest()?.status).toBe('idle'), { timeout: 5000 })
+    const tab = latest().route!
+    const lists = () => host.view.webview.postMessage.mock.calls.filter(([m]) => m.type === 'history' && m.tab === tab)
+    const entries = () => lists().at(-1)![0].entries
+    receive({ type: 'history', tab })
+    await vi.waitFor(() => expect(entries()).toHaveLength(2))
+    const manage = (action: string) => {
+      showQuickPick.mockResolvedValueOnce(action)
+      receive({ type: 'manage', tab, id: entries()[1].id })
+    }
+    showInputBox.mockResolvedValueOnce('New')
+    manage('Rename…')
+    await vi.waitFor(() => expect(entries()[1].title).toBe('New'))
+    showInputBox.mockResolvedValueOnce('Work')
+    manage('Move to group…')
+    await vi.waitFor(() => expect(entries()[1].group).toBe('Work'))
+    manage('Mark as unread')
+    await vi.waitFor(() => expect(entries()[1].unread).toBe(true))
+    manage('Archive')
+    await vi.waitFor(() => expect(entries()[1].archived).toBe(true))
+    const session = chat['entries'].get(tab)!.current!.session
+    vi.spyOn(session, 'remove').mockRejectedValueOnce(Error('CLI'))
+    showWarningMessage.mockClear().mockResolvedValueOnce('Delete')
+    manage('Delete…')
+    await vi.waitFor(() => expect(showWarningMessage).toHaveBeenCalledTimes(2))
+    expect(lists()).toHaveLength(5)
+    expect(chat['marks'].get(a, 'fake-8')).toEqual({ archived: true, group: 'Work', unread: true })
+    showWarningMessage.mockResolvedValueOnce('Delete')
+    manage('Delete…')
+    await vi.waitFor(() => expect(entries()).toHaveLength(1))
+    expect(state.get('agentAccounts.chat.sessions.v1')).toEqual({})
+  } finally { host.spec = {}; await chat.dispose() }
 })
 
 it('keeps bookmarks of a response across restarts, without storing its text', { timeout: 20_000 }, async () => {

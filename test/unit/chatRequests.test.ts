@@ -76,10 +76,8 @@ it('sends a message into the running turn, and lets it wait when that is not pos
   await status(s, 'running')
   expect(s.header.steer).toBe(true)
   expect(await s.interject('refuse-steer', undefined, { text: 'refuse-steer' })).toBe(true)
-  expect(s.queuedText).toBe('refuse-steer')
-  // One message can wait. A second one stays with the user.
-  expect(await s.interject('refuse-steer')).toBe(false)
-  await s.unqueue()
+  expect(s.queued.map(m => m.text)).toEqual(['refuse-steer'])
+  await s.unqueue(s.queued[0].id)
   expect(s.hasQueuedPrompt).toBe(false)
   expect(await s.interject('Only src')).toBe(true)
   await turn
@@ -110,6 +108,27 @@ it('returns the queued message when the turn is stopped or fails, and sends it a
   expect(users(s).slice(-2)).toEqual(['ui-header', 'ui-header'])
 }))
 
+it('sends many waiting messages one after the other, and gives all of them back in order after a stop', () => open(async (s, drafts) => {
+  const add = (...texts: string[]) => texts.map(text => s.enqueue(text, undefined, { text }))
+  void s.prompt('ui-header')
+  await status(s, 'running')
+  expect(add('ui-header', 'skip', 'wait', 'a', 'b')).toEqual([true, true, true, true, true])
+  await s.unqueue(s.queued[1].id)
+  await s.unqueue('unknown')
+  expect(drafts.splice(0)).toEqual([{ text: 'skip' }])
+  await vi.waitFor(() => expect(users(s)).toEqual(['ui-header', 'ui-header', 'wait']))
+  expect(s.queued.map(m => m.text)).toEqual(['a', 'b'])
+  await s.cancel()
+  await status(s, 'idle')
+  // Each one goes in front of the last, so the first message ends on top.
+  expect(drafts).toEqual([{ text: 'b' }, { text: 'a' }])
+  expect(users(s)).toHaveLength(3)
+  void s.prompt('wait')
+  await status(s, 'running')
+  expect(add(...Array.from({ length: 21 }, String)).filter(Boolean)).toHaveLength(20)
+  await s.cancel()
+}))
+
 it('shows the permission of a turn that the CLI started, and of work in the background', () => open(async s => {
   await s.prompt('own-turn-permission')
   await status(s, 'permission')
@@ -134,7 +153,7 @@ it('gives a waiting message back when the user stops, whatever the session waits
   await status(s, 'permission')
   s.enqueue('later', undefined, { text: 'later' })
   await turn
-  expect(s.queuedText).toBe('later')
+  expect(s.queued.map(m => m.text)).toEqual(['later'])
   await s.cancel()
   await status(s, 'idle')
   expect(drafts).toEqual([{ text: 'later' }])

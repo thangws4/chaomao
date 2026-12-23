@@ -45,28 +45,31 @@ export function Tray({ session, current, redraw, compact }: {
   useClock(running || !!background.length)
   const time = running && duration(session.clocks.turn())
   const silent = running && session.clocks.silent(items) && format(t.noResponse, providerNames[current.header.provider])
+  const wide = !compact && active
+  const pill = agents.length > 0 && !wide ? <button class="subagents" title={t.openMap} onClick={() => map()}>
+    <i class={'dot ' + (active?.state ?? 'idle')}/>{t.subagent} ({agents.length})</button> : undefined
   return <>
     <div role="status" aria-label={silent || t.status[current.status]} class={running || current.status === 'stopping' ? 'activity' : 'sr'}>
       <Icon name="loading"/>{time && <span class="time" aria-hidden="true">{time} · </span>}<span>{silent || running && task || t.status[current.status]}</span>
     </div>
-    {!!background.length && <ul class="background" aria-label={t.background}>
-      {background.slice(0, 3).map(task => <li key={task.id}>
-        <button class="background-task" title={t.openMap + ' · ' + task.name} onClick={() => map(task.id)}><Glyph name="loading"/>
-          <b>{t.background}</b><span>{task.name}</span><small>{taskTime(task)}</small></button>
-        <StopTask {...{ current, session, redraw }} id={task.id} name={task.name}/></li>)}
-      {background.length > 3 && <li><button class="background-task" onClick={() => map()}>+{background.length - 3}</button></li>}
-    </ul>}
+    {!!background.length && <section class="dock-list background" aria-label={t.background}>
+      <div class="dock-title"><b>{t.background}</b><small>{background.length}</small>
+        {pill ?? <button title={t.openMap} aria-label={t.openMap} onClick={() => map()}><Icon name="type-hierarchy-sub"/></button>}</div>
+      <ul>{background.map(task => <li key={task.id}>
+        <button class="background-task" title={t.openMap + ' · ' + task.name} onClick={() => map(task.id)}><i class="dot running"/>
+          <span>{task.name}</span><small>{taskTime(task)}</small></button>
+        <StopTask {...{ current, session, redraw }} id={task.id} name={task.name}/></li>)}</ul>
+    </section>}
     <Limit {...{ session, current, redraw }}/>
-    {current.queued && <div class="queue"><Glyph name="clock"/><b>{t.queued}</b><span title={current.queuedText}>{current.queuedText}</span>
-      {current.header.steer && running && <button class="queue-now" title={t.sendNow} aria-label={t.sendNow}
-        onClick={() => send({ type: 'unqueue', tab: current.id, now: true })}><Icon name="arrow-up"/></button>}
-      <button class="queue-edit" title={t.unqueue} aria-label={t.unqueue} onClick={() => send({ type: 'unqueue', tab: current.id, now: false })}><Icon name="edit"/></button></div>}
-    {!!agents.length && <div class="tray">
-      <button class={!compact && active ? 'expanded' : ''} title={t.openMap} onClick={() => map()}>
-        {!compact && active ? <Agent item={active} count={agents.length}/> :
-          <><i class={'dot ' + (active?.state ?? 'idle')}/>{t.subagent} ({agents.length})</>}
-      </button>
-    </div>}
+    {!!current.queue?.length && <section class="dock-list queue" aria-label={t.queued}>
+      <div class="dock-title"><Glyph name="clock"/><b>{t.queued}</b><small>{current.queue.length}</small></div>
+      <ol>{current.queue.map(({ id, text }) => <li key={id}><span title={text}>{text}</span>
+        {current.header.steer && running && <button class="queue-now" title={t.sendNow} aria-label={t.sendNow + ' · ' + text}
+          onClick={() => send({ type: 'unqueue', tab: current.id, id, now: true })}><Icon name="arrow-up"/></button>}
+        <button class="queue-edit" title={t.unqueue} aria-label={t.unqueue + ' · ' + text} onClick={() => send({ type: 'unqueue', tab: current.id, id, now: false })}><Icon name="edit"/></button></li>)}</ol>
+    </section>}
+    {wide ? <div class="tray"><button class="expanded" title={t.openMap} onClick={() => map()}><Agent item={wide} count={agents.length}/></button></div> :
+      pill && !background.length && <div class="tray">{pill}</div>}
   </>
 }
 

@@ -1,6 +1,7 @@
 import type { AgentDetail, AgentNode, Attachment, FileAttachment, HistoryEntry, Strings } from '../protocol'
 import { index, item, key } from '../validation'
 
+export type Place = 'editor' | 'window' | 'side'
 export type UiReply =
   | { type: 'submitted'; tab: string; accepted: boolean; unknownCommand?: boolean }
   | { type: 'files'; tab: string; query: string; files: FileAttachment[] }
@@ -13,10 +14,12 @@ export type UiReply =
   /** The content of the plan tab. */
   | { type: 'plan'; tab: string; id: string; text: string; open: boolean; comments: PlanComment[]; strings: Strings }
   | { type: 'reveal'; tab: string; part: string }
-  | { type: 'selection'; tab: string; text: string }
+  | { type: 'selection'; tab: string; text: string; files?: FileAttachment[] }
+  /** The file that the editor shows. It goes with the next message, unless the user takes it out. */
+  | { type: 'editor'; tab: string; file?: FileAttachment }
   /** A queued message that was not sent, or a message to send again. `remind` asks to attach its files again. */
   | { type: 'draft'; tab: string; text: string; attachments?: Attachment[]; remind?: boolean }
-  | { type: 'settings'; enterToSend: boolean }
+  | { type: 'settings'; enterToSend: boolean; where: Place }
   /** The names from a `paths` request that are files. */
   | { type: 'paths'; tab: string; found: string[] }
   | { type: 'image'; tab: string; request: string; src?: string }
@@ -77,6 +80,7 @@ export type UiMessage =
   | { type: 'bookmark'; tab: string; id: string; on: boolean }
   /** Gives the chat the whole window, or takes it back. */
   | { type: 'expand'; tab: string }
+  | { type: 'place'; tab: string; where: Place }
   | { type: 'comment'; tab: string; id: string; quote: string; text: string }
   | { type: 'uncomment'; tab: string; id: string; comment: string }
   /** Declines a request. The agent gets the text and the comments on its plan. */
@@ -86,6 +90,7 @@ export type UiMessage =
   | { type: 'files'; tab: string; query: string }
   | { type: 'history'; tab: string }
   | { type: 'load'; tab: string; id: string }
+  | { type: 'manage'; tab: string; id: string }
   | AgentMessage
   | ImageRequest
 
@@ -97,7 +102,7 @@ const argument = (s: unknown) => typeof s === 'string' && !!s.trim() && !s.trim(
 export function validateUi(m: Record<string, unknown>, count: number) {
   switch (m.type) {
     case 'history': case 'map': return count === 2
-    case 'load': return count === 3 && key(m.id)
+    case 'load': case 'manage': return count === 3 && key(m.id)
     case 'task': return count === 3 && agent(m.id)
     case 'plugins': return count === 4 && typeof m.query === 'string' && m.query.length <= 256 && typeof m.reload === 'boolean'
     case 'plugin': return count === 4 + Number('scope' in m) + Number('keep' in m) && argument(m.id) &&
@@ -117,6 +122,7 @@ export function validateUi(m: Record<string, unknown>, count: number) {
       m.src.length <= 7_100_000 && /^data:image\/(?:(?:png|jpeg|webp|gif);base64|svg\+xml;charset=utf-8),/.test(m.src)
     case 'bookmark': return count === 4 && item(m.id) && typeof m.on === 'boolean'
     case 'expand': return count === 2
+    case 'place': return count === 3 && (m.where === 'side' || m.where === 'editor' || m.where === 'window')
     case 'comment': return count === 5 && item(m.id) && typeof m.quote === 'string' && !!m.quote.trim() && m.quote.length <= 4000 &&
       typeof m.text === 'string' && !!m.text.trim() && m.text.length <= 4000
     case 'uncomment': return count === 4 && item(m.id) && key(m.comment)

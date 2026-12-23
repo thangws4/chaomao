@@ -1,8 +1,8 @@
 import { commandQuery } from '../../src/chat/commands'
 import type { ChatItem } from '../../src/chat/model'
 import type { Answer } from '../../src/chat/validation'
-import type { PlanComment, PluginsView } from '../../src/chat/ui/protocol'
-import { applyPatch, type AgentDetail, type AgentNode, type Attachment, type FileAttachment, type HistoryEntry, type HostMessage, type Tab } from '../../src/chat/protocol'
+import type { Place, PlanComment, PluginsView } from '../../src/chat/ui/protocol'
+import { applyPatch, type AgentDetail, type AgentNode, type Attachment, type ClientMessage, type FileAttachment, type HistoryEntry, type HostMessage, type Tab } from '../../src/chat/protocol'
 
 import { busy, Clocks, lastItem, pageSize } from './reader'
 
@@ -41,6 +41,9 @@ export class Conversation {
   items: ChatItem[] = []
   text = ''
   attachments: Attachment[] = []
+  /** The file that the editor shows, and the one that the user left out. */
+  open?: FileAttachment
+  hidden?: string
   files?: { query: string; files: FileAttachment[] }
   entries?: HistoryEntry[]
   pending?: { length: number; attachments: number }
@@ -69,11 +72,27 @@ export class ChatState {
   tabs: Tab[] = []
   active = ''
   enterToSend = true
+  where: Place = 'side'
+  private readonly saved = new WeakMap<Conversation, { text: string; attachments: Attachment[]; remind: boolean }>()
   readonly sessions = new Map<string, Conversation>()
+
+  // VS Code can close a panel without giving it time to reply.
+  sync(send: (message: ClientMessage) => void) {
+    for (const { id: tab } of this.tabs) {
+      const session = this.sessions.get(tab)!
+      const { text, attachments, remind } = session
+      const last = this.saved.get(session)
+      if (last ? last.text === text && last.attachments === attachments && last.remind === remind : !text && !attachments.length) continue
+      this.saved.set(session, { text, attachments, remind })
+      // Do not send images again on each keystroke.
+      send({ type: 'compose', tab, text, remind, ...(last?.attachments !== attachments && { attachments }) })
+    }
+  }
 
   receive(message: Exclude<HostMessage, { type: 'image' | 'paths' | 'diagram:asset' | 'plan' }>) {
     if (message.type === 'settings') {
       this.enterToSend = message.enterToSend
+      this.where = message.where
     } else if (message.type === 'patch' || message.type === 'snapshot') {
       const previous = this.tabs
       this.tabs = message.tabs
@@ -152,7 +171,7 @@ export class ChatState {
       this.sessions.get(owner?.id ?? message.tab)?.comments.set(message.tab + ':' + message.id, message.comments)
     } else {
       const target = this.tabs.find(t => t.route === message.tab || (t.id === message.tab &&
-        (message.type === 'selection' || message.type === 'reveal' || message.type === 'draft' || !t.route)))
+        (message.type === 'selection' || message.type === 'editor' || message.type === 'reveal' || message.type === 'draft' || !t.route)))
       const session = target && this.sessions.get(target.id)
       if (!session) return
       switch (message.type) {
@@ -178,8 +197,12 @@ export class ChatState {
           const text = [session.text, message.text].filter(Boolean).join('\n')
           if (text.length > 100000) session.error = 'tooLong'
           else { session.text = text; session.focus = true }
+          const files = (message.files ?? []).filter(file => !session.attachments.some(a => a.type === 'file' && fileName(a) === fileName(file)))
+          session.attachments = [...session.attachments, ...files]
+          if (session.attachments.length > 16) session.error = 'limit'
           break
         }
+        case 'editor': session.open = message.file; break
         case 'draft': {
           // Text that is being sent stays in front, because an accepted message removes it from there.
           const parts = session.pending ? [session.text, message.text] : [message.text, session.text]

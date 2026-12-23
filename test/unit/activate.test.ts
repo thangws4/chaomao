@@ -17,10 +17,12 @@ const host = vi.hoisted(() => {
     window: {
       tabGroups: {
         all: [{ tabs: [{ input: new TabInputWebview('mainThreadWebview-agentAccounts.chat') }, { input: new TabInputCustom({ scheme: 'agent-accounts-image' }) }] },
-          { tabs: [{ input: new TabInputCustom({ scheme: 'file' }) }, { input: new TabInputWebview('agentAccounts.chatView') }, { input: { viewType: 'agentAccounts.chat' } }] }],
+          { tabs: [{ input: new TabInputCustom({ scheme: 'file' }) }, { input: new TabInputWebview('agentAccounts.chatView') },
+            { input: new TabInputWebview('mainThreadWebview-agentAccounts.chatPanel') }, { input: { viewType: 'agentAccounts.chat' } }] }],
         close: vi.fn()
       },
       createOutputChannel: () => disposable,
+      registerWebviewPanelSerializer: vi.fn(() => disposable),
       registerWebviewViewProvider: vi.fn(() => disposable),
       showErrorMessage: vi.fn(async () => undefined)
     },
@@ -40,6 +42,7 @@ it.each(['relative', 'future'])('activation hạn chế vẫn báo lỗi và đ�
   expect(host.window.tabGroups.close).toHaveBeenCalledExactlyOnceWith(host.window.tabGroups.all[0].tabs, true)
   expect(host.window.showErrorMessage).toHaveBeenCalledWith(
     expect.stringContaining(problem === 'future' ? 'unsupported version' : 'homeRoot'), 'Open settings')
+  expect(host.window.registerWebviewPanelSerializer).toHaveBeenCalledWith('agentAccounts.chatPanel', expect.anything())
   expect(host.window.registerWebviewViewProvider).toHaveBeenCalledTimes(2)
   expect(host.window.registerWebviewViewProvider).toHaveBeenCalledWith('agentAccounts.chatView', expect.anything(),
     { webviewOptions: { retainContextWhenHidden: true } })

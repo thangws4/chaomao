@@ -8,6 +8,7 @@ import type { ChatItem } from './model'
 import { project } from './patch'
 import { displayText } from './preview'
 import type { Session } from './session'
+import type { FileIcons } from '../ui/fileIcons'
 
 /** One edit in the transcript of a session. `id` and `index` find its diff. */
 export interface Edit { session: Session; id: string; index: number }
@@ -18,7 +19,7 @@ export interface ChangeGroup {
   steps: { note?: string; edits: Row[] }[]
 }
 /** `birds` has the provider of each running agent, and `running` says it in words. */
-export interface ChangesMessage { groups: ChangeGroup[]; empty: string; birds: ProviderId[]; running: string }
+export interface ChangesMessage { files: FileIcons; groups: ChangeGroup[]; empty: string; birds: ProviderId[]; running: string }
 
 const edited = (item: ChatItem) => item.kind === 'tool' && item.status === 'completed' && !!item.diffs?.length
 const line = (text: string) => displayText(text).replace(/\s+/g, ' ').trim().slice(0, 300)
@@ -40,7 +41,8 @@ export class Changes implements WebviewViewProvider {
   private readonly order = new Map<string, number>()
   private key?: string
 
-  constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void) {}
+  constructor(private readonly root: Uri, private readonly open: (edit: Edit) => void,
+    private readonly icons: (names: string[]) => FileIcons) {}
 
   /** Runs for each piece of a response, so it does the work only when the edits or the running agents differ. */
   update(parts: (Segment & { title?: string })[]) {
@@ -113,13 +115,13 @@ export class Changes implements WebviewViewProvider {
     return groups
   }
 
-  private post() {
+  post() {
     if (!this.view) return
     const rows = this.groups.flatMap(g => g.steps).flatMap(s => s.edits)
     const sum = (key: 'added' | 'removed') => rows.reduce((n, row) => n + row[key], 0)
     this.view.description = rows.length ? `AI Diff +${sum('added')} −${sum('removed')}` : ''
     const running = [...new Set(this.birds)].map(id => `${providerNames[id]} × ${this.birds.filter(b => b === id).length}`).join(' · ')
-    void this.view.webview.postMessage({ groups: this.groups, birds: this.birds, running: running || l10n.t('No agents running'),
+    void this.view.webview.postMessage({ files: this.icons(rows.map(row => row.name)), groups: this.groups, birds: this.birds, running: running || l10n.t('No agents running'),
       empty: l10n.t('No AI changes in the open conversations.') } satisfies ChangesMessage)
   }
 
@@ -138,7 +140,7 @@ export class Changes implements WebviewViewProvider {
     const nonce = randomBytes(24).toString('base64')
     webview.html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
 <link rel="stylesheet" href="${resource('changes.css')}"></head>
 <body><script nonce="${nonce}" src="${resource('changes.js')}"></script></body></html>`
   }

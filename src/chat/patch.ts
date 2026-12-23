@@ -62,7 +62,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
     case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown), ...(item.bookmark && { bookmark: true }) }
     case 'image': return { id, kind: item.kind, ...(item.label !== undefined && { label: display(item.label) }) }
     case 'user': return { id, kind: item.kind, text: displayText(item.text), ...(item.fork && { fork: true }), ...(item.rewind && { rewind: true }),
-      attachments: item.attachments.map(({ type, name }) => ({ type, name: display(name, [cwd, ...folders]) })) }
+      attachments: item.attachments.map(({ type, name, open }) => ({ type, name: display(name, [cwd, ...folders]), ...(open && { open }) })) }
     case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
     case 'notice': return { id, kind: item.kind, text: displayText(item.text) }
     case 'question': return {
@@ -76,6 +76,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
       ...(item.command && { command: displayText(item.command) }), ...(item.about && { about: displayText(item.about) }),
       ...(item.plan && { plan: displayText(item.plan) }),
       options: item.options.map(({ kind, name }, index) => ({ kind, name: displayText(name), optionId: String(index) })),
+      ...(item.reviewing && { reviewing: true }),
       resolved: item.resolved === undefined ? undefined : String(item.options.findIndex(o => o.optionId === item.resolved))
     }
     case 'tool': return {

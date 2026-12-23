@@ -62,6 +62,8 @@ export type JobStatus = Status | 'completed' | 'cancelled' | 'interrupted' | 'qu
 export interface JobView {
   id: string; title: string; status: JobStatus; branch: Tab
 }
+/** Messages that can wait in one conversation. */
+export const queueLimit = 20
 export interface Tab {
   route?: string
   segments?: { id: string; label: string; lazy?: boolean }[]
@@ -87,13 +89,16 @@ export interface Tab {
   id: string; label: string; status: Status; readOnly: boolean; canResume: boolean; queued: boolean
   /** The start of the first message. */
   title?: string
-  /** The start of the queued message. */
-  queuedText?: string
+  /** The start of each queued message, in the order of sending. */
+  queue?: { id: string; text: string }[]
   header: Header
 }
-export type FileAttachment = { type: 'file'; path: string; range?: { start: number; end: number } }
+/** `key` stands for a file outside the project that the user picked. The webview knows only its name. */
+export type FileAttachment = { type: 'file'; path: string; key?: string; range?: { start: number; end: number }
+  /** The user has this file open in the editor, and did not attach it. */
+  open?: true }
 export type Attachment = FileAttachment | { type: 'image'; mimeType: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
-export type HistoryEntry = { id: string; title: string; updatedAt?: string; open?: boolean }
+export type HistoryEntry = { id: string; title: string; updatedAt?: string; open?: boolean; archived?: boolean; unread?: boolean; group?: string }
 export type Patch = { tab: string; items: ChatItem[] }
 export type Strings = ReturnType<typeof chatStrings>
 export type HostMessage =
@@ -106,6 +111,7 @@ export type ClientMessage =
   | { type: 'focus'; focused: boolean }
   | { type: 'diagram:load'; request: string }
   | { type: 'ready' | 'new' }
+  | { type: 'compose'; tab: string; text: string; remind: boolean; attachments?: Attachment[] }
   | { type: 'switch'; tab: string; account: string }
   | { type: 'back'; tab: string }
   | { type: 'openSegment'; tab: string }
@@ -120,6 +126,16 @@ export type ClientMessage =
   | { type: 'rewind'; tab: string; id: string; fork: boolean }
   /** Opens the CLI again with the same conversation. */
   | { type: 'restart'; tab: string }
+  /** Lets the user pick files from the computer. */
+  | { type: 'attach'; tab: string }
+  /** Gives Claude the tools of Claude in Chrome. */
+  | { type: 'browse'; tab: string }
+  /** Opens a terminal to choose one of the user's Claude sessions in the cloud. */
+  | { type: 'cloud'; tab: string }
+  /** Moves the draft to an editor tab, which has more room and can take dictation. */
+  | { type: 'write'; tab: string; text: string; dictate: boolean }
+  /** Opens the change of a request in the editor, where the user can edit it. */
+  | { type: 'review'; tab: string; id: string }
   | { type: 'select'; tab: string }
   | { type: 'close'; tab: string }
   | { type: 'cancel'; tab: string }
@@ -129,7 +145,7 @@ export type ClientMessage =
   | { type: 'enqueue'; tab: string; text: string; attachments?: Attachment[] }
   /** Sends into the running turn. */
   | { type: 'interject'; tab: string; text: string; attachments?: Attachment[] }
-  | { type: 'unqueue'; tab: string; now: boolean }
+  | { type: 'unqueue'; tab: string; id: string; now: boolean }
   /** Without answers, the user skips the question. */
   | { type: 'answer'; tab: string; id: string; answers?: Answer[] }
   | { type: 'report'; tab: string; on: boolean }
@@ -150,7 +166,8 @@ function attachments(values: unknown) {
   let bytes = 0
   for (const a of values) {
     if (!object(a)) return false
-    const count = Object.keys(a).length
+    if ('open' in a && (a.open !== true || a.type !== 'file' || 'key' in a)) return false
+    const count = Object.keys(a).length - Number('open' in a)
     if (a.type === 'file') {
       if (typeof a.path !== 'string' || a.path.length > 4096 || /[:\\\p{Cc}]/u.test(a.path) ||
           a.path.split('/').some(part => !part || part === '.' || part === '..')) return false
@@ -158,7 +175,7 @@ function attachments(values: unknown) {
         const r = a.range
         if (count !== 3 || !object(r) || Object.keys(r).length !== 2 || !index(r.start) ||
             !index(r.end) || r.start < 1 || r.start > r.end) return false
-      } else if (count !== 2) return false
+      } else if ('key' in a ? count !== 3 || !key(a.key) : count !== 2) return false
     } else if (a.type === 'image') {
       if (count !== 3 || typeof a.mimeType !== 'string' || !['image/png', 'image/jpeg', 'image/webp'].includes(a.mimeType) ||
           typeof a.data !== 'string' || !a.data || a.data.length % 4 ||
@@ -179,17 +196,22 @@ export function validate(m: unknown): m is ClientMessage {
   if (m.type === 'ready' || m.type === 'new') return count === 1
   if (!key(m.tab)) return false
   switch (m.type) {
+    case 'compose': return count === 4 + Number('attachments' in m) && typeof m.text === 'string' &&
+      m.text.length <= 100000 && typeof m.remind === 'boolean' &&
+      (!('attachments' in m) || (Array.isArray(m.attachments) && !m.attachments.length) || attachments(m.attachments))
     case 'switch': return count === 3 && key(m.account)
     case 'back': case 'openSegment': case 'openJob': case 'createTask': return count === 2
     case 'rejectTask': return count === 3 && key(m.id)
     case 'runTask': return count === 6 + Number('model' in m) + Number('effort' in m) && key(m.id) && key(m.account) && validTask(m.value) &&
       (m.access === 'read' || m.access === 'write') && (!('model' in m) || setting(m.model)) && (!('effort' in m) || setting(m.effort))
-    case 'newSession': case 'restart': case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
+    case 'newSession': case 'restart': case 'attach': case 'browse': case 'cloud': case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
     case 'fork': return count === 3 && item(m.id)
+    case 'write': return count === 4 && typeof m.text === 'string' && m.text.length <= 100000 && typeof m.dictate === 'boolean'
+    case 'review': return count === 3 && item(m.id)
     case 'rewind': return count === 4 && item(m.id) && typeof m.fork === 'boolean'
     case 'setMode': return count === 3 && identifier(m.mode)
     case 'setOption': return count === 4 && identifier(m.id) && identifier(m.value)
-    case 'unqueue': return count === 3 && typeof m.now === 'boolean'
+    case 'unqueue': return count === 4 && key(m.id) && typeof m.now === 'boolean'
     case 'report': case 'continue': return count === 3 && typeof m.on === 'boolean'
     case 'answer': return item(m.id) && (count === 3 || (count === 4 && validAnswers(m.answers)))
     case 'prompt': case 'enqueue': case 'interject': {

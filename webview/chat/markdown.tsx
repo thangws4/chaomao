@@ -21,12 +21,13 @@ import { Diagram } from './diagram'
 import { Glyph } from './glyph'
 import { ImagePreview } from './image'
 import { target } from './links'
+import { Formula, math } from './math'
 
 for (const [name, grammar] of Object.entries({ bash, css, diff, go, javascript, json, python, rust, sql, typescript, xml, yaml })) {
   hljs.registerLanguage(name, grammar)
 }
 
-const md = new MarkdownIt({ html: false, linkify: true })
+const md = new MarkdownIt({ html: false, linkify: true }).use(math)
 md.validateLink = href => !!target(href)
 const tags = new Set(['p','ul','ol','li','blockquote','em','strong','s','table','thead','tbody','tr','th','td',
   'h1','h2','h3','h4','h5','h6'])
@@ -161,6 +162,7 @@ function nodes(tokens: Token[], tab: string, streaming: boolean, insideLink = fa
         case 'softbreak': result.push('\n'); break
         case 'hardbreak': result.push(<br/>); break
         case 'hr': result.push(<hr/>); break
+        case 'math_inline': case 'math_block': result.push(<Formula raw={content} block={type === 'math_block'}/>); break
         case 'code_inline': result.push(<code>{inLink ? content : !streaming && mayBeFile(content) ? <FileName tab={tab} name={content}/> : <Text text={content} tab={tab}/>}</code>); break
         case 'fence': case 'code_block': {
           const language = token.info.trim().split(/\s/)[0].slice(0, 40)

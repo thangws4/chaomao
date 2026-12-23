@@ -227,6 +227,26 @@ export async function run({ action, until, contexts, evaluate, send }) {
   await click('footer .slash')
   await check('!!document.querySelector("#suggestions")', 'Thiếu lệnh chat')
   await key('Escape', 27)
+  const draft = 'document.querySelector("footer textarea").value'
+  const add = async n => {
+    await click('footer .attach')
+    await check('document.querySelector("#add-menu").matches(":popover-open")', 'The add menu did not open')
+    if (n === 2) await capture('add-menu')
+    assert.deepEqual(await names('#add-menu button'), ['Attach file', 'Mention file', 'Write in an editor', 'Dictate', 'Browse the web'])
+    await click(`#add-menu button:nth-child(${n})`)
+    assert.equal(await read('document.querySelector("#add-menu").matches(":popover-open")'), false, 'The add menu stayed open')
+  }
+  await type('Read')
+  await add(2)
+  await check(draft + ' === "Read @" && !!document.querySelector("#suggestions")', 'Mention file did not open the file list')
+  await key('Escape', 27)
+  await type('Read')
+  const sessions = (await events()).filter(e => /session.(new|load)/.test(e.method)).length
+  await add(5)
+  await check(draft + ' === "Read @browser " && document.activeElement.matches("footer textarea")', 'Browse the web lost the draft')
+  for (let i = 0; i < 50 && (await events()).filter(e => /session.(new|load)/.test(e.method)).length === sessions; i++) await wait(100)
+  assert.equal((await events()).filter(e => /session.(new|load)/.test(e.method)).length, sessions + 1, 'Browse the web did not open the session again')
+  await check(ready, 'The session was not ready after Browse the web')
   await prompt('Tạm chờ')
   assert.ok(await read('!document.querySelector(".error .link")'))
   await prompt('Kiểm tra hạn mức')
@@ -319,6 +339,8 @@ export async function run({ action, until, contexts, evaluate, send }) {
   for (const call of prompts.filter(e => !e.tools)) assert.equal(call.mode, call.provider === 'codex' ? 'read-only' : 'default')
   assert.equal(prompts.at(-1).text, 'Đọc nhật ký')
   const created = (await events()).filter(e => e.method === 'session/new')
+  // The empty conversation opened again with the browser and the same account.
+  assert.equal(created.splice(1, 1)[0].claude, created[0].claude)
   assert.equal(created.length, 5)
   assert.notEqual(created[0].claude, created[1].claude)
   assert.ok(created.some(e => !e.tools && e.claude === created[1].claude && !e.codex))

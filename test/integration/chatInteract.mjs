@@ -73,11 +73,11 @@ export async function run({ action, contexts, evaluate, until, enter, picker, se
     await check('document.querySelectorAll("nav span").length === 2', 'Không đủ tab')
     if (action === 'tabs') {
       assert.ok(await evaluate('!document.querySelector("article")', frame))
-      await check(`innerWidth > 0 && innerWidth <= 300 && document.querySelector("nav").scrollWidth <= innerWidth &&
-        [...document.querySelectorAll("nav b")].every(b => b.textContent.startsWith("Conversation")) &&
+      await check(`innerWidth > 0 && innerWidth <= 300 &&
+        [...document.querySelectorAll("nav b")].map(b => b.textContent).join() === "permission,Conversation 2" &&
         getComputedStyle(document.querySelector("nav")).overflowX === "auto" &&
         [document.documentElement, ...document.querySelectorAll("header, main, footer, .toolbar")]
-          .every(el => el.scrollWidth <= el.clientWidth)`, 'Chat tràn ngang hoặc hai tab không vừa 300 px')
+          .every(el => el.scrollWidth <= el.clientWidth)`, 'Chat tràn ngang ở 300 px hoặc sai tên tab')
       // Queue selection and submit from the old tab in the same JS task.
       await evaluate(`(() => {const input=document.querySelector('textarea'); input.value='tab-race';
         input.dispatchEvent(new Event('input',{bubbles:true}))})()`, frame)

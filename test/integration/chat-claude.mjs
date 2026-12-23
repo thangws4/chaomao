@@ -30,11 +30,11 @@ export async function run({ until, picker, enter, send, contexts, evaluate }) {
   assert.ok(frame, 'Không thấy chat')
   if (!stage) {
     // Automatic pass by suite.cjs after the terminal handoff.
-    await until('![...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.startsWith("Claude · C2"))', 'Tab Claude vẫn mở', frame)
+    await until('![...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.includes("Claude · C2"))', 'Tab Claude vẫn mở', frame)
     return
   }
   assert.ok(sidebar, 'Không thấy sidebar')
-  await until('[...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.startsWith("Claude · C2")) && document.body.innerText.includes("Ready")',
+  await until('[...document.querySelectorAll("nav button")].some(b => b.ariaLabel?.includes("Claude · C2")) && document.body.innerText.includes("Ready")',
     'Không mở được adapter Claude', frame)
   await evaluate(`(() => {
     const input = document.querySelector('textarea')

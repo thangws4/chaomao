@@ -143,6 +143,22 @@ it('groups sessions by local day, newest first, and filters by title', () => {
   expect(sessionGroups(entries, 'missing', now)).toEqual([])
 })
 
+it('xếp nhóm trước ngày, chỉ hiện phiên lưu trữ khi bật hoặc tìm kiếm', () => {
+  const now = new Date()
+  const entries = [
+    { id: '1', title: 'Now', updatedAt: now.toISOString() },
+    { id: '2', title: 'First', group: 'today' },
+    { id: '3', title: 'Last', group: 'today', updatedAt: now.toISOString() },
+    { id: '4', title: 'Hidden', group: 'Old', archived: true }
+  ]
+  const groups = (query: string, show = false) => sessionGroups(entries, query, now, show)
+    .map(g => [g.name, g.items.map(i => i.entry.id)])
+  expect(groups('  ')).toEqual([['today', ['3', '2']], ['today', ['1']]])
+  expect(groups('', true)).toEqual([['Old', ['4']], ...groups('')])
+  expect(groups(' HIDDEN ')).toEqual([['Old', ['4']]])
+  expect(groups('old')).toEqual([['Old', ['4']]])
+})
+
 it('đo thời gian trực tiếp của các bước song song, bỏ lịch sử và chốt khi dừng', () => {
   const clock = new Clocks()
   const user: ChatItem = { kind: 'user', id: '0', text: 'go', attachments: [] }

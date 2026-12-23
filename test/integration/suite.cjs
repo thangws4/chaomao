@@ -61,6 +61,11 @@ exports.run = async () => {
     await interact('removed')
     return
   }
+  if (process.env.EDITOR_SUITE) {
+    await command('agentAccounts.openChat', process.env.ROUTING_FIRST)
+    await command('notifications.clearAll')
+    return require('./editor.cjs').run({ until, command, interact })
+  }
   if (process.env.FAKE_ROUTING) {
     const marker = path.join(process.env.HOME, 'reload-routing')
     if (fs.existsSync(marker)) {
@@ -153,7 +158,8 @@ exports.run = async () => {
   const context = { interact, until, command, choose, right, vscode }
   await chat.run(context)
   for (const file of fs.readdirSync(__dirname).sort()) {
-    if (!/^chat-(claude|codex|agy|ui)[\w.-]*\.[cm]js$/.test(file)) continue
+    // The review of a Claude chat needs the simulated accounts of routing.mjs, and the chat commands need the paced agent of screenshots.mjs --reader.
+    if (!/^chat-(claude|codex|agy|ui)[\w.-]*\.[cm]js$/.test(file) || ['chat-claude-review.mjs', 'chat-ui-commands.mjs'].includes(file)) continue
     if (file.endsWith('.cjs')) await require('./' + file).run(context)
     else await interact(file)
   }

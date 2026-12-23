@@ -38,6 +38,10 @@ export const claude: Agent = (cli, bundle, env) => {
   const usage = new ClaudeUsage()
   const children = new Subagents()
   const turns = new ClaudeTurns()
+  // Pass only the display flag. The adapter's CLAUDE_CODE_THINKING_DISPLAY also
+  // turns thinking on for users who disabled it.
+  const meta = (flags = {}) => ({ claudeCode: { emitRawSDKMessages: turnMessages, options: {
+    allowDangerouslySkipPermissions: false, enableFileCheckpointing: true, extraArgs: { 'thinking-display': 'summarized', ...flags } } } })
   return {
     allowedModes: ['default', 'acceptEdits', 'plan', 'auto'], classify,
     sessionNotices: true, questions: true, cursors: true, newConversationMode: 'auto',
@@ -62,6 +66,11 @@ export const claude: Agent = (cli, bundle, env) => {
           name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || tool.title === 'NotebookEdit'))) return null
     },
     file: process.execPath, args: [bundle], mode: 'default', env: launch,
+    editInput(input, { before, after }) {
+      if (!record(input) || typeof input.file_path !== 'string') return
+      if (typeof input.content === 'string') return { ...input, content: after }
+      if (typeof input.old_string === 'string') return { ...input, old_string: before, new_string: after, replace_all: false }
+    },
     async rewind(session, message, cwd, apply) {
       const { code, stdout } = await exec(process.execPath, [join(dirname(bundle), 'rewind.mjs'), session, message, ...(apply ? ['apply'] : [])],
         { cwd, env: launch, timeoutMs: 30_000 })
@@ -70,10 +79,8 @@ export const claude: Agent = (cli, bundle, env) => {
       if (!record(result) || result.canRewind !== true) return
       return Array.isArray(result.filesChanged) ? result.filesChanged.filter(file => typeof file === 'string') : []
     },
-    // Pass only the display flag. The adapter's CLAUDE_CODE_THINKING_DISPLAY also
-    // turns thinking on for users who disabled it.
-    meta: { claudeCode: { emitRawSDKMessages: turnMessages, options: {
-      allowDangerouslySkipPermissions: false, enableFileCheckpointing: true, extraArgs: { 'thinking-display': 'summarized' } } } },
+    // Claude Code ignores an MCP server with the name of its Chrome tools, so only the flag works.
+    meta: meta(), browserMeta: meta({ chrome: null }),
     mapUpdate: u => children.isAgent(u) ? null : undefined,
     tasks: () => turns.tasks(),
     observe(event, sink) {
