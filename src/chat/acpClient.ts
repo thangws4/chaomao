@@ -11,6 +11,8 @@ interface Callbacks {
   permission(request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse>
   question(request: CreateElicitationRequest, signal: AbortSignal): Promise<CreateElicitationResponse>
   notification(method: string, params: unknown): void
+  /** The adapter of Claude asks before and after a file tool. */
+  tool(params: unknown): Promise<{ context?: string }>
   trace(line: string): void
 }
 
@@ -29,6 +31,7 @@ export async function connect(spec: LaunchSpec, cwd: string, callbacks: Callback
       if (!signal.aborted) callbacks.notification(method, params)
     })
     .onRequest('session/request_permission', ({ params, signal }) => callbacks.permission(params, signal))
+    .onRequest('chaomao/tool', params => params, ({ params }) => callbacks.tool(params))
     .onRequest('elicitation/create', ({ params, signal }) => callbacks.question(params, signal))
   try {
     const stream = ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,

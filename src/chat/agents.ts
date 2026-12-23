@@ -13,6 +13,7 @@ import { antigravity } from './agents/antigravity'
 export type AgentEvent =
   | { type: 'initialize'; result: InitializeResponse }
   | { type: 'open'; result: NewSessionResponse | LoadSessionResponse }
+  | { type: 'prompt' }
   | { type: 'update'; update: SessionUpdate }
   | { type: 'notification'; method: string; params: unknown }
   | { type: 'turn'; result: PromptResponse }
@@ -81,6 +82,8 @@ export interface LaunchSpec {
   /** The metadata that also gives the agent a browser. */
   browserMeta?: Record<string, unknown>
   notice?: string
+  /** The version of the CLI. */
+  version?: string
 }
 
 export type Agent = (cli: string, bundle: string, env: Env, version?: string) => LaunchSpec
@@ -106,5 +109,5 @@ export async function launchSpec(root: string, account: Account, adapter: Provid
   await adapter.prepareHome(account)
   signal.throwIfAborted()
   const bundle = join(root, 'dist', 'agents', adapter.id + '.mjs')
-  return agents[adapter.id](cli.path, bundle, { ...adapter.env(account, 'process'), ...env }, cli.version)
+  return { ...agents[adapter.id](cli.path, bundle, { ...adapter.env(account, 'process'), ...env }, cli.version), version: cli.version }
 }

@@ -2,6 +2,17 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.0
+
+- **Claude reads what you see.** A file with unsaved changes is saved before Claude reads or changes it. Before, Claude could work with an older version without telling you. If the file cannot be saved, Claude is told. To turn it off, use `agentAccounts.chat.autosave`.
+- **Claude hears about new problems.** After an edit, Claude gets the errors and warnings that VS Code did not show before. This uses a little of your limit. To turn it off, use `agentAccounts.chat.reportProblems`.
+- Claude and Codex can read the last commands of your VS Code terminals in the project, with exit code and output, for example after a failed test. They ask for it only when they need it. The output stays in memory, and likely secrets are hidden, but some can be missed. To turn it off, use `agentAccounts.chat.readTerminals`.
+- Claude and Codex can list the files that are open in the editor when you refer to them. They get names, not content.
+- **⋯** shows the version of the CLI, the model and the effort of the conversation.
+- Updated the Claude adapter to 0.119.2 and the Claude Agent SDK to 0.3.355. Chaomao asks once to download the new SDK. A conversation that you open again now keeps its own model, also if your settings name another one.
+- Fixed: the results of a task that go back to the main agent looked like a message from you. The chat now shows a small notice with the agent and the task, also in a conversation that you open again.
+- Fixed: a task that failed after a step could return a remark such as “I will check” as its answer. It now returns the error.
+
 ## 0.16.5
 
 - A change that you open from **AI Diff** has the buttons **←** and **→**. They open the previous or next change of the list in the same tab, and the title shows the place, such as `timer.ts (2/7)`.

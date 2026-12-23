@@ -14,9 +14,12 @@ export type AttachmentLabel = { type: 'file' | 'image'; name: string; open?: tru
 export type ToolDiff = { path: string; oldText: string; newText: string }
 export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
   'cancelled' | 'disconnected' | 'unknown'
+/** A task whose result Chaomao sent to the main agent. */
+export type EndedTask = { title: string; agent: string; done: boolean }
 export type ChatItem =
-  /** `fork` and `rewind` say that the conversation can continue, or the code can return, to before this message. */
-  | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[]; fork?: boolean; rewind?: boolean }
+  /** `fork` and `rewind` say that the conversation can continue, or the code can return, to before this message.
+   * `tasks`: Chaomao sent it, not the user. Only the webview gets this field. */
+  | { kind: 'user'; id: string; text: string; attachments: AttachmentLabel[]; fork?: boolean; rewind?: boolean; tasks?: EndedTask[] }
   | { kind: 'assistant'; id: string; markdown: string; streaming: boolean; bookmark?: boolean }
   | { kind: 'image'; id: string; label?: string }
   | { kind: 'thinking'; id: string; text: string; streaming: boolean }

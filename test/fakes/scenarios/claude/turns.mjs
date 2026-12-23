@@ -99,7 +99,17 @@ async function shell({ update, done }) {
   done('end_turn')
 }
 
+// The hooks that esbuild.mjs adds to the adapter.
+const fileTool = ({ send, update, done }) => {
+  send({ id: 0, method: 'chaomao/tool', params: { event: 'before', path: process.cwd() + '/a.ts', edits: false } })
+  return ({ result }) => {
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify(result) } })
+    done('end_turn')
+  }
+}
+
 export default {
+  'file-tool': fileTool,
   'claude-shell': shell,
   // The CLI predicts the next message after the end of the turn.
   async 'claude-suggest'({ suggests, update, done }) {

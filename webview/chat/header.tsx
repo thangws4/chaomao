@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useImperativeHandle } from 'preact/hooks'
 import type { Ref } from 'preact'
 import type { Place } from '../../src/chat/ui/protocol'
 import type { Tab } from '../../src/chat/protocol'
+import { providerNames } from '../../src/core/types'
 import { liveAgent } from './agents'
 import { Icon, send, t } from './common'
 import { Menu } from '../menu'
@@ -114,6 +115,8 @@ export function Header({ current, session, redraw, historyRef, where }: {
           {where !== 'window' && <button onClick={() => send({ type: 'place', tab, where: 'window' })}><Icon name="multiple-windows"/>{t.openInWindow}</button>}
           {where !== 'side' && <button onClick={() => send({ type: 'place', tab, where: 'side' })}><Icon name="layout-sidebar-right"/>{t.openInSideBar}</button>}
           <button disabled={!idle} onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>
+          {h.version && <><hr/><small class="cli-version">{[providerNames[h.provider] + ' CLI ' + h.version, h.models?.find(m => m.id === h.model)?.name ?? h.model,
+            h.effort?.choices.find(c => c.id === h.effort!.current)?.name].filter(Boolean).join(' · ')}</small></>}
         </Menu>}
       </div>
     </div>

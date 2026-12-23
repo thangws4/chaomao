@@ -79,7 +79,7 @@ export class FollowUps {
       const busy = c.jobs.some(job => job.live && job.parent === part.id && job.session.status !== 'permission')
       if (busy && Date.now() - (c.results[0].endedAt ?? 0) < siblings) return this.deliver(c, settle)
       const jobs = c.results
-      if (part.session.send(results(jobs), undefined, l10n.t('Results of {0}', jobs.map(job => '"' + job.title + '"').join(', ')))) {
+      if (part.session.send(results(jobs))) {
         c.wakes++
         c.delivered = jobs
         c.results = []

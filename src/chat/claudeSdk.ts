@@ -8,8 +8,8 @@ import { LaunchError } from './agents/common'
 
 /** The release that the bundled adapter needs. esbuild.mjs checks it against the lockfile. */
 export const claudeSdkRelease = {
-  version: '0.3.347',
-  integrity: 'sha512-EaFgkFe2yIOnDzmDGwBe0CCRvssdMRg2z674/R1H/iHED3yjXQ16rnIR3IX/ReyhRnIGTzHWkJDdwweiuuIAAw=='
+  version: '0.3.355',
+  integrity: 'sha512-17eq37sz6AMnrKjmIcFA840LZX6lUFTYk2NGNtoKPH9zwTeKXs7GkROWNV7lpC8ipIfGERQ/ZhNA8YwKsyfyxQ=='
 }
 const termsUrl = 'https://code.claude.com/docs/en/legal-and-compliance'
 

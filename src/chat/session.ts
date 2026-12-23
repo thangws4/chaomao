@@ -12,6 +12,7 @@ import { connect } from './acpClient'
 import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from './agents'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FileEdit } from './edits'
+import { EditorSync } from './editorSync'
 import { toolInput, Transcript, type AttachmentLabel, type ChatItem } from './model'
 import { queueLimit, type Attachment, type Choice, type Header, type Status, type TabUsage } from './protocol'
 import { WorkingTree } from './workingTree'
@@ -124,6 +125,7 @@ export class Session {
   private readonly inputs = new Map<string, { sent: unknown; edited?: Record<string, unknown> }>()
   private task?: Promise<void>
   private readonly tree?: WorkingTree
+  private readonly editor: EditorSync
   private timeout?: NodeJS.Timeout
 
   constructor(readonly cwd: string, private readonly change: (index?: number) => void,
@@ -132,6 +134,7 @@ export class Session {
     private readonly team?: Team, private readonly analysisOnly = false,
     private readonly canPrompt: () => boolean = () => true) {
     this.model = new Transcript(change, path => viaFolder(cwd, path))
+    this.editor = new EditorSync(cwd)
     // A read-only task cannot change files.
     if (!analysisOnly) this.tree = new WorkingTree(cwd)
   }
@@ -157,7 +160,7 @@ export class Session {
       suggestion: this.status === 'idle' ? this.model.suggestion : undefined,
       steer: this.steerable && !!this.turn, model: model?.current, modelOption: model?.id, models: model?.choices,
       effort: select(this.model.configOptions, 'thought_level'),
-      context: this.model.usage, commands: this.model.commands, ...this.extra,
+      context: this.model.usage, commands: this.model.commands, version: this.spec?.version, ...this.extra,
       mode: this.model.mode, modes: available?.filter(m => allowed.includes(m.id))
     }
   }
@@ -442,6 +445,7 @@ export class Session {
           this.change()
         },
         permission: (p, s) => this.ask(p, s),
+        tool: params => this.editor.tool(params),
         question: (p, s) => this.question(p, s),
         notification: (method, params) => {
           if (method === 'auth/status_update' && params && typeof params === 'object' &&
@@ -471,6 +475,7 @@ export class Session {
           ? proposals(mcp, ctx, {
             active: id => !signal.aborted && this.running && (!!this.turn || this.cliTurn) && this.sessionId === id,
             agents: () => team.agents(), propose: task => team.propose(task), read: id => team.read(id), problems: path => team.problems(path),
+            openFiles: () => team.openFiles(), terminals: (filter, limit) => team.terminals(filter, limit),
             discovered: () => { if (!signal.aborted) { this.proposalTool = true; this.change() } }
           }) : undefined
         if (server) signal.addEventListener('abort', () => { void server.dispose() }, { once: true })
@@ -868,14 +873,13 @@ export class Session {
   }
 
   /** Starts a turn, and says whether it began. */
-  send(text: string, attachments?: PromptAttachments, shown?: string) {
+  send(text: string, attachments?: PromptAttachments) {
     const before = this.model.items.length
-    void this.prompt(text, attachments, shown)
+    void this.prompt(text, attachments)
     return this.model.items[before]?.kind === 'user'
   }
 
-  /** `shown` replaces a long generated text in the conversation. */
-  async prompt(text: string, attachments?: PromptAttachments, shown = text): Promise<void> {
+  async prompt(text: string, attachments?: PromptAttachments): Promise<void> {
     if (!this.canPrompt() || this.status !== 'idle' || !this.ctx || !this.sessionId || this.lifetime.signal.aborted) return
     if (!this.spec || this.model.mode !== this.expectedMode) {
       this.fail(l10n.t('The permission mode changed. Open a new session.'))
@@ -886,8 +890,9 @@ export class Session {
     this.turnStartedAt = Date.now()
     this.mayHaveHistory = true
     void this.tree?.changes()
-    this.model.begin(shown, attachments?.labels)
+    this.model.begin(text, attachments?.labels)
     this.unnamed = true
+    this.observe({ type: 'prompt' })
     this.turn = new AbortController()
     this.set('running')
     let ended = false, proceed = false

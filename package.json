@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.16.5",
+  "version": "0.17.0",
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -402,6 +402,21 @@
           "default": true,
           "description": "%showFixActions%"
         },
+        "agentAccounts.chat.autosave": {
+          "type": "boolean",
+          "default": true,
+          "description": "%autosave%"
+        },
+        "agentAccounts.chat.reportProblems": {
+          "type": "boolean",
+          "default": true,
+          "description": "%reportProblems%"
+        },
+        "agentAccounts.chat.readTerminals": {
+          "type": "boolean",
+          "default": true,
+          "description": "%readTerminals%"
+        },
         "agentAccounts.chat.logTraffic": {
           "type": "boolean",
           "default": false,
@@ -483,7 +498,7 @@
     "preact": "^10.26.0"
   },
   "devDependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.118.1",
+    "@agentclientprotocol/claude-agent-acp": "0.119.2",
     "@agentclientprotocol/codex-acp": "2.16.1",
     "@agentclientprotocol/sdk": "2.15.0",
     "@mermaid-js/tiny": "12.4.1",

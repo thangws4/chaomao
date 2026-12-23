@@ -152,7 +152,7 @@ it('agy chỉ nhận mode plan đã duyệt trên thẻ switch_mode', () => with
 }))
 
 it('forks after the response before a message, because agy has no cursors', async () => {
-  const team = { agents: () => '', propose: () => ({ error: '' }), read: () => '', problems: () => '' }
+  const team = { agents: () => '', propose: () => ({ error: '' }), read: () => '', problems: () => '', openFiles: () => '', terminals: () => '' }
   const request = vi.fn()
   const start = async (fork?: { sessionId: string; at: string }) => {
     const session = new Session(home, vi.fn(), request, vi.fn(), undefined, team)

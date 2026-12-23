@@ -60,7 +60,7 @@ export const claude: Agent = (cli, bundle, env) => {
       if (name === 'EnterPlanMode' || (tool.kind === 'switch_mode' && tool.title === 'EnterPlanMode')) {
         return kind === 'allow_once' ? 'plan' : null
       }
-      // A persistent write grant can include setMode(acceptEdits) in 0.118.1. The title check
+      // A persistent write grant can include setMode(acceptEdits) in 0.119.2. The title check
       // also covers a NotebookEdit request (kind `other`) that arrives without `name`.
       if (name === 'ExitPlanMode' || (optionId === 'allow-with-updates' && (tool.kind === 'edit' ||
           name === 'Edit' || name === 'Write' || name === 'NotebookEdit' || tool.title === 'NotebookEdit'))) return null
@@ -101,6 +101,7 @@ export const claude: Agent = (cli, bundle, env) => {
           if (event.update.sessionUpdate === 'usage_update') return usage.update(event.update, sink)
           turns.update(event.update)
           return children.update(event.update, sink)
+        case 'prompt': return usage.startTurn()
         case 'turn': return usage.endTurn(event.result, sink)
         case 'error':
           turns.stopAgents()

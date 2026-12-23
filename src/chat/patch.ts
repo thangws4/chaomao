@@ -5,6 +5,7 @@ import type { Header, Choice, TabUsage } from './protocol'
 import type { ChatItem } from './model'
 
 import { displayText } from './preview'
+import { endedTasks } from './results'
 import { validPreview } from './validation'
 
 // Filter the accumulated item, never individual deltas. Keep metadata, ACP ids,
@@ -43,7 +44,7 @@ export function projectHeader(h: Header): Header {
   const effort = h.effort
   return {
     account: display(h.account), provider: h.provider,
-    mode: h.mode && display(h.mode), modes: h.modes?.map(choice), image: h.image,
+    mode: h.mode && display(h.mode), modes: h.modes?.map(choice), image: h.image, version: h.version && display(h.version),
     suggestion: h.suggestion && displayText(h.suggestion), steer: h.steer, model: h.model && display(h.model), models: h.models?.map(choice), modelOption: h.modelOption && display(h.modelOption),
     effort: effort && { id: display(effort.id), current: display(effort.current), choices: effort.choices.map(choice) },
     commands: h.commands?.map(({ name, description }) => ({ name: display(name), description: display(description) })),
@@ -61,8 +62,12 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
   switch (item.kind) {
     case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown), ...(item.bookmark && { bookmark: true }) }
     case 'image': return { id, kind: item.kind, ...(item.label !== undefined && { label: display(item.label) }) }
-    case 'user': return { id, kind: item.kind, text: displayText(item.text), ...(item.fork && { fork: true }), ...(item.rewind && { rewind: true }),
-      attachments: item.attachments.map(({ type, name, open }) => ({ type, name: display(name, [cwd, ...folders]), ...(open && { open }) })) }
+    case 'user': {
+      const tasks = endedTasks(item.text)
+      if (tasks) return { id, kind: item.kind, text: '', attachments: [], tasks }
+      return { id, kind: item.kind, text: displayText(item.text), ...(item.fork && { fork: true }), ...(item.rewind && { rewind: true }),
+        attachments: item.attachments.map(({ type, name, open }) => ({ type, name: display(name, [cwd, ...folders]), ...(open && { open }) })) }
+    }
     case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
     case 'notice': return { id, kind: item.kind, text: displayText(item.text) }
     case 'question': return {

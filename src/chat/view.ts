@@ -14,7 +14,8 @@ import { SessionMarks } from './sessionMarks'
 import { Catalogs, findChoice } from './catalog'
 import type { Edit } from './changes'
 import { proposedEdits, saveEdits } from './edits'
-import { dictate, problems, type Prefill } from './editorActions'
+import { dictate, type Prefill } from './editorActions'
+import { openFiles, problems } from './editorSync'
 import { ClaudeSdk } from './claudeSdk'
 import { FollowUps } from './followUps'
 import { allowCommand, configurePlugin } from './pluginOptions'
@@ -29,6 +30,7 @@ import type { Proposal } from './validation'
 import { ChatTabs, owner } from './tabs'
 import { Session, type Draft, type ForkPoint, type SessionPurpose } from './session'
 import { chatStrings } from './strings'
+import { Terminals } from './terminals'
 import { canResume, type Resume } from '../core/terminalManager'
 import { ChatUi } from './ui'
 import { diagramAsset } from './ui/diagramAsset'
@@ -66,6 +68,7 @@ export class ChatView implements WebviewViewProvider {
   private editor = ''
   private readonly scratch = new Scratch(uri => this.scratchClosed(uri))
   private readonly reviews = new Reviews(this.scratch)
+  private readonly terminals = new Terminals()
   /** Drafts in editor tabs, by the path of their text. */
   private readonly messages = new Map<string, string>()
   /** Keep the last input in memory in case VS Code closes the panel. */
@@ -447,7 +450,8 @@ export class ChatView implements WebviewViewProvider {
     }, () => this.ended(c, part), role === 'parent' ? {
       agents: () => this.team(c),
       propose: task => !this.valid(c, part) || c.current !== part || c.archived ? { error: 'Proposal unavailable.' } : this.propose(c, part, task),
-      read: id => this.readTask(c, part, id), problems: path => problems(c.cwd, path)
+      read: id => this.readTask(c, part, id), problems: path => problems(c.cwd, path),
+      openFiles: () => openFiles(c.cwd), terminals: (filter, limit) => this.terminals.recent(c.cwd, filter, limit)
     } : undefined, role === 'read', () => this.valid(c, part) && (role === 'parent'
       ? c.current === part && !c.archived && !this.writers.size
       : c.jobs.some(job => job === part && job.live && !job.outcome)))
@@ -1214,7 +1218,7 @@ export class ChatView implements WebviewViewProvider {
   }
 
   async dispose() {
-    if (!this.disposed) { this.save(); this.ui.dispose(); this.scratch.dispose(); this.plugins.dispose(); this.plans.dispose() }
+    if (!this.disposed) { this.save(); this.ui.dispose(); this.scratch.dispose(); this.plugins.dispose(); this.plans.dispose(); this.terminals.dispose() }
     this.activity.dispose()
     this.turns.dispose()
     this.transcripts.dispose()

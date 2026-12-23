@@ -1,35 +1,18 @@
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   CodeAction, CodeActionKind, commands, env, extensions, l10n, languages, NotebookRange, Range, Uri, window, workspace,
   type Diagnostic, type NotebookCell, type Position, type TestItem, type TestMessage
 } from 'vscode'
 import { exec } from '../core/exec'
-import { inside, viaFolder } from '../core/safePath'
+import { code } from './editorSync'
 import type { ChatView } from './view'
 
 /** Text for the message box, with the places that it is about. */
 export interface Prefill { text: string; places?: { uri: Uri; range?: Range }[] }
 
-// In the order of DiagnosticSeverity.
-const severities = ['error', 'warning', 'information', 'hint']
-const code = ({ code }: Diagnostic) => typeof code === 'object' ? code.value : code
 const fence = (text: string, language = '') => {
   const marks = '`'.repeat(Math.max(3, ...[...text.matchAll(/`{3,}/g)].map(m => m[0].length + 1)))
   return marks + language + '\n' + text + '\n' + marks
-}
-
-/** The problems that VS Code shows for the project, as text for an agent. */
-export function problems(cwd: string, path?: string) {
-  const file = path === undefined ? undefined : viaFolder(cwd, resolve(cwd, path))
-  if (file && !inside(cwd, file)) return JSON.stringify({ error: 'The file is outside the project.' })
-  const all = languages.getDiagnostics().filter(([uri]) => ['file', 'vscode-remote'].includes(uri.scheme))
-    .map(([uri, list]) => [viaFolder(cwd, uri.fsPath), list] as const)
-    .filter(([place]) => inside(cwd, place) && (!file || inside(file, place))).flatMap(([place, list]) => list.map(d => ({
-    file: relative(cwd, place).split(sep).join('/'), line: d.range.start.line + 1, severity: severities[d.severity],
-    source: d.source, code: code(d), message: d.message.slice(0, 500) })))
-    .sort((a, b) => severities.indexOf(a.severity) - severities.indexOf(b.severity))
-  return JSON.stringify({ total: all.length, problems: all.slice(0, 100),
-    note: 'VS Code reports problems only for files that an editor or a language server has checked.' })
 }
 
 function fixDiagnostics(uri: Uri, list: Diagnostic[]): Prefill {

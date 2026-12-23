@@ -29,7 +29,8 @@ const host = vi.hoisted(() => {
     view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource', file: (path: string) => ({ fsPath: path }) }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
     ViewColumn: { Beside: -2, One: 1 }, RelativePattern: class {},
     window: { createWebviewPanel: vi.fn(), showQuickPick: vi.fn(), showInputBox: vi.fn(), showOpenDialog: vi.fn<() => Promise<{ fsPath: string }[] | undefined>>(async () => undefined), showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
-      state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription },
+      state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription,
+      onDidStartTerminalShellExecution: subscription, onDidEndTerminalShellExecution: subscription, onDidCloseTerminal: subscription },
     workspace: {
       findFiles: vi.fn<() => Promise<{ fsPath: string }[]>>(),
       isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[],
@@ -568,7 +569,7 @@ it('brings the result of a task back to the main agent only when the user allows
     receive({ type: 'report', tab: latest().route, on: true })
     const second = propose()
     expect(second.report).toBe(true)
-    await wait(() => expect(main.model.items.some(i => i.kind === 'user' && i.text === 'Results of {0}')).toBe(true))
+    await wait(() => expect(main.model.items.some(i => i.kind === 'user' && i.text.includes('BEGIN TASK ' + second.id))).toBe(true))
     expect(team.read(second.id)).toContain('Outcome: completed')
     expect(team.read('unknown')).toEqual({ error: 'Unknown task.' })
     expect(main.model.items.filter(i => i.kind === 'user')).toHaveLength(1)

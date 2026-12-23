@@ -111,6 +111,9 @@ export class ClaudeUsage {
     sink.header({ context: { used: update.used, size: this.size } })
   }
 
+  /** The adapter also reports the usage of a conversation that it opens. That says nothing about the next turn. */
+  startTurn() { this.measured = false }
+
   endTurn(result: PromptResponse | undefined, sink: AgentSink) {
     // Usage snapshots never turn a successful prompt into an error.
     // A tool loop can bill multiple inputs. Prefer the last context snapshot

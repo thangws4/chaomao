@@ -80,6 +80,10 @@ export async function run({ contexts, evaluate, until, send }) {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })()`)
     await run('window.stage.error()')
+    await until(`(() => {
+      const el = document.getElementById('item-12')
+      return el?.className === 'notice' && !el.querySelector('.bubble, button') && el.textContent.includes('Codex · b finished: Review') && el.textContent.includes('did not finish: Tests')
+    })()`, 'Task results look like a message of the user', frame)
     await run('document.activeElement.blur()')
     await capture('error')
     await run('window.stage.restore()')
