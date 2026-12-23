@@ -290,6 +290,18 @@ it('chỉ cho phép mode và model đã quảng bá, cập nhật context và l�
   expect((await s.list()).map(r => r.title)).toEqual(['History'])
 }))
 
+it('names the model that Claude calls "Default (recommended)" when it opens a conversation again', () => fake(async s => {
+  const list = (description: string) => {
+    s.model.configOptions = [{ id: 'model', type: 'select', category: 'model', name: 'Model', currentValue: 'default', options: [
+      { value: 'default', name: 'Default (recommended)', description }, { value: 'opus', name: 'Opus 5.6' }, { value: 'sonnet', name: 'Sonnet 5.6' }] }]
+    return { model: s.header.model, ids: s.header.models?.map(m => m.id) }
+  }
+  expect(list('Opus 5.6')).toEqual({ model: 'opus', ids: ['opus', 'sonnet'] })
+  // Without a model of that name, the entry stays.
+  expect(list('claude-next')).toEqual({ model: 'default', ids: ['default', 'opus', 'sonnet'] })
+  await Promise.resolve()
+}))
+
 it('đổi tên và xóa đúng phiên qua ACP khi rảnh và còn kết nối', () => fake(async s => {
   expect(await s.rename('fake-8', 'Mới')).toBe(true)
   expect((await s.list()).map(r => r.title)).toEqual(['History', 'Mới'])

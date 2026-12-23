@@ -76,15 +76,15 @@ export function Choices({ current, setting, open, close, disabled }: {
     if (confirmed) rememberModel(h.provider, confirmed)
   }, [h.provider, confirmed])
   return <div class="choices">
+    {mode && <button class="mode-chip" aria-label={t.mode + ' · ' + mode.label} title={t.actions.mode}
+      aria-haspopup="listbox" aria-expanded={setting === 'mode'} disabled={disabled} onClick={() => open('mode')}>
+      <Icon name={mode.icon}/><span>{mode.label}</span><Icon name="chevron-down"/>
+    </button>}
     <button class="model" aria-label={t.model + ' · ' + modelLabel} title={modelLabel} disabled={disabled}
       aria-expanded={setting === 'model'} onClick={() => open('model')}>
       <i aria-hidden="true" class={'brand ' + h.provider}/><span class="model-name">{model}</span>
       {level && <span class="model-effort">{level}</span>}<Icon name="chevron-down"/>
     </button>
-    {mode && <button class="mode-chip" aria-label={t.mode + ' · ' + mode.label} title={t.actions.mode}
-      aria-haspopup="listbox" aria-expanded={setting === 'mode'} disabled={disabled} onClick={() => open('mode')}>
-      <Icon name={mode.icon}/><span>{mode.label}</span><Icon name="chevron-down"/>
-    </button>}
     {setting && <SettingsPicker key={setting} {...{ current, setting, close, disabled, effortIndex }}/>}
   </div>
 }

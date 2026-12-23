@@ -15,7 +15,7 @@ async function until(read, message = 'Thiếu terminal ở cột hai hoặc bi�
 }
 const interact = action => promisify(execFile)(process.env.NODE_EXECUTABLE,
   [path.join(__dirname, 'interact.mjs'), action], {
-    timeout: process.env.FAKE_ROUTING ? 60000 : action === 'chat-ui-commands.mjs' ? 60000 : 16000
+    timeout: process.env.FAKE_ROUTING ? 60000 : action === 'chat-ui-commands.mjs' || process.env.CHAT_UI_THEME ? 60000 : 16000
   })
 const command = vscode.commands.executeCommand
 async function choose(name, action) {

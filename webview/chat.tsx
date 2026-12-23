@@ -5,7 +5,7 @@ import { render } from 'preact'
 import type { HostMessage } from '../src/chat/protocol'
 import { localize, rememberPlace, send, t } from './chat/common'
 import { ChatState } from './chat/state'
-import { Header, Tabs } from './chat/header'
+import { Header } from './chat/header'
 import { Timeline } from './chat/timeline'
 import { Composer } from './chat/composer'
 import '@vscode/codicons/dist/codicon.css'
@@ -33,8 +33,7 @@ function App() {
   </>
   return <>
     <header>
-      <Tabs tabs={tabs} active={active}/>
-      <Header key={'header-' + current.id} historyRef={history} where={state.where} current={current} session={session} redraw={draw}/>
+      <Header key={'header-' + current.id} tabs={tabs} active={active} historyRef={history} where={state.where} current={current} session={session} redraw={draw}/>
     </header>
     <Timeline key={'list-' + active} current={current} session={session} redraw={draw}/>
     <Composer key={'input-' + current.id} current={current} session={session}

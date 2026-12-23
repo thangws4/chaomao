@@ -32,9 +32,13 @@ export type SessionPurpose = 'new-primary' | 'restore-primary' | 'restore-empty'
 function select(options: SessionConfigOption[], category: string) {
   const option = options.find(o => (o.category ?? o.id) === category)
   if (option?.type !== 'select') return
-  const choices = option.options.flatMap(o => 'options' in o ? o.options : [o])
-    .map(({ name, value }) => ({ name, id: value }))
-  return { choices, id: option.id, current: option.currentValue }
+  const entries = option.options.flatMap(o => 'options' in o ? o.options : [o])
+  // Claude also lists its model as "Default (recommended)", described by the name of the model, and selects that entry
+  // when it opens a conversation again. Show only the model itself.
+  const fallback = category === 'model' ? entries.find(o => o.value === 'default') : undefined
+  const named = fallback && entries.find(o => o !== fallback && o.name === fallback.description)
+  const choices = entries.filter(o => !named || o !== fallback).map(({ name, value }) => ({ name, id: value }))
+  return { choices, id: option.id, current: named && option.currentValue === 'default' ? named.value : option.currentValue }
 }
 
 export class Session {
