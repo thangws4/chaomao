@@ -21,6 +21,7 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **Plan review.** Claude's plans open in an editor tab. Select text to comment, then accept the plan or send your comments back.
 - **Edit before you approve.** Open a proposed change as a diff, change it or take back single parts, and then allow your version.
 - **From the editor to the chat.** Send a problem, a failed test, a notebook cell or merge conflicts to the agent.
+- **Same view as your editor.** Claude works with your unsaved changes and hears about new errors after an edit. Claude and Codex can read the last commands of your terminals when they need them.
 - **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave. Open one and go through the rest with **←** and **→** at the top of the diff. A change leaves the list when you commit it.
 - **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
@@ -98,6 +99,7 @@ Choose **⋯ → Manage plugins**. A plugin can run code on your computer, so in
 - **Usage limits come from the command-line tools.** Codex and Antigravity are asked in the background. Claude Code reports its limits while you chat, so they can be older; the sidebar shows when they were last updated.
 - **Downloads:** Chaomao itself connects only to `registry.npmjs.org`, once, for the Claude Agent SDK, and only after you agree.
 - **Stored in VS Code:** account names, folders, plan, cached usage, open tabs, task names, session IDs, and the groups and marks of your sessions. Bookmarks store only a hash of the response. Conversations are not copied; the CLI keeps its own history.
+- **Terminal output** of commands in the project stays in memory, at most 20 commands. It goes to a provider only when an agent asks for it. Likely secrets are hidden, but some can be missed.
 - **Removing an account** from the list keeps its home folder unless you choose to delete it. Deleting it can permanently remove its sign-in and history.
 
 ## Notes for each CLI
@@ -129,6 +131,9 @@ All settings start with `agentAccounts.`, the earlier name of this extension.
 | `chat.enterToSend` | `true` | Send with Enter. When off, use Ctrl/Cmd+Enter |
 | `chat.attachOpenFile` | `false` | Name the open file and the selected lines in your message. The agent gets the path, not the content |
 | `chat.showFixActions` | `true` | Show **Fix with…** in the light bulb menu |
+| `chat.autosave` | `true` | Save a file with unsaved changes before Claude reads or changes it |
+| `chat.reportProblems` | `true` | Tell Claude about new errors and warnings after it changes a file |
+| `chat.readTerminals` | `true` | Let agents read the last commands of your VS Code terminals in the project |
 | `chat.notifications` | `true` | Tell you when an agent needs an answer or finishes while the chat is hidden |
 | `chat.logTraffic` | `false` | Log the names of chat operations, without content |
 | `usage.refreshIntervalMinutes` | `10` | Minutes between usage updates while the window has focus. The minimum is 3 |

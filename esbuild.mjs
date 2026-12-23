@@ -54,6 +54,19 @@ const editedInput = {
     })
   }
 }
+// Claude Code's hooks are functions, so only the adapter can add them.
+const editorHooks = {
+  name: 'editor-hooks',
+  setup(builder) {
+    builder.onLoad({ filter: /[\\/]claude-agent-acp[\\/]dist[\\/]v1[\\/]acp-agent\.js$/ }, async ({ path }) => {
+      const source = await readFile(path, 'utf8')
+      const contents = source.replace('const userProvidedOptions = sessionMeta?.claudeCode?.options;',
+        'const userProvidedOptions = withEditorHooks(sessionMeta?.claudeCode?.options, this.client.inner.ctx);')
+      if (contents === source) throw new Error('The adapter changed how it reads the options of a session')
+      return { contents: `import { withEditorHooks } from ${JSON.stringify(resolve('src/chat/agents/claude/editorHooks.ts'))}\n` + contents, loader: 'js' }
+    })
+  }
+}
 const release = /version: '([^']+)',\s+integrity: '([^']+)'/.exec(await readFile('src/chat/claudeSdk.ts', 'utf8'))
 if (!(await readFile('pnpm-lock.yaml', 'utf8')).includes(`'@anthropic-ai/claude-agent-sdk@${release[1]}':\n    resolution: {integrity: ${release[2]}}`)) {
   throw new Error('claudeSdkRelease does not match the version that the adapter depends on')
@@ -64,7 +77,7 @@ const entries = [
   ...["claude-agent-acp", "codex-acp"].map(pkg => ({
     entryPoints: [`node_modules/@agentclientprotocol/${pkg}/dist/index.js`],
     outfile: `dist/agents/${pkg.split("-")[0]}.mjs`, platform: "node", target: "node20.18", format: "esm",
-    external: ["@openai/codex"], plugins: [claudeSdk, editedInput],
+    external: ["@openai/codex"], plugins: [claudeSdk, editedInput, editorHooks],
     banner: { js: 'delete process.env.ELECTRON_RUN_AS_NODE;' }
   })),
   { entryPoints: ['src/chat/agents/claude/rewind.ts'], outfile: 'dist/agents/rewind.mjs',

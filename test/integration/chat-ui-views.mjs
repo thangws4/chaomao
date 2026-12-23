@@ -80,8 +80,32 @@ export async function run({ contexts, evaluate, until, send }) {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })()`)
     await run('window.stage.error()')
+    await until(`(() => {
+      const el = document.getElementById('item-12')
+      return el?.className === 'notice' && !el.querySelector('.bubble, button') && el.textContent.includes('Codex · b finished: Review') && el.textContent.includes('did not finish: Tests')
+    })()`, 'Task results look like a message of the user', frame)
     await run('document.activeElement.blur()')
     await capture('error')
+    await run('window.stage.crowd()')
+    // The bar has no scrollbar, so the active tab must be in view and a list must have the others.
+    await until(`(() => {
+      const nav = document.querySelector('nav'), a = nav.getBoundingClientRect(), b = nav.querySelector('.active').getBoundingClientRect()
+      return !!document.querySelector('.all-tabs') && nav.offsetHeight === nav.clientHeight && b.left >= a.left - 1 && b.right <= a.right + 1
+    })()`, 'The active tab is hidden, or the list of tabs is missing', frame)
+    await capture('tabs')
+    await run(`document.querySelector('nav').dispatchEvent(new WheelEvent('wheel', { deltaY: -60, bubbles: true }))`)
+    await hover('nav span:nth-last-child(2) button')
+    await until('getComputedStyle(document.querySelector("nav span:nth-last-child(2) button:last-child")).opacity === "1"', 'No close button under the pointer', frame)
+    await capture('tabs-hover')
+    await run('document.querySelector(".all-tabs").click()')
+    await until(`(() => {
+      const list = document.querySelector('.tab-list'), box = list?.getBoundingClientRect()
+      return list?.querySelectorAll('button').length === document.querySelectorAll('nav > span').length && box.left >= 0 && box.right <= innerWidth && list.scrollWidth <= list.clientWidth
+    })()`, 'The list of tabs is incomplete or outside the view', frame)
+    await capture('tabs-list')
+    await run('document.querySelector(".tab-list .active").click()')
+    await until('!document.querySelector(".tab-list")', 'The list of tabs stayed open', frame)
+    await hover('main')
     await run('window.stage.restore()')
     await until('!!document.querySelector(".request") && !!document.querySelector(".diff")', 'Mất quyền hoặc diff', frame)
   }

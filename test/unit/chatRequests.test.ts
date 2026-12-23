@@ -10,6 +10,8 @@ import { Limits } from '../../src/chat/limits'
 import { validate } from '../../src/chat/protocol'
 import { formContent, readForm } from '../../src/chat/questions'
 import { Transcript } from '../../src/chat/model'
+import { answer } from '../../src/chat/results'
+import { project } from '../../src/chat/patch'
 import { Session, type Draft } from '../../src/chat/session'
 import type { UsageSnapshot, UsageWindow } from '../../src/core/types'
 import { ChatState } from '../../webview/chat/state'
@@ -217,7 +219,7 @@ it('ends a limit when the full windows of the account have reset', () => {
 })
 
 function followUps(limits = new Limits(() => undefined)) {
-  const send = vi.fn<(text: string, files?: unknown, shown?: string) => boolean>(() => true)
+  const send = vi.fn<(text: string) => boolean>(() => true)
   const c = new Conversation('c', home)
   const part = { id: 'main', account: account(), session: { send } } as unknown as Segment
   c.segments.push(part)
@@ -252,12 +254,14 @@ it('brings finished tasks back in one message, and stops after five turns withou
     follow.deliver(c)
     vi.advanceTimersByTime(3000)
     expect(send).toHaveBeenCalledOnce()
-    const [text, , shown] = send.mock.calls[0]
+    const [text] = send.mock.calls[0]
     expect(text.match(/BEGIN TASK/g)).toHaveLength(3)
     expect(text).toContain('Answer 1')
     expect(text).toContain('Outcome: failed')
     expect(text).not.toContain('abc')
-    expect(shown).toBe('Results of "Task 1", "Task 2", "Task slow"')
+    // The user did not write it, so the chat shows only which tasks ended.
+    expect(project({ kind: 'user', id: '3', text, attachments: [], fork: true }, home)).toEqual({ kind: 'user', id: '3', text: '', attachments: [],
+      tasks: ['1', '2', 'slow'].map(id => ({ title: 'Task ' + id, agent: 'Codex · label · m', done: id !== 'slow' })) })
     for (let i = 0; i < 6; i++) { follow.finished(c, task('x' + i)); vi.advanceTimersByTime(3000) }
     expect(send).toHaveBeenCalledTimes(5)
     expect(stalled).toHaveBeenCalled()
@@ -515,4 +519,12 @@ it('marks a replayed response again, also when the same text comes twice', () =>
   first.bookmarks.set(account(), first.session, 5, true)
   expect(replay().marked()).toEqual(['5'])
   expect(JSON.stringify([...saved])).not.toContain('Done')
+})
+
+it('không lấy lời báo trước của một việc bị lỗi làm câu trả lời', () => {
+  const text = (...items: object[]) => answer({ session: { model: { items } } } as unknown as Job)
+  const plan = { kind: 'assistant', markdown: 'I will check.' }, tool = { kind: 'tool' }, error = { kind: 'error', message: 'Stopped' }
+  expect(text({ kind: 'user' }, plan, tool, error)).toBe('Stopped')
+  expect(text({ kind: 'user' }, plan, tool, { kind: 'assistant', markdown: 'Half' }, error)).toBe('Half')
+  expect(text({ kind: 'user' }, plan, tool)).toBe('I will check.')
 })

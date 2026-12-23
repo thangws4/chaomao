@@ -7,7 +7,9 @@ import { Session } from '../../src/chat/session'
 import type { AgentSink, LaunchSpec } from '../../src/chat/agents'
 import type { TabUsage } from '../../src/chat/protocol'
 
-vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
+const host = vi.hoisted(() => ({ l10n: { t: (s: string) => s },
+  workspace: { textDocuments: [] as unknown[], getConfiguration: () => ({ get: (_: string, value: unknown) => value }) } }))
+vi.mock('vscode', () => host)
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -48,6 +50,20 @@ it('đọc đúng hai thang đo C0, không cộng chi phí tool hay subagent và
     _meta: { quota: { token_count: { totalTokens: 17000 }, model_usage: [{ token_count: { totalTokens: 40000 } }] } } } }, sink)
   spec.observe!({ type: 'turn', result: { stopReason: 'cancelled' } }, sink)
   expect(sink.header).toHaveBeenLastCalledWith({ context: { used: 17000, size: 1000000 } })
+})
+
+it('không để số đo lúc mở lại phiên thay cho số đo của lượt sau', () => {
+  const { spec, sink } = hooks()
+  const usage = (used: number) => spec.observe!({ type: 'update', update: { sessionUpdate: 'usage_update', used, size: 1000 } }, sink)
+  const end = () => spec.observe!({ type: 'turn', result: { stopReason: 'end_turn', _meta: { quota: { token_count: { totalTokens: 250 } } } } }, sink)
+  usage(100)
+  spec.observe!({ type: 'prompt' }, sink)
+  end()
+  expect(sink.header).toHaveBeenLastCalledWith({ context: { used: 250, size: 1000 } })
+  spec.observe!({ type: 'prompt' }, sink)
+  usage(300)
+  end()
+  expect(sink.header).toHaveBeenLastCalledWith({ context: { used: 300, size: 1000 } })
 })
 
 it('giữ cửa sổ khác khi chỉ nhận một phần, cách ly các phiên và bỏ dữ liệu riêng', () => {
@@ -424,4 +440,12 @@ it('nhận Claude Max và gộp dùng thêm theo khóa v1, bỏ cửa sổ đã 
   expect(sink.usage.mock.calls.at(-1)?.[0].windows).toMatchObject([{ key: 'extra_usage', usedPercent: 40 }])
   rate({ rateLimitType: 'five_hour', utilization: 0 })
   expect(sink.usage.mock.calls.at(-1)?.[0].windows?.[1]).toMatchObject({ key: 'five_hour', usedPercent: 0, resetsAt: undefined })
+})
+
+it('trả lời hook của adapter về file chưa lưu', async () => {
+  host.workspace.textDocuments = [{ isDirty: true, uri: { scheme: 'file', fsPath: resolve(home, 'a.ts') }, save: async () => false }]
+  await withClaude(async s => {
+    await s.prompt('file-tool')
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'assistant', markdown: expect.stringContaining('unsaved changes to a.ts') })
+  })
 })

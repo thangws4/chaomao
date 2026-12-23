@@ -120,12 +120,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ACP components · Apache-2.0
 @agentclientprotocol/sdk 2.15.0
-@agentclientprotocol/claude-agent-acp 0.118.1
+@agentclientprotocol/claude-agent-acp 0.119.2
 @agentclientprotocol/codex-acp 2.16.1
 
 The adapters are bundled as ESM, minified and prefixed with environment cleanup.
 Chaomao modifies dist/permissions/response.js of claude-agent-acp: an approved
 Edit or Write uses the input that the user changed, if there is one.
+It also modifies dist/v1/acp-agent.js: before and after Read, Edit and Write, the
+adapter asks the extension to save the file or to report new problems.
 The extension embeds the ACP client. No Claude Code or Codex CLI binary is included.
 
 @agentclientprotocol/codex-acp

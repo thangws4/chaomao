@@ -15,7 +15,7 @@ import { ChatUi } from '../../src/chat/ui'
 import { ChatView } from '../../src/chat/view'
 import { Session } from '../../src/chat/session'
 import { createProviders } from '../../src/providers'
-import { account, home, Memory } from './helpers'
+import { account, home, Memory, stored } from './helpers'
 
 const host = vi.hoisted(() => {
   const subscription = () => ({ dispose() {} })
@@ -29,7 +29,8 @@ const host = vi.hoisted(() => {
     view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource', file: (path: string) => ({ fsPath: path }) }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
     ViewColumn: { Beside: -2, One: 1 }, RelativePattern: class {},
     window: { createWebviewPanel: vi.fn(), showQuickPick: vi.fn(), showInputBox: vi.fn(), showOpenDialog: vi.fn<() => Promise<{ fsPath: string }[] | undefined>>(async () => undefined), showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
-      state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription },
+      state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription,
+      onDidStartTerminalShellExecution: subscription, onDidEndTerminalShellExecution: subscription, onDidCloseTerminal: subscription },
     workspace: {
       findFiles: vi.fn<() => Promise<{ fsPath: string }[]>>(),
       isTrusted: true, workspaceFolders: [] as { uri: { fsPath: string; scheme: string } }[],
@@ -435,7 +436,7 @@ it('đọc v1, giữ đoạn khi mở lỗi, tách event, diff, quyền và resu
     await wait(() => expect(second.status).toBe('idle'))
     receive({ type: 'resume', tab: next })
     await wait(() => expect(terminal).toHaveBeenCalledWith('b', { cwd: home, sessionId: second.sessionId }))
-    expect(JSON.stringify(state.data.get('agentAccounts.chat.v1'))).not.toContain('private')
+    expect(stored(state.data.get('agentAccounts.chat.v1'))).not.toContain('private')
   } finally { await chat.dispose(); start.mockRestore(); diff.mockRestore() }
 })
 
@@ -568,7 +569,7 @@ it('brings the result of a task back to the main agent only when the user allows
     receive({ type: 'report', tab: latest().route, on: true })
     const second = propose()
     expect(second.report).toBe(true)
-    await wait(() => expect(main.model.items.some(i => i.kind === 'user' && i.text === 'Results of {0}')).toBe(true))
+    await wait(() => expect(main.model.items.some(i => i.kind === 'user' && i.text.includes('BEGIN TASK ' + second.id))).toBe(true))
     expect(team.read(second.id)).toContain('Outcome: completed')
     expect(team.read('unknown')).toEqual({ error: 'Unknown task.' })
     expect(main.model.items.filter(i => i.kind === 'user')).toHaveLength(1)

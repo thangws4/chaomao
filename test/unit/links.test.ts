@@ -14,14 +14,14 @@ it('liên kết dùng offset UTF-16, hỗ trợ Windows và tách dấu câu', (
 })
 
 it('kiểm tra cả đường dẫn chuẩn và đích symlink, không chấp nhận tiền tố trùng', async () => {
-  const root = await mkdtemp(join(tmpdir(), 't3-links-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 't3-links-')))
   try {
     const cwd = join(root, 'work'), other = join(root, 'work2')
     for (const dir of [cwd, other]) {
       await mkdir(dir)
       await writeFile(join(dir, 'x'), 'ok')
     }
-    expect(await resolveLink('x:3:2', cwd, [])).toEqual({ path: await realpath(join(cwd, 'x')), line: 2, column: 1 })
+    expect(await resolveLink('x:3:2', cwd, [])).toEqual({ path: join(cwd, 'x'), line: 2, column: 1 })
     expect(await resolveLink('../work2/x:1', cwd, [])).toBeUndefined()
     expect(await resolveLink(join(other, 'x:1'), cwd, [other])).toMatchObject({ line: 0 })
     await symlink(other, join(cwd, 'out'), 'junction')

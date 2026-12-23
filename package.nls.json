@@ -38,5 +38,8 @@
   "rejectEdit": "Reject Edit",
   "useMessage": "Put Text Back in Chat",
   "attachOpenFile": "Tell the agent which file is open in the editor and which lines are selected. The message box shows the file, and you can leave it out.",
-  "showFixActions": "Show “Fix with…” on errors, warnings and failed tests."
+  "showFixActions": "Show “Fix with…” on errors, warnings and failed tests.",
+  "autosave": "Save a file with unsaved changes before Claude reads or changes it.",
+  "reportProblems": "Tell Claude about new errors and warnings in VS Code after it changes a file. This uses a little of your limit.",
+  "readTerminals": "Let agents read the last commands of your VS Code terminals in the project, with their output. Likely secrets are hidden, but some can be missed."
 }

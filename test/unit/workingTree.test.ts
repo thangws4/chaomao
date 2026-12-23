@@ -10,7 +10,8 @@ vi.mock('vscode', () => ({ l10n: { t: (s: string) => s } }))
 
 function repository(commit = true) {
   const cwd = mkdtempSync(join(home, 'repo-'))
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: 'pipe' })
+  // Maintenance runs in the background after a commit, and puts its lock beside the objects.
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'maintenance.auto=false', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: 'pipe' })
   const write = (name: string, text: string | Buffer) => writeFileSync(join(cwd, name), text)
   git('init', '-q')
   write('kept.txt', 'one\ntwo\n')

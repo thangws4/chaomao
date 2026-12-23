@@ -162,6 +162,8 @@ export class AgentMap {
     const found: { log: CodexLog; home: string }[] = []
     const { cwd } = this.part.session, folder = await realFolder(cwd)
     const command = expand(task.command!)
+    // On Windows, a command can name a folder with other separators than the log.
+    const slashes = (path: string) => path.replaceAll('\\', '/')
     for (const home of this.homes(command, 'codex')) {
       const day = new Date(from)
       day.setHours(12, 0, 0, 0)
@@ -176,7 +178,7 @@ export class AgentMap {
           if (!log) this.codex.set(path, log = new CodexLog(path))
           await log.update()
           // Only non-interactive runs in this folder can belong to the command.
-          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && command.includes(log.cwd)))) continue
+          if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && slashes(command).includes(slashes(log.cwd))))) continue
           claimed.add(path)
           found.push({ log, home })
         }

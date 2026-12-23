@@ -1,11 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, vi } from 'vitest'
 import type { State } from '../../src/core/accountStore'
 import type { Account, ProviderId } from '../../src/core/types'
 
-export const home = mkdtempSync(join(tmpdir(), 'agent-test-'))
+// The temporary folder of macOS is a link.
+export const home = realpathSync(mkdtempSync(join(tmpdir(), 'agent-test-')))
+/** The stored text without the temporary folder, which macOS keeps in /private. */
+export const stored = (value: unknown) => JSON.stringify(value).replaceAll(home, '')
 vi.stubEnv('HOME', home)
 vi.stubEnv('USERPROFILE', home)
 for (const name of ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CODEX_HOME',

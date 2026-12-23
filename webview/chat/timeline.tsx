@@ -2,7 +2,7 @@ import { memo } from 'preact/compat'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import { providerNames } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
-import { Chevron, duration, Icon, send, t, useClock } from './common'
+import { Chevron, duration, format, Icon, send, t, useClock } from './common'
 import { Glyph } from './glyph'
 import { Markdown, Text } from './markdown'
 import { ImagePreview } from './image'
@@ -66,7 +66,8 @@ function Message({ row, start, end, ...props }: Props & { row: Row; start: numbe
   const tab = props.current.id
   if (steps) return <Work {...props} {...{ tab, running, steps, active, start, end }}/>
   switch (item.kind) {
-    case 'user': return <User {...props} item={item}/>
+    case 'user': return item.tasks ? <div class="plain">{item.tasks.map(({ agent, title, done }) =>
+      <div><Icon name={done ? 'info' : 'warning'}/> {format(done ? t.taskEnded : t.taskFailed, agent, title)}</div>)}</div> : <User {...props} item={item}/>
     case 'assistant': return <Markdown tab={source(item, tab).tab} text={item.markdown} streaming={item.streaming}/>
     case 'image': return <ImagePreview {...source(item, tab)} label={item.label}/>
     case 'thinking': case 'tool': return <StepRow {...props} {...{ item, tab, running }}/>
@@ -132,10 +133,11 @@ const Entry = memo((props: EntryProps) => {
   useClock(running && (steps ? steps.some(activeStep) : item.kind === 'thinking' && item.streaming))
   // Keep the entrance class stable for every chunk of this keyed response.
   const enter = useRef(props.fresh && item.kind === 'assistant')
-  return <article id={'item-' + item.id} class={steps ? 'group' : item.kind + (enter.current ? ' enter' : '')}
+  const sentTasks = item.kind === 'user' && item.tasks
+  return <article id={'item-' + item.id} class={steps ? 'group' : (sentTasks ? 'notice' : item.kind) + (enter.current ? ' enter' : '')}
     data-streaming={item.kind === 'assistant' && item.streaming && running ? 'true' : undefined}
     tabIndex={item.kind === 'subagent' || (item.kind === 'assistant' && item.bookmark) ? -1 : undefined}
-    aria-label={item.kind === 'assistant' || item.kind === 'image' ? t.agent : item.kind === 'user' ? t.user : undefined}>
+    aria-label={item.kind === 'assistant' || item.kind === 'image' ? t.agent : item.kind === 'user' && !sentTasks ? t.user : undefined}>
     <Message {...props}/>
     {row.reply && <Reply {...props} item={item} reply={row.reply}/>}
   </article>

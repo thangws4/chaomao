@@ -16,6 +16,7 @@
 .action-menu.above { inset-block: auto calc(100% + 4px); }
 .menu-anchor { position: relative; display: flex; flex: none; }
 .action-menu > hr { width: auto; height: 1px; margin: 4px 8px; border: 0; background: var(--vscode-menu-separatorBackground, var(--vscode-widget-border, color-mix(in srgb, currentColor 18%, transparent))); }
+.action-menu > .cli-version { display: block; padding: 2px 9px 4px; color: var(--vscode-descriptionForeground); }
 .action-menu > button > .codicon { flex: none; opacity: .8; }
 .action-menu > .remove:enabled:not(:hover, :focus-visible) { color: var(--vscode-errorForeground); }
 .action-menu > button {

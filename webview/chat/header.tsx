@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useImperativeHandle } from 'preact/hooks'
+import { useLayoutEffect, useRef, useImperativeHandle, useState } from 'preact/hooks'
 import type { Ref } from 'preact'
 import type { Place } from '../../src/chat/ui/protocol'
 import type { Tab } from '../../src/chat/protocol'
+import { providerNames } from '../../src/core/types'
 import { liveAgent } from './agents'
 import { Icon, send, t } from './common'
 import { Menu } from '../menu'
@@ -16,21 +17,31 @@ import type { Conversation } from './state'
 
 export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
   const bar = useRef<HTMLElement>(null)
+  const [crowded, setCrowded] = useState(false)
+  const [open, setOpen] = useState(false)
   useLayoutEffect(() => {
     const node = bar.current!
-    const reveal = () => node.querySelector('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    const reveal = () => {
+      node.querySelector('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+      const more = node.scrollWidth > node.clientWidth
+      setCrowded(more)
+      if (!more) setOpen(false)
+    }
     const observer = new ResizeObserver(reveal)
     observer.observe(node)
     reveal()
     return () => observer.disconnect()
-  }, [active])
-  return <div class="tabs"><nav aria-label={t.tabs} ref={bar}>
-    {tabs.map(({ id, label, title, status, header }, index) => {
-      const name = title || t.conversation + ' ' + (index + 1)
-      const background = status === 'idle' && !!header.background?.length
-      const state = background ? t.background : t.status[status]
-      return <span key={id} class={id === active ? 'active' : ''}>
-      <button aria-pressed={id === active} aria-label={name + ' · ' + label + ' · ' + state} title={name + ' · ' + label + ' · ' + state}
+  }, [active, tabs.length])
+  const list = tabs.map(({ id, label, title, status, header }, index) => {
+    const name = title || t.conversation + ' ' + (index + 1)
+    const background = status === 'idle' && !!header.background?.length
+    const state = background ? t.background : t.status[status]
+    return { id, label, name, full: name + ' · ' + label + ' · ' + state,
+      brand: <i class={'brand ' + header.provider} aria-hidden="true"/>, dot: <i class={'dot ' + (background ? 'running' : status)} role="img" aria-label={state}/> }
+  })
+  return <div class="tabs"><nav aria-label={t.tabs} ref={bar} onWheel={e => { if (!e.deltaX && !e.shiftKey) e.currentTarget.scrollLeft += e.deltaY }}>
+    {list.map(({ id, label, name, full, brand, dot }, index) => <span key={id} class={id === active ? 'active' : ''}>
+      <button aria-pressed={id === active} aria-label={full} title={full}
         onClick={() => send({ type: 'select', tab: id })} onKeyDown={e => {
           if (e.key === 'Delete') return send({ type: 'close', tab: id })
           const next = e.key === 'ArrowLeft' ? index - 1 : e.key === 'ArrowRight' ? index + 1 :
@@ -40,16 +51,19 @@ export function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
           const position = (next + tabs.length) % tabs.length
           bar.current?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[position]?.focus()
           send({ type: 'select', tab: tabs[position].id })
-        }}>
-        <i class={'brand ' + header.provider} aria-hidden="true"/><b>{name}</b>
-        <i class={'dot ' + (background ? 'running' : status)} role="img" aria-label={state}/>
-      </button>
+        }}>{brand}{dot}<b>{name}</b></button>
       <button aria-label={t.close + ' · ' + label} title={t.close} onClick={() => send({ type: 'close', tab: id })}>
         <Icon name="close"/></button>
-    </span>
-    })}
+    </span>)}
   </nav>
     <button class="new-tab icon-tip" aria-label={t.newTab} onClick={() => send({ type: 'new' })}><Icon name="add"/></button>
+    {crowded && <div class="menu-anchor">
+      <button class="all-tabs icon-tip" aria-label={t.allTabs} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="chevron-down"/></button>
+      {open && <Menu class="tab-list" label={t.allTabs} close={() => setOpen(false)}>
+        {list.map(({ id, name, full, brand, dot }) => <button key={id} class={id === active ? 'active' : ''} aria-current={id === active} aria-label={full} title={full}
+          onClick={() => send({ type: 'select', tab: id })}>{brand}<b>{name}</b>{dot}</button>)}
+      </Menu>}
+    </div>}
   </div>
 }
 
@@ -95,7 +109,7 @@ export function Header({ current, session, redraw, historyRef, where }: {
       {!!edits.length && <span class="session-changes" title={t.changedFiles}><Files {...{ session, redraw, group }} id="session" steps={edits}/></span>}
       <button class={'workers' + (waiting || proposals.length ? ' attention' : '')} aria-label={t.subagent + ' (' + count + ')'}
         title={waiting ? t.permission : t.subagent} aria-haspopup="dialog" onClick={() => panel('tasks')}>
-        <Icon name="organization"/><span>{t.subagent}</span><b class="worker-count">{count}</b></button>
+        <Icon name="organization"/>{!!count && <><span>{t.subagent}</span><b class="worker-count">{count}</b></>}</button>
       <button class={'bookmarks' + (marks ? '' : ' unused')} aria-label={t.bookmarks + ' (' + marks + ')'} title={t.bookmarks} aria-haspopup="dialog" onClick={() => panel('bookmarks')}>
         <Glyph name="bookmark"/>{!!marks && <b class="worker-count">{marks}</b>}</button>
       <div class="menu-anchor">
@@ -114,6 +128,8 @@ export function Header({ current, session, redraw, historyRef, where }: {
           {where !== 'window' && <button onClick={() => send({ type: 'place', tab, where: 'window' })}><Icon name="multiple-windows"/>{t.openInWindow}</button>}
           {where !== 'side' && <button onClick={() => send({ type: 'place', tab, where: 'side' })}><Icon name="layout-sidebar-right"/>{t.openInSideBar}</button>}
           <button disabled={!idle} onClick={() => panel('handoff')}><Icon name="note"/>{t.transfer}</button>
+          {h.version && <><hr/><small class="cli-version">{[providerNames[h.provider] + ' CLI ' + h.version, h.models?.find(m => m.id === h.model)?.name ?? h.model,
+            h.effort?.choices.find(c => c.id === h.effort!.current)?.name].filter(Boolean).join(' · ')}</small></>}
         </Menu>}
       </div>
     </div>

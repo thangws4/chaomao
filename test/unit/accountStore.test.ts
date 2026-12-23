@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { AccountStore } from '../../src/core/accountStore'
-import { Memory, home } from './helpers'
+import { Memory, home, stored } from './helpers'
 
 it('tuần tự hóa ghi đồng thời, giữ thứ tự và không lộ reference', async () => {
   const state = new Memory()
@@ -45,7 +45,7 @@ it('nâng v0, lọc field lạ, chuẩn hóa order, từ chối ghi đè version
   expect(store.list()[0].homeDir).toBeUndefined()
   expect(store.list()[1].homeDir).toBe(a.homeDir)
   expect(state.get(key)).toMatchObject({ version: 1 })
-  expect(JSON.stringify(state.get(key))).not.toContain('private')
+  expect(stored(state.get(key))).not.toContain('private')
   await state.update(key, { version: 2, accounts: [] })
   await expect(AccountStore.open(state, home)).rejects.toThrow()
   expect(state.get(key)).toMatchObject({ version: 2 })
@@ -70,7 +70,7 @@ it('cách ly riêng mục hỏng, giữ thứ tự v0 và chỉ phát event sau 
   const store = await AccountStore.open(state, home)
   expect(store.list().map(a => a.label)).toEqual(['A', 'B'])
   expect(store.quarantined).toBe(2)
-  expect(JSON.stringify(state.get('agentAccounts.v1.quarantine'))).not.toContain('private')
+  expect(stored(state.get('agentAccounts.v1.quarantine'))).not.toContain('private')
   const counts: number[] = []
   store.onDidChange(() => counts.push(store.list().length))
   await store.remove(a.id)

@@ -3,7 +3,7 @@ import { l10n } from 'vscode'
 export function chatStrings() {
   const plan = l10n.t('Plan'), auto = l10n.t('Auto')
   return {
-    tabs: l10n.t('Chat sessions'), change: l10n.t('Switch account'),
+    tabs: l10n.t('Chat sessions'), allTabs: l10n.t('All open sessions'), change: l10n.t('Switch account'),
     loadSegment: l10n.t('Load this segment'), resultLimit: l10n.t('Showing the first 16,000 characters.'),
     conversation: l10n.t('Conversation'), primary: l10n.t('Primary account'), menu: l10n.t('Actions'),
     openInEditor: l10n.t('Open Chat in Editor Tab'),
@@ -19,6 +19,7 @@ export function chatStrings() {
     connected: l10n.t('The main agent chooses the account, model and effort. Read-only Codex tasks start at once. Other tasks wait for you.'),
     report: l10n.t('Send results back to the main agent'),
     reportHelp: l10n.t('It continues on its own when tasks end. This uses the quota of its account, for at most 5 turns after each of your messages.'),
+    taskEnded: l10n.t('{0} finished: {1}', '{0}', '{1}'), taskFailed: l10n.t('{0} did not finish: {1}', '{0}', '{1}'),
     question: l10n.t('Question'), answer: l10n.t('Answer'), skipQuestion: l10n.t('Skip'), answered: l10n.t('Answered'), skipped: l10n.t('Skipped'),
     yes: l10n.t('Yes'), no: l10n.t('No'), externalForm: l10n.t('A tool asks for this. Do not enter passwords or keys.'),
     sendNow: l10n.t('Send now'), unqueue: l10n.t('Edit the queued message'),

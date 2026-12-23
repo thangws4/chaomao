@@ -118,6 +118,8 @@ it('names the account of a run in another folder, and never guesses one', async 
   const nodes = (await agents.nodes([])).filter(n => !n.parent)
   expect(nodes.map(n => n.account)).toEqual(['Codex work', 'Codex work', undefined, undefined, 'Main Claude', undefined])
   expect(nodes[0]).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high' })
+  await rollout(work, 'windows-run', start + 20000, { cwd: 'C:\\w\\math' }, 'gpt-6.2-sol', 'low')
+  expect((await map([command('w', `cd C:/w/math && CODEX_HOME='${work}' codex exec "x"`, start + 20000)]).nodes([]))[0]).toMatchObject({ model: 'gpt-6.2-sol', effort: 'low' })
   // A Codex session passes its own account on.
   expect((await map([command('b', 'codex exec "x"', start - 600000)], [], accounts[2]).nodes([]))[0].account).toBe('Codex work')
 })

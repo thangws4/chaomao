@@ -21,6 +21,8 @@ export interface Header {
   context?: { used: number; size: number }
   commands?: { name: string; description: string }[]
   image?: boolean
+  /** The version of the CLI. */
+  version?: string
   /** The next message that the agent expects from the user. */
   suggestion?: string
   /** The running turn accepts another message. */

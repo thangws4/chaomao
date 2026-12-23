@@ -131,7 +131,13 @@ export function previewTab() {
     ]) },
     error() { patch('idle', [{ id: '9', kind: 'user', attachments: [], text: 'Kiểm tra toàn bộ dự án.' },
       { id: '10', kind: 'notice', text: 'Lost connection.' },
-      { id: '11', kind: 'error', message: 'The CLI did not complete the turn. Try again.' }]) },
+      { id: '11', kind: 'error', message: 'The CLI did not complete the turn. Try again.' },
+      { id: '12', kind: 'user', attachments: [], text: '', tasks: [{ title: 'Review', agent: 'Codex · b', done: true }, { title: 'Tests', agent: 'Codex · b', done: false }] }]) },
+    crowd() {
+      const names = ['so sánh bản hiện tại với claude code extension đi', 'so sánh bản hiện tại với bản cũ', 'h so sánh bản hiện tại và nói rõ câu trả lời có khác không']
+      const more = names.map((title, i) => ({ ...tab, id: 'crowd-' + i, title, status: ['running', 'idle', 'permission'][i], header: { ...tab.header, provider: ['claude', 'codex', 'claude'][i] } }))
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'patch', active: 'crowd-2', tabs: [...original.tabs, tab, ...more], patches: [{ tab: 'crowd-2', items: ordered }] } }))
+    },
     restore() { window.dispatchEvent(new MessageEvent('message', { data: { ...original, patches: [] } })) }
   }
   return true

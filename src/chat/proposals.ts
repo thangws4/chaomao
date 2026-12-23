@@ -29,6 +29,20 @@ const tools = [{
   inputSchema: { type: 'object', additionalProperties: false, properties: { path: { type: 'string', minLength: 1, maxLength: 4096 } } },
   annotations: { readOnlyHint: true }
 }, {
+  name: 'get_open_files',
+  description: 'List the files of the project that are open in editor tabs, without their content. Call it only when the user refers to their open ' +
+    'files or tabs, or to what they look at.',
+  inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+  annotations: { readOnlyHint: true }
+}, {
+  // Without the read-only hint, because the output can hold more than the files of the project.
+  name: 'get_terminal_commands',
+  description: 'Read the last commands that the user ran in the terminals of VS Code, with exit code and output. Use it when the user refers to ' +
+    'something that they ran, such as a failed build or test, instead of running it again. It runs nothing.',
+  inputSchema: { type: 'object', additionalProperties: false, properties: {
+    filter: { type: 'string', maxLength: 200, description: 'Only commands that contain this text.' },
+    limit: { type: 'integer', minimum: 1, maximum: 10, description: 'How many commands, newest first. 3 by default.' } } }
+}, {
   name: 'list_agents',
   description: 'List the accounts that can run other agents, with their usage, models and effort levels. Call it before propose_task, and before ' +
     'you run the codex CLI from a shell. To use a Codex account in a shell, put its `shell` value before the command, and pass the model and ' +
@@ -46,6 +60,8 @@ export interface Team {
   read(id: string): string | { error: string }
   /** The problems that VS Code shows for the project, as text. */
   problems(path?: string): string
+  openFiles(): string
+  terminals(filter?: string, limit?: number): string
 }
 export interface ProposalSource extends Team {
   active(sessionId: string): boolean
@@ -59,6 +75,13 @@ export function proposals(provider: McpOverAcpProvider, ctx: ClientContext, sour
     if (name === 'get_problems') {
       const path = value && typeof value === 'object' && 'path' in value ? value.path : undefined
       return path === undefined || (typeof path === 'string' && path.length <= 4096) ? { text: source.problems(path) } : { text: 'Invalid path.', isError: true }
+    }
+    if (name === 'get_open_files') return { text: source.openFiles() }
+    if (name === 'get_terminal_commands') {
+      const { filter, limit } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+      return (filter === undefined || (typeof filter === 'string' && filter.length <= 200)) &&
+        (limit === undefined || (Number.isInteger(limit) && Number(limit) >= 1 && Number(limit) <= 10))
+        ? { text: source.terminals(filter, limit as number | undefined) } : { text: 'Invalid filter or limit.', isError: true }
     }
     if (name === 'read_task') {
       const id = value && typeof value === 'object' && 'id' in value ? value.id : undefined
