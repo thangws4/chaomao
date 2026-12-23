@@ -8,6 +8,8 @@ import { record } from './agents/common'
 const severities = ['error', 'warning', 'information', 'hint']
 export const code = ({ code }: Diagnostic) => typeof code === 'object' ? code.value : code
 const local = (uri: Uri) => ['file', 'vscode-remote'].includes(uri.scheme)
+// Windows ignores case, and a CLI can write other separators than VS Code.
+const same = (a: string, b: string) => !relative(a, b)
 const name = (cwd: string, file: string) => relative(cwd, file).split(sep).join('/')
 
 function diagnostics(cwd: string) {
@@ -70,7 +72,7 @@ export class EditorSync {
   }
 
   private async save(path: string) {
-    const document = workspace.textDocuments.find(d => d.isDirty && local(d.uri) && viaFolder(this.cwd, d.uri.fsPath) === path)
+    const document = workspace.textDocuments.find(d => d.isDirty && local(d.uri) && same(viaFolder(this.cwd, d.uri.fsPath), path))
     if (!document) return
     // Saving can wait for a formatter, or for the user if the file on the disk is newer.
     const saved = enabled('autosave') && await Promise.race([saveOnce(document), sleep(3000, false, { ref: false })]).then(done => done, () => false)
@@ -78,7 +80,7 @@ export class EditorSync {
   }
 
   private list(path: string) {
-    return diagnostics(this.cwd).filter(d => d.file === path).flatMap(d => d.list).filter(d => d.severity < 2)
+    return diagnostics(this.cwd).filter(d => same(d.file, path)).flatMap(d => d.list).filter(d => d.severity < 2)
       // Lines move with an edit, so they do not tell which problem is new.
       .map(d => ({ d, key: [d.severity, d.source, code(d), d.message].join('\0') }))
   }
@@ -92,7 +94,7 @@ export class EditorSync {
   private async added(path: string) {
     if (!enabled('reportProblems')) return
     // Most language servers check only open files.
-    if (workspace.textDocuments.some(d => local(d.uri) && viaFolder(this.cwd, d.uri.fsPath) === path)) await this.checked(path)
+    if (workspace.textDocuments.some(d => local(d.uri) && same(viaFolder(this.cwd, d.uri.fsPath), path))) await this.checked(path)
     const rows: string[] = []
     // A slow check of an earlier edit can be over by now.
     for (const [file, entry] of this.known) {
@@ -117,7 +119,7 @@ export class EditorSync {
       const done = () => { listener.dispose(); resolve() }
       let timer = setTimeout(done, maxWait)
       const listener = languages.onDidChangeDiagnostics(({ uris }) => {
-        if (!uris.some(uri => viaFolder(this.cwd, uri.fsPath) === path)) return
+        if (!uris.some(uri => same(viaFolder(this.cwd, uri.fsPath), path))) return
         clearTimeout(timer)
         timer = setTimeout(done, Math.max(0, Math.min(quiet, end - Date.now())))
       })

@@ -39,6 +39,9 @@ it('lưu đúng file mà Claude sắp đọc, và báo khi file trên đĩa vẫ
   const sync = new EditorSync(cwd)
   expect(await sync.tool({ event: 'before', edits: false, path })).toEqual({ context: undefined })
   expect(save).toHaveBeenCalledOnce()
+  save.mockClear()
+  await sync.tool({ event: 'before', path: cwd + '/src/../a.ts' })
+  expect(save).toHaveBeenCalledOnce()
   // Two tools at once wait for the same save.
   save.mockClear()
   expect(await Promise.all([1, 2].map(() => sync.tool({ event: 'before', path })))).toEqual([{ context: undefined }, { context: undefined }])

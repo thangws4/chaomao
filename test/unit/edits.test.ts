@@ -49,7 +49,7 @@ it('đọc và ghi bản người dùng đã sửa, giữ CRLF và không ghi ra
     .toEqual([{ path: 'a.txt', before: 'one\n2\n', after: '1\nII\n' }])
   const other = await folder()
   await writeFile(join(other, 'secret.txt'), 'x')
-  if (process.platform !== 'win32') await symlink(other, join(cwd, 'link'))
+  await symlink(other, join(cwd, 'link'), 'junction')
   for (const path of [join(other, 'secret.txt'), '../new.txt', 'link/new.txt', 'link/secret.txt', 'link']) {
     expect(await proposedEdits([{ path, oldText: '', newText: 'y' }], false, cwd, [cwd])).toBeUndefined()
   }
