@@ -59,7 +59,7 @@ export class ChatUi {
 
   /** The file that the user looks at, with the selected lines. */
   openFile(cwd: string): FileAttachment | undefined {
-    if (!workspace.getConfiguration('agentAccounts.chat').get('attachOpenFile', true)) return
+    if (!workspace.getConfiguration('agentAccounts.chat').get('attachOpenFile', false)) return
     const editor = this.currentEditor(cwd)
     const place = editor && this.place(cwd, editor.document.uri, editor.selection.isEmpty ? undefined : editor.selection)
     return place && { ...place, open: true }

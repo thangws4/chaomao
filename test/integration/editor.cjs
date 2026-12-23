@@ -20,8 +20,10 @@ exports.run = async ({ until, command, interact }) => {
   await command('workbench.action.closeAllEditors')
   await ui(ready)
 
-  // The open file follows the editor. Alt+K attaches the lines.
+  // The open file stays out of the message until the user turns the setting on. Alt+K attaches the lines.
   const sample = await vscode.window.showTextDocument(vscode.Uri.file(work('sample.txt')), vscode.ViewColumn.One)
+  await ui(['check', '!document.querySelector(".open-file")', 'The open file is shown without the setting'])
+  await vscode.workspace.getConfiguration('agentAccounts.chat').update('attachOpenFile', true, true)
   await ui(['check', 'document.querySelector(".open-file")?.textContent === "sample.txt"', 'The open file is not shown'])
   sample.selection = new vscode.Selection(1, 0, 1, 6)
   await ui(['check', 'document.querySelector(".open-file")?.textContent.startsWith("sample.txt:2")', 'The selected line is not shown'],

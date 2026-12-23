@@ -886,6 +886,7 @@ export class ChatView implements WebviewViewProvider {
     web.options = { enableScripts: true, localResourceRoots: [dist] }
     const settings = workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('agentAccounts.chat.enterToSend')) this.ui.settings(this.where)
+      if (event.affectsConfiguration('agentAccounts.chat.attachOpenFile')) this.editorChanged()
     })
     const focus = window.onDidChangeWindowState(() => this.queue.schedule())
     const listener = web.onDidReceiveMessage((m: unknown) => {

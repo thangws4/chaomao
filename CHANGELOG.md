@@ -2,6 +2,10 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.16.3
+
+- The chat no longer adds the file that is open in the editor to your messages, and its chip above the message box is gone. To get it back, turn on `agentAccounts.chat.attachOpenFile`. **Alt+K** and **@** still attach a file when you want it.
+
 ## 0.16.2
 
 - Fixed: after Claude shortened a long conversation, the reopened chat showed its internal summary as a message from you. It is now a **Compact conversation** step, and you can open it to read the summary.

@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Chaomao",
   "description": "%description%",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "publisher": "dtcode-dev",
   "icon": "media/icon.png",
   "license": "MIT",
@@ -362,7 +362,7 @@
         },
         "agentAccounts.chat.attachOpenFile": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "%attachOpenFile%"
         },
         "agentAccounts.chat.showFixActions": {

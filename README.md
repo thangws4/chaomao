@@ -20,7 +20,7 @@ Chaomao runs the official command-line tools that you install and sign in to you
 - **Subagents on other accounts.** The main agent can hand tasks to another account, model or effort level. Follow them all in the **Agent map**.
 - **Plan review.** Claude's plans open in an editor tab. Select text to comment, then accept the plan or send your comments back.
 - **Edit before you approve.** Open a proposed change as a diff, change it or take back single parts, and then allow your version.
-- **From the editor to the chat.** Send a problem, a failed test, a notebook cell or merge conflicts to the agent. Your message names the open file and the selected lines.
+- **From the editor to the chat.** Send a problem, a failed test, a notebook cell or merge conflicts to the agent.
 - **See every change.** Steps show a diff for each changed file, also when the agent used a shell command in a Git repository. The **Chaomao** section of the Explorer lists the changes of the open conversations by request, with the reason that the agent gave.
 - **See who is working.** In the **Chaomao** section of the Explorer, one bird flies for each running agent, in the color of its provider.
 - **Clear approvals.** Permission cards show the full command or change before it runs.
@@ -46,7 +46,6 @@ Requires VS Code 1.106 or later. Chaomao is developed and tested on Linux x64. W
 | Open chat with an account | Select its name in the sidebar, or press **Ctrl+Esc** (**Cmd+Esc** on macOS) |
 | Open the original CLI | Select ▶ next to the account |
 | Attach the selected lines to the message | **Alt+K** |
-| Leave the open file out of the message | Select its chip above the message box |
 | Change an edit before you allow it | **Edit in the editor** on the permission card |
 | Let an agent fix a problem | Light bulb menu → **Fix with…** |
 | Move the chat to an editor tab or a window | **⋯ → Open Chat in Editor Tab** or **Open Chat in New Window** |
@@ -128,7 +127,7 @@ All settings start with `agentAccounts.`, the earlier name of this extension.
 |---|---|---|
 | `defaultOpenMode` | `chat` | Open `chat` or `terminal` when you select an account name or press Ctrl/Cmd+Esc |
 | `chat.enterToSend` | `true` | Send with Enter. When off, use Ctrl/Cmd+Enter |
-| `chat.attachOpenFile` | `true` | Name the open file and the selected lines in your message. The agent gets the path, not the content |
+| `chat.attachOpenFile` | `false` | Name the open file and the selected lines in your message. The agent gets the path, not the content |
 | `chat.showFixActions` | `true` | Show **Fix with…** in the light bulb menu |
 | `chat.notifications` | `true` | Tell you when an agent needs an answer or finishes while the chat is hidden |
 | `chat.logTraffic` | `false` | Log the names of chat operations, without content |
