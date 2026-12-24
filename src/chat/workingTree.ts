@@ -6,18 +6,21 @@ import type { ToolDiff } from './model'
 
 const fileLimit = 256 * 1024
 const entryLimit = 300
-const diffLimit = 30
+export const diffLimit = 30
 
 /** A file that differs from the last commit. `text` is missing for binary and large files. */
-interface Entry { stamp: string; text?: string; added: boolean }
+interface Entry { stamp: string; text?: string; time?: number; added: boolean }
+/** `time` says when the file changed. A deleted file has none. */
+export type FileChange = ToolDiff & { time?: number }
 
 async function read(path: string) {
   const info = await lstat(path).catch(() => undefined)
-  if (!info) return { stamp: 'gone', text: '' }
+  if (!info) return { stamp: 'gone', text: '', time: undefined }
   if (!info.isFile()) return
   const stamp = [info.mtimeMs, info.size, info.ino].join(':')
   const data = info.size <= fileLimit ? await readFile(path) : undefined
-  return { stamp, text: !data || data.includes(0) ? undefined : data.toString() }
+  // Unlike the time of the content, this one is also new for a file that was copied or moved here.
+  return { stamp, time: info.ctimeMs, text: !data || data.includes(0) ? undefined : data.toString() }
 }
 
 async function git(cwd: string, args: string[], input?: string) {
@@ -70,14 +73,15 @@ export async function settledEdits<T extends ToolDiff>(cwd: string, edits: T[]):
 export class WorkingTree {
   private last?: Map<string, Entry>
   private root?: string
-  private off = false
+  /** Git gave no answer, so there are no changes any more. */
+  off = false
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly cwd: string) {}
 
   /** The files that changed since the previous call. The first call only remembers the current state. */
-  changes(): Promise<ToolDiff[]> {
-    const result = this.queue.then(() => this.off ? [] : this.compare()).catch((): ToolDiff[] => {
+  changes(): Promise<FileChange[]> {
+    const result = this.queue.then(() => this.off ? [] : this.compare()).catch((): FileChange[] => {
       // Not a repository, no Git, or a repository that is too slow to ask after each command.
       this.off = true
       this.last = undefined
@@ -113,16 +117,16 @@ export class WorkingTree {
     const before = this.last, after = this.last = await this.status()
     if (!before || !after) return []
     const folder = await realFolder(this.cwd)
-    const result: ToolDiff[] = []
+    const result: FileChange[] = []
     for (const path of new Set([...before.keys(), ...after.keys()])) {
       const old = before.get(path), now = after.get(path)
       if (old?.stamp === now?.stamp || !inside(folder, path)) continue
       let oldText = old ? old.text : now!.added ? '' : await this.committed(path)
       // A file that left the list was committed, restored or removed.
-      const newText = now ? now.text : (await read(path))?.text
+      const current = now ?? await read(path), newText = current?.text
       if (oldText === undefined || newText === undefined) continue
       if (newText.includes('\r\n') && !oldText.includes('\r\n')) oldText = oldText.replaceAll('\n', '\r\n')
-      if (oldText !== newText) result.push({ path: join(this.cwd, relative(folder, path)), oldText, newText })
+      if (oldText !== newText) result.push({ path: join(this.cwd, relative(folder, path)), oldText, newText, time: current?.time })
       if (result.length === diffLimit) break
     }
     return result

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { Session } from '../../src/chat/session'
+import { SharedTree } from '../../src/chat/sharedTree'
 import { settledEdits, WorkingTree } from '../../src/chat/workingTree'
 import { home } from './helpers'
 
@@ -98,6 +99,93 @@ it('shows what a command of the agent changed, but not twice for an edit tool', 
     expect(s.model.diffs.get(last.diffId)).toMatchObject({ oldText: '<h1>Hello</h1>\n<p>Text</p>\n', newText: '<h1>Hello</h1>\n<p>New</p>\n' })
     expect(last.preview?.lines).toContainEqual({ kind: 'add', line: 2, text: '<p>New</p>' })
   } finally { await s.dispose() }
+})
+
+it('keeps the changes of two sessions apart that work in the same folder', { timeout: 20_000 }, async () => {
+  const { cwd } = repository()
+  const sessions = [0, 1].map(() => new Session(cwd, vi.fn(), vi.fn()))
+  for (const s of sessions) s.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {} }))
+  try {
+    for (const s of sessions) await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 5000 })
+    await Promise.all([sessions[0].prompt('claude-slow-shell'), sessions[1].prompt('claude-other-shell')])
+    const found = () => sessions.map(s => s.model.items.flatMap(i => i.kind === 'tool' ? i.diffs?.map(d => i.title + ': ' + d.path.slice(cwd.length + 1)) ?? [] : []))
+    await vi.waitFor(() => expect(found()).toEqual([['npm run generate: generated.txt'],
+      ['Write edited.txt: edited.txt', 'echo > shell.txt: shell.txt']]), { timeout: 3000 })
+  } finally { await Promise.all(sessions.map(s => s.dispose())) }
+})
+
+it('gives a change only to a command that can have made it', async () => {
+  const { cwd, write } = repository(), a = {}, b = {}
+  const tree = SharedTree.of(cwd)
+  expect(SharedTree.of(cwd)).toBe(tree)
+  const run = (owner: object, command: string, waits = false) => Object.assign(tree.begin(owner, waits), { command })
+  const done = async (work: ReturnType<typeof run>) => Object.keys(names(cwd, await tree.finish(work))).sort()
+  // Longer than the allowed delay of a report.
+  const pause = () => new Promise(resolve => setTimeout(resolve, 260))
+  tree.enter(a)
+  // Alone, a command also gets what an earlier one wrote in the background.
+  await done(run(a, 'true'))
+  write('background.txt', '1')
+  await pause()
+  expect(await done(run(a, 'ls'))).toEqual(['background.txt'])
+
+  // Two commands at once: only the name of the file can tell whose it is.
+  tree.enter(b)
+  const first = run(a, 'node one.js'), second = run(b, 'touch named.txt')
+  write('named.txt', '1')
+  write('unknown.txt', '1')
+  expect(await done(first)).toEqual([])
+  expect(await done(second)).toEqual(['named.txt'])
+
+  // A command that waits for the user writes nothing.
+  const waiting = run(a, 'rm -r x', true), other = run(b, 'node two.js')
+  write('two.txt', '1')
+  expect(await done(other)).toEqual(['two.txt'])
+  tree.resume(waiting)
+  write('three.txt', '1')
+  expect(await done(waiting)).toEqual(['three.txt'])
+
+  // An edit tool reports its own change, also while a command of the other session ends.
+  const edit = Object.assign(tree.begin(b), { paths: [join(cwd, 'edited.txt')] }), beside = run(a, 'node three.js')
+  write('edited.txt', '1')
+  write('beside.txt', '1')
+  expect(await done(beside)).toEqual(['beside.txt'])
+  expect(await tree.finish(edit)).toEqual([])
+
+  // What a stopped turn leaves behind does not go to the next command of the other session.
+  run(b, 'node four.js')
+  write('stopped.txt', '1')
+  tree.leave(b)
+  await pause()
+  expect(await done(run(a, 'ls'))).toEqual([])
+})
+
+it('gives a change to its command also when the clock is a little behind the time of the file', async () => {
+  const { cwd, write } = repository(), a = {}, b = {}, tree = SharedTree.of(cwd), now = Date.now.bind(Date)
+  // Windows moves its clock in steps of up to 16 ms.
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() - 16)
+  try {
+    tree.enter(a)
+    tree.enter(b)
+    await tree.finish(tree.begin(b))
+    const work = Object.assign(tree.begin(a), { command: 'node one.js' })
+    write('one.txt', '1')
+    expect(names(cwd, await tree.finish(work))).toEqual({ 'one.txt': ['', '1'] })
+  } finally { clock.mockRestore() }
+})
+
+it('joins the changes that a long command makes to one file', async () => {
+  const { cwd, write } = repository(), a = {}, b = {}, tree = SharedTree.of(cwd)
+  tree.enter(a)
+  tree.enter(b)
+  await tree.finish(tree.begin(b))
+  const long = Object.assign(tree.begin(a), { command: 'node build.js' })
+  for (const text of ['1\n', '1\n2\n']) {
+    write('log.txt', text)
+    // Each edit of the other session looks at the folder.
+    await tree.finish(Object.assign(tree.begin(b), { paths: [join(cwd, 'other.txt')] }))
+  }
+  expect(names(cwd, await tree.finish(long))).toEqual({ 'log.txt': ['', '1\n2\n'] })
 })
 
 it('finds the edits that are committed or gone, also when the file has newer changes', async () => {
