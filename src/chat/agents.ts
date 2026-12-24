@@ -69,6 +69,10 @@ export interface LaunchSpec {
   forkAfter?(messageId: string): Record<string, unknown>
   /** Restores the files that the agent edited since a message. Without `apply`, it only lists them. Returns nothing if no copy exists. */
   rewind?(session: string, message: string, cwd: string, apply: boolean): Promise<string[] | undefined>
+  /** The task that goes on in the background after the call of a command has ended. `tasks` has it. */
+  backgroundTask?(update: SessionUpdate): string | undefined
+  /** Whether a tool that is neither a command nor an edit tool can write files, for example one of an MCP server. */
+  mayWrite?(update: SessionUpdate): boolean
   /** The input of a tool that writes a file as the user has edited it. Without it, the extension writes the file. */
   editInput?(input: unknown, edit: FileEdit): Record<string, unknown> | undefined
   autoModeFallback?: { modes: readonly string[]; isNotice(update: SessionUpdate): boolean }

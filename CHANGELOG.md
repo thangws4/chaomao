@@ -2,6 +2,14 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.6
+
+- **AI Diff** has a new group, **Not clear which conversation**. It shows the changes that commands of two conversations can have made at the same time, with both commands. Before, these changes were left out.
+- Changes that Claude's commands make in the background now go to the command that made them, also after the end of the turn.
+- Changes that a tool of an MCP server or a notebook edit makes for Claude now go to that tool. Before, they went to the next command.
+- Fixed: files that you saved in the editor, or that another program wrote between two commands, were shown as changes of the next command.
+- Fixed: two conversations in folders inside each other still mixed their changes.
+
 ## 0.17.5
 
 - Fixed: when two conversations worked in the same folder at the same time, **AI Diff** and the chat showed files that one agent changed also under a shell command of the other. A change now goes to the command that ran when the file was written. If commands of two conversations ran at that moment and neither names the file, it is shown under neither of them.

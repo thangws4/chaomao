@@ -11,6 +11,7 @@ import { Changes } from './chat/changes'
 import { LiveUsage } from './chat/liveUsage'
 import { viewerScheme } from './chat/ui/viewer'
 import { editorActions, installCommand, offerInstall } from './chat/editorActions'
+import { SharedTree } from './chat/sharedTree'
 import { ChatView, chatPanelId, chatViewId } from './chat/view'
 import { accountCommands } from './accountCommands'
 import { createProviders } from './providers'
@@ -349,7 +350,10 @@ async function activateTrusted(context: vscode.ExtensionContext) {
     ...editorActions(chat),
     window.onDidChangeActiveTextEditor(() => chat.editorChanged()),
     window.onDidChangeTextEditorSelection(() => chat.editorChanged()),
-    workspace.onDidSaveTextDocument(() => chat.editorChanged()),
+    workspace.onDidSaveTextDocument(({ uri }) => {
+      if (['file', 'vscode-remote'].includes(uri.scheme)) SharedTree.saved(uri.fsPath)
+      chat.editorChanged()
+    }),
     commands.registerCommand('agentAccounts.chat.sendSelection', () => chat.sendSelection()),
     ...([['previousChange', -1], ['nextChange', 1]] as const).map(([name, by]) =>
       commands.registerCommand('agentAccounts.' + name, (uri = window.activeTextEditor?.document.uri) =>

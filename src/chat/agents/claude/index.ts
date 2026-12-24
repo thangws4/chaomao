@@ -92,6 +92,14 @@ export const claude: Agent = (cli, bundle, env) => {
       return children.isAgent(u) ? null : undefined
     },
     tasks: () => turns.tasks(),
+    backgroundTask(u) {
+      const meta = u._meta?.claudeCode, response = record(meta) && meta.toolResponse
+      return record(response) && typeof response.backgroundTaskId === 'string' ? response.backgroundTaskId : undefined
+    },
+    mayWrite(u) {
+      const meta = u._meta?.claudeCode, name = record(meta) && meta.toolName
+      return typeof name === 'string' && (name === 'NotebookEdit' || (name.startsWith('mcp__') && !name.startsWith('mcp__agent_accounts__')))
+    },
     observe(event, sink) {
       switch (event.type) {
         case 'notification':

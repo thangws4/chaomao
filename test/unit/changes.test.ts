@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import type { Uri, WebviewView } from 'vscode'
 import { Changes, reason, type ChangesMessage } from '../../src/chat/changes'
 import type { Segment } from '../../src/chat/conversation'
+import type { Unclear } from '../../src/chat/sharedTree'
 import { Transcript } from '../../src/chat/model'
 import type { ProviderId } from '../../src/core/types'
 import { home } from './helpers'
@@ -19,7 +20,7 @@ const cwd = join('/', 'work')
 function part(id: string, provider: ProviderId = 'claude', title?: string) {
   const model = new Transcript(vi.fn())
   const say = (sessionUpdate: 'user_message_chunk' | 'agent_message_chunk', text: string) => model.update({ sessionUpdate, content: { type: 'text', text } })
-  const session = { cwd, model, running: false, lifetime: new AbortController(), tasks: () => [] }
+  const session = { cwd, model, running: false, unclear: [] as Unclear[], lifetime: new AbortController(), tasks: () => [] }
   let call = 0
   return {
     session,
@@ -161,6 +162,27 @@ it('drops a request after its commit, and shows it again if the commit is undone
   git('reset', '-q', '--soft', 'HEAD~1')
   await changes.check()
   expect(last().groups.map(g => g.title)).toEqual(['First'])
+})
+
+it('puts changes that can be from two conversations in a group of their own, once', () => {
+  const { changes, host, last, open, send } = view(), a = part('a'), b = part('b', 'codex')
+  a.user('First')
+  a.edit('a.ts', 'b\n')
+  const change = (name: string): Unclear => ({ id: name, path: join(cwd, name), oldText: '', newText: 'x\n', added: 1, removed: 0, commands: ['npm run\n gen', 'node b.js'] })
+  const shared = change('src/gen.ts')
+  a.session.unclear = [shared]
+  // A folder around this one reports the same change with an ID of its own.
+  b.session.unclear = [shared, { ...shared, id: 'again' }, change('other.ts')]
+  changes.update([a.value, b.value])
+  expect(last().groups).toMatchObject([{ title: 'First' }, { key: 'unclear', title: 'Not clear which conversation', files: '2 files',
+    steps: [{ note: 'npm run gen · node b.js', edits: [{ name: 'gen.ts', folder: 'src', added: 1 }, { name: 'other.ts', folder: '' }] }] }])
+  expect(host.description).toBe('AI Diff +3 −1')
+  send('unclear/src/gen.ts')
+  expect(open).toHaveBeenLastCalledWith({ unclear: shared }, ' (2/3)')
+  changes.step({ unclear: shared }, 1)
+  expect(open).toHaveBeenLastCalledWith({ unclear: b.session.unclear[2] }, ' (3/3)')
+  changes.step({ unclear: shared }, -1)
+  expect(open).toHaveBeenLastCalledWith({ session: a.value.session, id: '1', index: 0 }, ' (1/3)')
 })
 
 it('takes the reason from the last paragraph and skips code', () => {

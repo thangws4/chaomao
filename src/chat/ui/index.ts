@@ -67,6 +67,7 @@ export class ChatUi {
   }
 
   async openDiff(edit: Edit, position?: string) {
+    if ('unclear' in edit) return this.diffs.open(edit.unclear, edit, position)
     const { session, id, index } = edit
     const item = session.model.items[Number(id)]
     if (item?.kind !== 'tool') return
