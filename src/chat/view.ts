@@ -99,7 +99,7 @@ export class ChatView implements WebviewViewProvider {
   private disposed = false
 
   constructor(private readonly context: ExtensionContext, private readonly accounts: () => Account[],
-    private readonly providers: ReadonlyMap<ProviderId, ProviderAdapter>, private readonly trace: (line: string) => void,
+    private readonly providers: ReadonlyMap<ProviderId, ProviderAdapter>, private readonly trace: (line: string, always?: boolean) => void,
     private readonly terminal: (id: string, resume?: Resume) => void,
     private readonly report: (id: string, usage: TabUsage) => void,
     private readonly usage: (id: string) => UsageSnapshot | undefined) {
@@ -446,7 +446,7 @@ export class ChatView implements WebviewViewProvider {
         waiting = !waiting
         if (waiting && !this.looking(c)) this.attention.notify(c, part, l10n.t('{0} needs your answer.', this.name(part)))
       }
-    }, this.trace, value => {
+    }, (line, always) => this.trace(always ? account.provider + ' ' + line : line, always), value => {
       if (this.valid(c, part) && role !== 'archive') this.report(account.id, value)
     }, () => this.ended(c, part), role === 'parent' ? {
       agents: () => this.team(c),
@@ -1002,7 +1002,7 @@ export class ChatView implements WebviewViewProvider {
         if (!this.panel) void commands.executeCommand('workbench.action.toggleMaximizedAuxiliaryBar')
         return
       }
-      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'openImage' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
+      if (m.type === 'openDiff' || m.type === 'openOutput' || m.type === 'openImage' || m.type === 'openAttachment' || m.type === 'link' || m.type === 'paths' || m.type === 'copy' || m.type === 'insert') {
         return void this.ui.receive(m, session)
       }
       if (!this.valid(c, part) || (!primary && !job)) return
@@ -1046,6 +1046,9 @@ export class ChatView implements WebviewViewProvider {
         case 'switch': return
         case 'unqueue': return void session.unqueue(m.id, m.now)
         case 'continue': return this.followUps.schedule(c, m.on)
+        case 'nudge':
+          this.followUps.reset(c)
+          return void session.nudge()
         case 'report':
           c.report = m.on
           if (!m.on) c.results = []

@@ -164,6 +164,31 @@ export async function run({ contexts, evaluate, until }) {
   assert.ok(await run('!document.querySelector("article img, article a, article script, .code b")'), 'HTML không an toàn')
   assert.equal(await run('document.querySelector(".code pre").textContent'), 'const html = "<b>&";\n', 'Nội dung mã bị đổi')
   assert.ok(await run(`[...document.querySelectorAll(".markdown .link")].some(a => a.title === '"sample.txt":2')`), 'Sai liên kết dòng')
+  // A file outside the folder opens after a question that shows its real place. A second click does not ask again.
+  await prompt('ui-outside')
+  const outside = '[...document.querySelectorAll("main article:last-child code .link")]'
+  await check(outside + '.length === 1 && ' + outside + '[0].textContent.endsWith("/outside.txt")', 'Only the outside file that exists must be a link')
+  const front = 'document.querySelector(".tab.active")?.textContent.includes("outside.txt")'
+  const open = () => run(outside + '[0].click()')
+  const answer = name => evaluate(`[...document.querySelectorAll(".monaco-dialog-box .monaco-button")].find(b => b.textContent === "${name}").click()`)
+  await open()
+  await until('document.querySelector(".monaco-dialog-box")?.innerText.includes("/outside.txt")', 'The question does not show the file')
+  await answer('Cancel')
+  await until('!document.querySelector(".monaco-dialog-box")', 'The question stays')
+  assert.ok(!await evaluate(front), 'The file opened without permission')
+  await open()
+  await until('!!document.querySelector(".monaco-dialog-box")', 'A refused file must ask again')
+  await answer('Open')
+  await until(front, 'The outside file did not open')
+  // Both files share the preview tab, so the link brings back the file that takes the inserted code later.
+  const back = async () => {
+    await run(`[...document.querySelectorAll(".markdown .link")].find(a => a.title === '"sample.txt":2').click()`)
+    await until('document.querySelector(".tab.active")?.textContent.includes("sample.txt")', 'The file did not come back to the front')
+  }
+  await back()
+  await open()
+  await until(front, 'The outside file did not open again')
+  await back()
   await run(`(() => {
     const list = document.querySelector('main')
     list.scrollTop = 0

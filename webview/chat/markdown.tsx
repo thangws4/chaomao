@@ -78,7 +78,7 @@ function ask(tab: string, name: string, show: () => void) {
   }
 }
 
-const mayBeFile = (text: string) => text.length <= 512 && !/[\s"'`<>|*?:;,]/.test(text) &&
+const mayBeFile = (text: string) => text.length <= 512 && !/[\s"'`<>|*?:;,]/.test(text.replace(/^[a-z]:(?=[\\/])/i, '')) &&
   (/[^/.]/.test(text) && (/.\/./.test(text) || /\.[\w-]{1,16}$/.test(text)) || /^[A-Z]\w+$/.test(text))
 
 function FileName({ tab, name }: { tab: string; name: string }) {

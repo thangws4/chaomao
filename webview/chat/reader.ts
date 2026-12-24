@@ -6,6 +6,8 @@ export type Step = Item<'tool' | 'thinking'>
 export const busy = (status: Status) => status === 'running' || status === 'permission' || status === 'stopping'
 export const activeStep = (s: Step) => s.kind === 'thinking' ? s.streaming : s.status === 'pending' || s.status === 'in_progress'
 
+const working = (item: Item<'subagent'>) => ['pending', 'running', 'requires_action'].includes(item.state)
+
 // Agents often start a thought with a Markdown heading. Its first line is enough for a closed row.
 export const thoughtSummary = (text: string) =>
   text.trimStart().slice(0, 200).split('\n', 1)[0].replace(/^#+ |[*`]/g, '').trim()
@@ -76,10 +78,23 @@ export class Clocks {
       if (item.kind === 'user') break
       if ((item.kind === 'tool' || item.kind === 'thinking') && activeStep(item)) return false
       if (item.kind === 'assistant' && item.streaming) return false
-      if (item.kind === 'subagent' && ['pending', 'running', 'requires_action'].includes(item.state)) return false
+      if (item.kind === 'subagent' && working(item)) return false
     }
     return true
   }
+
+  /** Nothing came for two minutes. A thought that has stopped growing counts too, but a command or a subagent can take its time. */
+  stalled(items: ChatItem[], now = performance.now()) {
+    if (!this.running || now - this.changed < 120_000) return false
+    for (let i = items.length - 1; i >= 0 && items[i].kind !== 'user'; i--) {
+      const item = items[i]
+      if (item.kind === 'tool' && activeStep(item) || item.kind === 'subagent' && working(item)) return false
+    }
+    return true
+  }
+
+  /** The CLI reported something that is not in the list. */
+  heard(now = performance.now()) { this.changed = now }
 
   elapsed(steps: ChatItem[], now = performance.now()) {
     const first = this.times.get(steps[0]?.id)

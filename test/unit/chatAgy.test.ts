@@ -11,7 +11,7 @@ import { canResume } from '../../src/core/terminalManager'
 vi.mock('vscode', () => ({ l10n: { t: (s: string, value: string) => s.replace('{0}', value) } }))
 
 const spec = () => agents.antigravity('', '', {})
-const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), usage: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn() })
+const sink = (): AgentSink => ({ header: vi.fn(), login: vi.fn(), fail: vi.fn(), log: vi.fn(), usage: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn() })
 
 async function withAgent(run: (session: Session) => Promise<void>, load?: string) {
   const session = new Session(home, vi.fn(), vi.fn())

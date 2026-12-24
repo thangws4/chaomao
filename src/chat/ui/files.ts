@@ -29,7 +29,7 @@ export async function prepare(cwd: string, values: Attachment[], image: boolean,
       const { range } = value
       if (range) url.hash = 'L' + range.start + '-L' + range.end
       const name = value.path + lines(range)
-      labels.push({ type: 'file', name })
+      labels.push({ type: 'file', name, ...(value.key && { key: value.key }) })
       blocks.push({ type: 'resource_link', uri: url.href, name })
     }
   }

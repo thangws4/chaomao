@@ -75,6 +75,8 @@ export type UiMessage =
   | { type: 'paths'; tab: string; paths: string[] }
   | { type: 'openDiff'; tab: string; id: string; index: number }
   | { type: 'openPlan' | 'openOutput'; tab: string; id: string }
+  /** Opens a file outside the project that the user attached. */
+  | { type: 'openAttachment'; tab: string; key: string }
   /** Shows a picture of the page in an editor tab. */
   | { type: 'openImage'; tab: string; src: string; label: string }
   | { type: 'bookmark'; tab: string; id: string; on: boolean }
@@ -118,6 +120,7 @@ export function validateUi(m: Record<string, unknown>, count: number) {
       m.paths.every(p => typeof p === 'string' && !!p && p.length <= 512 && !/[\p{Cc}"]/u.test(p))
     case 'openDiff': return count === 4 && item(m.id) && index(m.index)
     case 'openPlan': case 'openOutput': return count === 3 && item(m.id)
+    case 'openAttachment': return count === 3 && key(m.key)
     case 'openImage': return count === 4 && typeof m.label === 'string' && m.label.length <= 4096 && typeof m.src === 'string' &&
       m.src.length <= 7_100_000 && /^data:image\/(?:(?:png|jpeg|webp|gif);base64|svg\+xml;charset=utf-8),/.test(m.src)
     case 'bookmark': return count === 4 && item(m.id) && typeof m.on === 'boolean'

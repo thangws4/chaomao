@@ -10,8 +10,8 @@ export const outputLimit = 20 * 1024
 
 /** The hint about the open file that `prepare` adds. A loaded conversation shows only what the user wrote. */
 const openNote = /\n\n\(In my editor, may not be related: "(?:[^"\\]|\\.)*"(?:, lines \d+-\d+ selected)?\)$/
-/** `open`: the file was only open in the editor. */
-export type AttachmentLabel = { type: 'file' | 'image'; name: string; open?: true }
+/** `open`: the file was only open in the editor. `key`: a file outside the project that the user picked. */
+export type AttachmentLabel = { type: 'file' | 'image'; name: string; open?: true; key?: string }
 export type ToolDiff = { path: string; oldText: string; newText: string }
 export type SubagentState = 'pending' | 'running' | 'idle' | 'requires_action' | 'completed' | 'failed' |
   'cancelled' | 'disconnected' | 'unknown'

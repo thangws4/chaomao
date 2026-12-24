@@ -17,7 +17,7 @@ const hour = (time: number) => new Date(time).toLocaleTimeString('en', { hour: '
 
 /** What the user wrote, with the files that it names. */
 function Sent({ tab, item: { text, attachments } }: { tab: string; item: Item<'user'> }) {
-  const marks = mentions(text, attachments.flatMap(a => a.type === 'file' && !a.open ? [a.name] : []))
+  const marks = mentions(text, attachments.flatMap(a => a.type === 'file' && !a.open && !a.key ? [a.name] : []))
   const names = new Set(marks.map(m => m.name))
   return <>
     <div class="plain">{marks.map(({ start, end, name }, i) => {
@@ -25,7 +25,8 @@ function Sent({ tab, item: { text, attachments } }: { tab: string; item: Item<'u
       return <><Text tab={tab} text={text.slice(marks[i - 1]?.end ?? 0, start)}/>
         <Link tab={tab} value={'"' + path + '":' + line}><mark>{text.slice(start, end)}</mark></Link></>
     })}<Text tab={tab} text={text.slice(marks.at(-1)?.end ?? 0)}/></div>
-    {attachments.map(a => !names.has(a.name) && <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
+    {attachments.map(a => a.key ? <button class="chip" title={t.openAttached} onClick={() => send({ type: 'openAttachment', tab, key: a.key! })}><Icon name="file"/><span>{a.name}</span></button>
+      : !names.has(a.name) && <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
   </>
 }
 

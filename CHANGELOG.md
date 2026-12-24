@@ -2,6 +2,13 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.8
+
+- When Codex sends nothing for over 2 minutes and no command runs, the chat now says that the connection may be lost. **Stop and continue** stops the response and asks Codex to continue where it left off; you can also keep waiting. Codex itself notices a lost connection only after 5 minutes.
+- When Codex loses its connection and connects again, the chat shows this in the status line, and only until Codex goes on. Before, an error stayed in the conversation although nothing was wrong anymore.
+- When a command-line tool ends unexpectedly, the chat says why, for example its exit code or that the system stopped it. The log of the extension also keeps the last lines of its error output.
+- Files outside the open folder can now be opened from the chat. A complete path in a response, such as `/etc/hosts` or `~/notes/plan.md`, is a link if the file exists. The first click shows the full path and asks before it opens the file. A file that you attached from outside the folder opens with a click on its name in the sent message, until you reload the window. Before, a click on such a link only showed an error.
+
 ## 0.17.7
 
 - A file of the open folder now stays in the text of the message as `@docs/guide.md`, in color, instead of a separate chip above the text. This works for files from `@`, **+** and Alt+K. Delete the name to leave the file out. Images and files from other folders are still chips.

@@ -215,7 +215,7 @@ async function activateTrusted(context: vscode.ExtensionContext) {
   const live = new LiveUsage()
   const snapshotFor = (id: string) => live.snapshot(id, usage.get(id))
   const chat = sessions = new ChatView(context, () => store.list().filter(a => !removing.has(a.id)), providers,
-    line => { if (settings().get('chat.logTraffic', false)) log.write(line) },
+    (line, always) => { if (always || settings().get('chat.logTraffic', false)) log.write(line) },
     (id, resume) => { void run(resume ? 'openTerminal' : 'login', id, true, resume) },
     (id, value) => {
       live.report(id, value)

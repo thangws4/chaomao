@@ -18,8 +18,8 @@ export function mentions(text: string, names: Iterable<string>) {
 }
 
 /** The files that a sent message names in its text, to send the message again. */
-export function mentionedFiles(text: string, labels: { type: string; name: string; open?: true }[]): FileAttachment[] {
-  const found = new Set(mentions(text, labels.flatMap(a => a.type === 'file' && !a.open ? [a.name] : [])).map(m => m.name))
+export function mentionedFiles(text: string, labels: { type: string; name: string; open?: true; key?: string }[]): FileAttachment[] {
+  const found = new Set(mentions(text, labels.flatMap(a => a.type === 'file' && !a.open && !a.key ? [a.name] : [])).map(m => m.name))
   return [...found].map(name => {
     const [, path, start, end] = /^(.+?)(?::(\d+)(?:-(\d+))?)?$/.exec(name)!
     return { type: 'file', path, ...(start && { range: { start: Number(start), end: Number(end ?? start) } }) }

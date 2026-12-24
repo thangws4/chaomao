@@ -44,11 +44,16 @@ export function Tray({ session, current, redraw, compact }: {
   const background = current.status === 'failed' ? [] : current.header.background ?? []
   useClock(running || !!background.length)
   const time = running && duration(session.clocks.turn())
-  const silent = running && session.clocks.silent(items) && format(t.noResponse, providerNames[current.header.provider])
+  const name = providerNames[current.header.provider]
+  const silent = running && (current.header.reconnecting ? format(t.reconnecting, name) : session.clocks.silent(items) && format(t.noResponse, name))
+  // Codex notices a dead connection only after five minutes. The other CLIs have not shown this problem.
+  const stalled = running && current.header.provider === 'codex' && !current.header.background?.length && session.clocks.stalled(items)
   return <>
     <div role="status" aria-label={silent || t.status[current.status]} class={running || current.status === 'stopping' ? 'activity' : 'sr'}>
       <Icon name="loading"/>{time && <span class="time" aria-hidden="true">{time} · </span>}<span>{silent || running && task || t.status[current.status]}</span>
     </div>
+    {stalled && <div class="limit stalled" role="status"><Icon name="warning"/><span>{format(t.stalled, name)}</span>
+      <button class="nudge" title={t.nudgeHelp} onClick={() => send({ type: 'nudge', tab: current.id })}>{t.nudge}</button></div>}
     {!!background.length && <section class="dock-list background" aria-label={t.background}>
       <div class="dock-title"><b>{t.background}</b><small>{background.length}</small></div>
       <ul>{background.map(task => <li key={task.id}>

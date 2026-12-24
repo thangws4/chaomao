@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { responseImage } from '../../responseImage.mjs'
 
 export const ganttSource = `gantt
@@ -246,6 +247,11 @@ export default {
       seen.add(id)
       if (seen.size === 3) done('end_turn')
     }
+  },
+  'ui-outside': ({ update, done }) => {
+    const path = join(process.cwd(), '..', 'outside.txt')
+    update(reply('Outside: `' + path + '`, `' + path + '.missing`'))
+    done('end_turn')
   },
   'ui-markdown'({ update, done }) {
     update(reply('<img src=x onerror=alert(1)> ![ảnh](https://example.test/image) [ẩn](command:workbench.action.quit)\n' +
