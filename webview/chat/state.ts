@@ -1,4 +1,5 @@
 import { commandQuery } from '../../src/chat/commands'
+import { canMention, mentionName, mentions } from '../../src/chat/mentions'
 import type { ChatItem } from '../../src/chat/model'
 import type { Answer } from '../../src/chat/validation'
 import type { Place, PlanComment, PluginsView } from '../../src/chat/ui/protocol'
@@ -44,6 +45,8 @@ export class Conversation {
   items: ChatItem[] = []
   text = ''
   attachments: Attachment[] = []
+  /** Files that the text named before. They come back with their name, for example after cut and paste. */
+  private named: FileAttachment[] = []
   /** The file that the editor shows, and the one that the user left out. */
   open?: FileAttachment
   hidden?: string
@@ -62,6 +65,29 @@ export class Conversation {
   error: '' | 'limit' | 'tooLong' | 'invalidImage' | 'unsupported' | 'unknownCommand' | 'busyCommand' = ''
   reading = false
   announcement?: ChatItem
+
+  /** The places in the text that name an attached file. */
+  get mentions() { return mentions(this.text, this.attachments.filter(canMention).map(mentionName)) }
+
+  /** Changes the text. A file that it names is attached, and goes when its name goes. */
+  write(text: string, known: FileAttachment[] = []) {
+    const before = new Set(this.mentions.map(m => m.name))
+    const files = new Map([...this.files?.files ?? [], ...this.named, ...known, ...this.attachments.filter(canMention)].map(file => [mentionName(file), file]))
+    const after = new Set(mentions(text, files.keys()).map(m => m.name))
+    this.text = text
+    const kept = this.attachments.filter(a => !canMention(a) || !before.has(mentionName(a)) || after.has(mentionName(a)))
+    const attached = new Set(kept.filter(canMention).map(mentionName))
+    const added = [...after].filter(name => !attached.has(name)).slice(0, Math.max(0, 16 - kept.length)).map(name => files.get(name)!)
+    if (added.length || kept.length < this.attachments.length) this.attachments = [...kept, ...added]
+    this.named = [...new Map([...this.named, ...[...after].map(name => files.get(name)!)].map(file => [mentionName(file), file])).values()].slice(-50)
+  }
+
+  /** Attaches files and names those of the project at the end of the text. */
+  mention(files: Attachment[]) {
+    const known = new Set(this.mentions.map(m => m.name))
+    const names = files.filter(canMention).map(mentionName).filter(name => !known.has(name))
+    if (names.length) this.text += (this.text && !/\s$/.test(this.text) ? ' ' : '') + names.map(name => '@' + name + ' ').join('')
+  }
 
   /** Shows the page that ends at an item, or follows the newest message. */
   page(end?: number) {
@@ -209,6 +235,7 @@ export class ChatState {
           const files = (message.files ?? []).filter(file => !session.attachments.some(a => a.type === 'file' && fileName(a) === fileName(file)))
           session.attachments = [...session.attachments, ...files]
           if (session.attachments.length > 16) session.error = 'limit'
+          session.mention(message.files ?? [])
           break
         }
         case 'editor': session.open = message.file; break
@@ -220,6 +247,7 @@ export class ChatState {
           if (message.remind) session.remind = true
           // Keep everything, also above the limits. The user decides what to remove.
           session.attachments = session.pending ? [...session.attachments, ...attachments] : [...attachments, ...session.attachments]
+          if (!message.text) session.mention(attachments)
           session.error = session.text.length > 100000 ? 'tooLong' : session.attachments.length > 16 ? 'limit' : ''
           break
         }
@@ -227,7 +255,7 @@ export class ChatState {
           if (message.accepted && session.pending) {
             // Keep Alt+K selections received while the host was resolving files.
             session.handoff = ''
-            session.text = session.text.slice(session.pending.length).replace(/^\n/, '')
+            session.text = session.text.slice(session.pending.length).replace(/^[\n ]/, '')
             session.attachments = session.attachments.slice(session.pending.attachments)
             session.remind = false
             session.error = ''

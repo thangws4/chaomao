@@ -9,6 +9,7 @@ import { Glyph } from './glyph'
 import { Picture } from './image'
 import { Choices, Help, Picker, type Setting } from './picker'
 import { commandList, route, type LocalCommand } from '../../src/chat/commands'
+import { canMention, mentionName } from '../../src/chat/mentions'
 import { fileName, imageBytes, trigger, type Conversation } from './state'
 
 type Suggestion = { name: string; description?: string; action?: LocalCommand; file?: FileAttachment }
@@ -78,7 +79,7 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
   function change(value: string, cursor: number, suggest = true) {
     if (value.length > 100000) { session.error = 'tooLong'; refresh(); return }
     if (!value) session.remind = false
-    session.text = value
+    session.write(value)
     session.error = ''
     const match = !request && suggest && trigger(value, cursor)
     setPicker(match || undefined)
@@ -114,8 +115,8 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
   function choose(item: Suggestion, complete = false) {
     if (!picker || pending || reading || (item.file && !attach(item.file))) return
     if (item.action && (!complete || browse)) return local(item.action)
-    const prefix = text.slice(0, picker.start) + (item.file ? '' : item.name + ' ')
-    change(prefix + text.slice(picker.end), prefix.length, false)
+    const prefix = text.slice(0, picker.start) + (item.file ? '@' + mentionName(item.file) : item.name) + ' '
+    change(prefix + text.slice(picker.end).replace(/^ /, ''), prefix.length, false)
     const node = input.current!
     node.focus()
     node.value = session.text
@@ -172,6 +173,13 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
     node.value = value
     node.setSelectionRange(value.length, value.length)
   }
+  const marks = session.mentions
+  const inline = new Set(marks.map(m => m.name))
+  // With mentions, the frame scrolls instead of the text box. A long draft keeps its place when that changes.
+  const entry = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(0)
+  const scroller = () => (marks.length ? entry : input).current!
+  useLayoutEffect(() => { scroller().scrollTop = scrolled.current }, [!marks.length])
   const { open } = session
   const included = open && session.hidden !== open.path
   const known = attachments.some(a => a.type === 'file' && a.path === open?.path)
@@ -233,6 +241,7 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
           onClick={() => { session.hidden = included ? open.path : undefined; refresh() }}>
           <Icon name={included ? 'eye' : 'eye-closed'}/><span>{fileName({ ...open, path: open.path.split('/').at(-1)! })}</span></button>}
         {attachments.map((a, i) => {
+          if (canMention(a) && inline.has(mentionName(a))) return
           const label = a.type === 'file' ? fileName(a) : t.image + ' ' + (i + 1) + ' · ' + a.mimeType.slice(6)
           const remove = { 'aria-label': t.remove + ' · ' + label, disabled: pending || reading,
             onClick: () => { session.attachments = attachments.filter((_, n) => n !== i); session.error = ''; refresh() } }
@@ -245,6 +254,9 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
       </div>
       {session.remind && <small>{t.remind}</small>}
       {error && <small class="failed" role="alert">{t[error]}</small>}
+      <div ref={entry} class={'entry' + (marks.length ? ' marked' : '')} onScrollCapture={() => { scrolled.current = scroller().scrollTop }}>
+      {!!marks.length && <div class="marks" aria-hidden="true">{marks.map(({ start, end }, i) => <>
+        {text.slice(marks[i - 1]?.end ?? 0, start)}<mark>{text.slice(start, end)}</mark></>)}{text.slice(marks.at(-1)!.end)}</div>}
       <textarea ref={input} rows={1} maxLength={100000} value={text} readOnly={pending} aria-label={t.input}
         title={[enterToSend ? t.enter : t.ctrlEnter, header.image && t.paste].filter(Boolean).join(' · ')}
         aria-autocomplete="list" aria-controls={picker ? 'suggestions' : undefined}
@@ -304,6 +316,7 @@ export function Composer({ current, session, enterToSend, sync, history, redraw 
             if (!e.repeat) submit()
           }
         }}/>
+      </div>
       {suggestion && <button class="suggestion" title={t.acceptSuggestion} aria-label={t.acceptSuggestion + ' · ' + suggestion}
         onClick={() => accept(suggestion)}><kbd>Tab</kbd></button>}
       <div class="toolbar">

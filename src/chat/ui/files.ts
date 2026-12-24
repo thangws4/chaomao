@@ -1,6 +1,7 @@
 import { dirname, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { safePath } from '../../core/safePath'
+import { lines } from '../mentions'
 import type { Attachment, FileAttachment } from '../protocol'
 import type { PromptAttachments } from '../session'
 
@@ -34,8 +35,6 @@ export async function prepare(cwd: string, values: Attachment[], image: boolean,
   }
   return { labels, blocks }
 }
-
-const lines = (range?: { start: number; end: number }) => range ? ':' + range.start + (range.end > range.start ? '-' + range.end : '') : ''
 
 export function file(cwd: string, path: string): FileAttachment {
   return { type: 'file', path: relative(cwd, path).split(sep).join('/') }

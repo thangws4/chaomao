@@ -21,6 +21,7 @@ import { FollowUps } from './followUps'
 import { allowCommand, configurePlugin } from './pluginOptions'
 import { Plugins } from './plugins'
 import { Limits } from './limits'
+import { mentionedFiles } from './mentions'
 import { displayText, excerpt } from './preview'
 import { result } from './results'
 import { display, PatchQueue, project } from './patch'
@@ -582,7 +583,8 @@ export class ChatView implements WebviewViewProvider {
     if (!next) return
     // The chat must know the new tab before its draft arrives.
     this.send(new Map())
-    this.returnDraft(id, { text: item.text, remind: !!item.attachments.length })
+    const attachments = mentionedFiles(item.text, item.attachments)
+    this.returnDraft(id, { text: item.text, remind: item.attachments.length > attachments.length, ...(attachments.length && { attachments }) })
     if (await next.opened) await this.adopt(next, header)
   }
 

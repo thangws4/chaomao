@@ -29,8 +29,8 @@ exports.run = async ({ until, command, interact }) => {
   await ui(['check', 'document.querySelector(".open-file")?.textContent.startsWith("sample.txt:2")', 'The selected line is not shown'],
     ['click', '.open-file'], ['check', 'document.querySelector(".open-file.off")?.ariaPressed === "false"', 'The open file cannot be left out'], ['shot', 'open-file-off'], ['click', '.open-file'])
   await command('agentAccounts.chat.sendSelection')
-  await ui(['check', '[...document.querySelectorAll(".chips .chip:not(.open-file)")].some(e => e.textContent.includes("sample.txt:2"))', 'Alt+K did not attach the lines'],
-    ['shot', 'selection'], ['click', '.chips .chip:not(.open-file) button, .chips button.chip:not(.open-file)'])
+  await ui(['check', 'document.querySelector(".marks mark")?.textContent === "@sample.txt:2" && !document.querySelector(".chips .chip:not(.open-file)")', 'Alt+K did not attach the lines'],
+    ['shot', 'selection'], ['type', ''], ['check', '!document.querySelector(".marks") && !document.querySelector(".chips .chip:not(.open-file)")', 'The lines stayed after their name'])
 
   // The user changes the proposed edit, takes it as it is, or refuses it.
   fs.writeFileSync(work('review.txt'), 'one\ntwo\nthree\n')
@@ -91,7 +91,7 @@ exports.run = async ({ until, command, interact }) => {
   commit('base'); git('checkout', '-qb', 'other'); commit('theirs'); git('checkout', '-q', '-'); commit('ours')
   assert.throws(() => git('merge', 'other'))
   await command('agentAccounts.chat.resolveConflicts')
-  await ui(input('.includes("- clash.txt")'), ['check', '[...document.querySelectorAll(".chips .chip")].some(c => c.textContent.includes("clash.txt"))', 'The conflict is not attached'], ['type', ''])
+  await ui(input('.includes("- @clash.txt")'), ['check', 'document.querySelector(".marks mark")?.textContent === "@clash.txt"', 'The conflict is not attached'], ['type', ''])
   await command('workbench.action.closeAllEditors')
 
   // Formulas, background work and waiting messages.

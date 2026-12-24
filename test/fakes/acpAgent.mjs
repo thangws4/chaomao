@@ -202,7 +202,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       // The CLI has no place before its first message.
       if (prompts > 1) update({ sessionUpdate: 'cursor_update', cursorId: 'before:' + uuid, capabilities: { fork: {} }, anchor: { type: 'agent_message', messageId: 'last', position: 'after' } })
     }
-    const handler = scenarios.get(text) ?? scenarios.get('*')
+    // A message can name files before the name of its scenario.
+    const handler = scenarios.get(text.replace(/^(?:@\S+ )+/, '')) ?? scenarios.get('*')
     onResponse = await handler({ server, suggests, sessionId, id, params, update, done, send, fixture, synthetic, gate,
       fail: error => { send({ id, error }); pending = undefined } })
   } else if (method === '_session/steering') {

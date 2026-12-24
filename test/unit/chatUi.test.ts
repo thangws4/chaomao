@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { validate, type Tab } from '../../src/chat/protocol'
 import { target } from '../../webview/chat/links'
+import { mentionedFiles, mentions, replayed } from '../../src/chat/mentions'
+import { Transcript } from '../../src/chat/model'
 import { ChatState, fileName, imageBytes, reveal, trigger } from '../../webview/chat/state'
 
 const tab = randomUUID()
@@ -195,4 +197,71 @@ it('hội thoại dài vẫn nhận tin mới khi đọc phía trên, và gửi 
   session.pending = { length: 0, attachments: 0 }
   store.receive({ type: 'submitted', tab, accepted: true })
   expect(session).toMatchObject({ anchor: undefined, paged: false })
+})
+
+it('tìm đúng tên tệp trong câu, không nhận nhầm tên dài hơn hoặc địa chỉ email', () => {
+  const found = (text: string, ...names: string[]) => mentions(text, names).map(m => text.slice(m.start, m.end))
+  expect(found('xem @docs/hoc-dung-sa-dieu.md', 'docs/hoc-dung-sa-dieu.md')).toEqual(['@docs/hoc-dung-sa-dieu.md'])
+  expect(found('(@a.ts), @a.ts. @a.ts:', 'a.ts')).toHaveLength(3)
+  expect(found('@a.tsx @a.ts/b @a.ts:2 @a.ts.map x@a.ts @a.tsé', 'a.ts')).toEqual([])
+  expect(found('@a b.md và @a', 'a', 'a b.md')).toEqual(['@a b.md', '@a'])
+  expect(found('@a.ts:2-4 @a.ts:2', 'a.ts', 'a.ts:2', 'a.ts:2-4')).toEqual(['@a.ts:2-4', '@a.ts:2'])
+  expect(found('@[x](1)+$.ts', '[x](1)+$.ts')).toHaveLength(1)
+  expect(mentions('@a.ts', [])).toEqual([])
+})
+
+it('đính kèm tệp theo tên trong câu: xóa tên thì bỏ tệp, dán lại thì tệp trở lại', () => {
+  const store = state()
+  const draft = store.sessions.get(tab)!
+  const file = { type: 'file', path: 'docs/a.md' } as const
+  const outside = { type: 'file', path: 'docs/a.md', key: randomUUID() } as const
+  draft.attachments = [outside, file]
+  draft.write('xem @docs/a.md ')
+  expect(draft.mentions).toHaveLength(1)
+  const { attachments } = draft
+  draft.write('xem @docs/a.md nhé')
+  expect(draft.attachments).toBe(attachments)
+  draft.write('xem @docs/a.m')
+  expect(draft.attachments).toEqual([outside])
+  draft.write('@docs/a.md')
+  expect(draft.attachments).toEqual([outside, file])
+  draft.write('')
+  draft.files = { query: 'src/b.ts', files: [{ type: 'file', path: 'src/b.ts' }] }
+  draft.write('@src/b.ts ')
+  expect(draft.attachments).toEqual([outside, { type: 'file', path: 'src/b.ts' }])
+  draft.attachments = Array.from({ length: 16 }, () => outside)
+  draft.write('@docs/a.md')
+  expect(draft.attachments).toHaveLength(16)
+})
+
+it('ghi tên tệp của dự án vào câu khi thêm từ editor hoặc hộp chọn tệp, và bỏ khi đã gửi', () => {
+  const store = state()
+  const draft = store.sessions.get(tab)!
+  const file = { type: 'file', path: 'a.ts', range: { start: 2, end: 4 } } as const
+  const outside = { type: 'file', path: 'b.pdf', key: randomUUID() } as const
+  store.receive({ type: 'selection', tab, text: '', files: [file] })
+  expect(draft.text).toBe('@a.ts:2-4 ')
+  store.receive({ type: 'selection', tab, text: '', files: [file] })
+  expect(draft).toMatchObject({ text: '@a.ts:2-4 ', attachments: [file] })
+  store.receive({ type: 'draft', tab, text: '', attachments: [outside] })
+  expect(draft.text).toBe('@a.ts:2-4 ')
+  draft.pending = { length: draft.text.length, attachments: 2 }
+  store.receive({ type: 'draft', tab, text: '', attachments: [{ type: 'file', path: 'c.ts' }] })
+  store.receive({ type: 'submitted', tab, accepted: true })
+  expect(draft).toMatchObject({ text: '@c.ts ', attachments: [{ path: 'c.ts' }] })
+})
+
+it('giữ tệp khi sửa lại tin đã gửi, và nhận lại tệp trong lịch sử của CLI', () => {
+  expect(mentionedFiles('so @a.ts:2-4 với @b.ts:7', [{ type: 'file', name: 'a.ts:2-4' }, { type: 'file', name: 'b.ts:7' }, { type: 'file', name: 'c.ts' }])).toEqual([
+    { type: 'file', path: 'a.ts', range: { start: 2, end: 4 } }, { type: 'file', path: 'b.ts', range: { start: 7, end: 7 } }])
+  expect(replayed('xem @docs/a%20b.md @x.ts:2-2')).toEqual({ text: 'xem @docs/a%20b.md @x.ts:2-2', attachments: [] })
+  expect(replayed('xem @docs/học.md và @x.ts:2\n[@h%E1%BB%8Dc.md](file:///home/me/p/docs/h%E1%BB%8Dc.md)[@x.ts#L2-L2](file:///home/me/p/x.ts#L2-L2)'))
+    .toEqual({ text: 'xem @docs/học.md và @x.ts:2', attachments: [{ type: 'file', name: 'docs/học.md' }, { type: 'file', name: 'x.ts:2' }] })
+  const old = 'xem file này [@a.md](file:///p/a.md)'
+  expect(replayed(old).text).toBe(old)
+  const loaded = new Transcript(() => {})
+  for (const text of ['xem @a.ts @b.ts', '[@a.ts](file:///p/a.ts)', '[@b.ts](file:///p/b.ts)']) {
+    loaded.update({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text } })
+  }
+  expect(loaded.items).toMatchObject([{ text: 'xem @a.ts @b.ts', attachments: [{ name: 'a.ts' }, { name: 'b.ts' }] }])
 })
