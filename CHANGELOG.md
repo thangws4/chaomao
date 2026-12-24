@@ -2,6 +2,10 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.5
+
+- Fixed: when two conversations worked in the same folder at the same time, **AI Diff** and the chat showed files that one agent changed also under a shell command of the other. A change now goes to the command that ran when the file was written. If commands of two conversations ran at that moment and neither names the file, it is shown under neither of them.
+
 ## 0.17.4
 
 - New README with a quick start, a table of what works with each command-line tool, and screenshots of the new chat header. The extension itself did not change.

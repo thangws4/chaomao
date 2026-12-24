@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolve as resolvePath } from 'node:path'
 import { createTwoFilesPatch } from 'diff'
 import { findChoice } from './catalog'
 import { proposals, type Team } from './proposals'
@@ -15,7 +16,7 @@ import type { FileEdit } from './edits'
 import { EditorSync } from './editorSync'
 import { toolInput, Transcript, type AttachmentLabel, type ChatItem } from './model'
 import { queueLimit, type Attachment, type Choice, type Header, type Status, type TabUsage } from './protocol'
-import { WorkingTree } from './workingTree'
+import { SharedTree, type Work } from './sharedTree'
 
 const cancelled = { outcome: { outcome: 'cancelled' } } as const
 const needsModeApproval = (mode: string) => mode !== 'default' && mode !== 'plan' && mode !== 'read-only'
@@ -128,7 +129,9 @@ export class Session {
   /** What the tools of the open permission requests got from the agent, and what the user made of it. */
   private readonly inputs = new Map<string, { sent: unknown; edited?: Record<string, unknown> }>()
   private task?: Promise<void>
-  private readonly tree?: WorkingTree
+  private readonly tree?: SharedTree
+  /** The tool calls of this turn that can write files. */
+  private readonly works = new Map<string, Work>()
   private readonly editor: EditorSync
   private timeout?: NodeJS.Timeout
 
@@ -140,19 +143,27 @@ export class Session {
     this.model = new Transcript(change, path => viaFolder(cwd, path))
     this.editor = new EditorSync(cwd)
     // A read-only task cannot change files.
-    if (!analysisOnly) this.tree = new WorkingTree(cwd)
+    if (!analysisOnly) this.tree = SharedTree.of(cwd)
   }
 
-  /** Shows what a finished command changed. Edit tools report their own changes, which must not count again. */
+  /** Shows what a finished command changed. Edit tools report their own changes, which must not count again, also not for another session. */
   private track(callId: string) {
     const { tree } = this
     const index = Number(this.model.tool(callId))
     const item = this.model.items[index]
     if (!tree || !this.running || item?.kind !== 'tool') return
-    const reported = !!item.diffs?.length
+    const paths = item.diffs?.map(({ path }) => resolvePath(this.cwd, path))
+    const reported = !!paths?.length
     if (item.toolKind !== 'execute' && !reported) return
-    void tree.changes().then(files => {
-      if (item.toolKind === 'execute' && !reported && !this.lifetime.signal.aborted) this.model.attach(index, files)
+    let work = this.works.get(callId)
+    // In a read-only sandbox, a command can write only after the user allows it.
+    if (!work) this.works.set(callId, work = tree.begin(this, this.model.mode === 'read-only'))
+    if (work.end) return
+    work.paths = reported ? paths : undefined
+    work.command = reported ? undefined : item.title
+    if (item.status !== 'completed' && item.status !== 'failed') return
+    void tree.finish(work).then(files => {
+      if (files.length && !this.lifetime.signal.aborted) this.model.attach(index, files)
     })
   }
 
@@ -379,7 +390,13 @@ export class Session {
   /** Restores the files that the agent edited since a message. Without `apply`, it only lists them. */
   async rewind(index: number, apply = false) {
     const message = this.model.marks.get(index)?.message
-    if (message && this.sessionId) return await this.spec?.rewind?.(this.sessionId, message, this.cwd, apply)
+    if (!message || !this.sessionId) return
+    const work = apply ? this.tree?.begin(this) : undefined
+    try {
+      const paths = await this.spec?.rewind?.(this.sessionId, message, this.cwd, apply)
+      if (work) work.paths = paths?.map(path => viaFolder(this.cwd, resolvePath(this.cwd, path)))
+      return paths
+    } finally { if (work) void this.tree?.finish(work) }
   }
 
   private async initialMode(ctx: ClientContext, sessionId: string, spec: LaunchSpec, preferAuto: boolean) {
@@ -443,8 +460,7 @@ export class Session {
           if (this.autoTransition?.fallback && spec.autoModeFallback?.isNotice(update)) return
           const mapped = spec.mapUpdate?.(update)
           if (mapped !== null) this.model.update(mapped ?? update)
-          if ((update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
-              (update.status === 'completed' || update.status === 'failed')) this.track(update.toolCallId)
+          if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') this.track(update.toolCallId)
           this.observe({ type: 'update', update })
           this.change()
         },
@@ -558,8 +574,16 @@ export class Session {
 
   private set(status: Status) {
     this.status = status
-    if (status === 'idle' || status === 'failed') this.settle(status === 'idle')
+    if (status === 'idle' || status === 'failed') {
+      this.settle(status === 'idle')
+      this.rest()
+    }
     this.change()
+  }
+
+  private rest() {
+    this.works.clear()
+    this.tree?.leave(this)
   }
 
   private working(active: boolean, failed = false) {
@@ -569,7 +593,7 @@ export class Session {
     if (active) {
       this.turnFailed = false
       this.turnStartedAt = Date.now()
-      void this.tree?.changes()
+      this.tree?.enter(this)
       if (this.status === 'idle') this.set('running')
       return
     }
@@ -740,11 +764,14 @@ export class Session {
       ...(plan && { plan: toolInput({ plan }).planTitle }),
       options: options.map(({ optionId, kind, name }) => ({ optionId, kind, name })) }
     this.inputs.set(item.id, { sent: p.toolCall.rawInput })
+    const work = this.works.get(p.toolCall.toolCallId)
+    if (work) this.tree?.wait(work)
     return this.open<RequestPermissionResponse>(item, signal, index => {
       const selected = typeof index === 'number' ? item.options[index] : undefined
       if (index !== undefined && !selected) return
       const edited = selected?.kind === 'allow_once' && this.inputs.get(item.id)?.edited
       this.inputs.delete(item.id)
+      if (work) this.tree?.resume(work)
       // The adapter can publish the new mode immediately upon receiving the reply.
       const target = selected && targets.get(selected.optionId)
       if (target) {
@@ -798,9 +825,10 @@ export class Session {
       return true
     }
     if (!item.options.some(o => o.kind === 'reject_once')) return false
-    await save()
-    // The next command must not get the credit for these changes.
-    void this.tree?.changes()
+    // No command must get the credit for these changes.
+    const work = this.tree?.begin(this)
+    if (work) work.paths = edits.map(({ path }) => resolvePath(this.cwd, path))
+    try { await save() } finally { if (work) void this.tree?.finish(work) }
     const step = this.model.nextId
     this.model.put({ kind: 'tool', id: step, toolKind: 'edit', title: l10n.t('Edited by you'), status: 'completed', locations: [] })
     this.model.attach(Number(step), edits.map(({ path, before, after }) => ({ path, oldText: before, newText: after })))
@@ -893,7 +921,7 @@ export class Session {
     this.turnFailed = false
     this.turnStartedAt = Date.now()
     this.mayHaveHistory = true
-    void this.tree?.changes()
+    this.tree?.enter(this)
     this.model.begin(text, attachments?.labels)
     this.unnamed = true
     this.observe({ type: 'prompt' })
@@ -970,6 +998,7 @@ export class Session {
     }
     this.lifetime.abort()
     this.finish()
+    this.rest()
     this.returnQueued()
     await this.task
   }

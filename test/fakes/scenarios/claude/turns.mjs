@@ -99,6 +99,31 @@ async function shell({ update, done }) {
   done('end_turn')
 }
 
+// Two conversations in one folder. The first one runs a slow command while the second one works.
+async function slowShell({ update, done }) {
+  update({ sessionUpdate: 'tool_call', toolCallId: 'slow', kind: 'execute', title: 'npm run generate', status: 'pending', rawInput: {} })
+  await wait(400)
+  writeFileSync('generated.txt', 'by the first\n')
+  await wait(2400)
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'slow', status: 'completed', content: [] })
+  done('end_turn')
+}
+async function otherShell({ update, done }) {
+  const step = async (toolCallId, kind, title, write, content = []) => {
+    update({ sessionUpdate: 'tool_call', toolCallId, kind, title, status: 'pending', rawInput: {}, content })
+    await wait(300)
+    write()
+    await wait(100)
+    update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' })
+    await wait(100)
+  }
+  await wait(700)
+  await step('look', 'execute', 'ls', () => {})
+  await step('edit', 'edit', 'Write edited.txt', () => writeFileSync('edited.txt', 'by the second\n'), [{ type: 'diff', path: process.cwd() + '/edited.txt', oldText: null, newText: 'by the second\n' }])
+  await step('shell', 'execute', 'echo > shell.txt', () => writeFileSync('shell.txt', 'by the second\n'))
+  done('end_turn')
+}
+
 // The hooks that esbuild.mjs adds to the adapter.
 const fileTool = ({ send, update, done }) => {
   send({ id: 0, method: 'chaomao/tool', params: { event: 'before', path: process.cwd() + '/a.ts', edits: false } })
@@ -111,6 +136,8 @@ const fileTool = ({ send, update, done }) => {
 export default {
   'file-tool': fileTool,
   'claude-shell': shell,
+  'claude-slow-shell': slowShell,
+  'claude-other-shell': otherShell,
   // The CLI predicts the next message after the end of the turn.
   async 'claude-suggest'({ suggests, update, done }) {
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tests pass.' } })
