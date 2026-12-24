@@ -800,7 +800,7 @@ it('opens the same conversation again with the browser, once, and adds the files
       { type: 'file', path: 'note.txt', key: expect.any(String) }, { type: 'file', path: 'inside.txt' }] })
 
     // The user picked the file, so a click on it in the sent message opens it without a question.
-    const [{ key }] = drafts()[0].attachments, note = realpathSync(join(outside, 'note.txt'))
+    const [{ key }] = drafts()[0].attachments, note = realpathSync.native(join(outside, 'note.txt'))
     const files = () => host.commands.executeCommand.mock.calls.flatMap(([name, uri]) => name === 'vscode.open' ? [uri.fsPath] : [])
     receive({ type: 'prompt', tab: next, text: 'read @note.txt', attachments: drafts()[0].attachments })
     const sent = () => host.view.webview.postMessage.mock.calls.flatMap(([m]) => m.patches ?? []).flatMap(p => p.items).find(i => i.text === 'read @note.txt')
