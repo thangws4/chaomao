@@ -189,7 +189,9 @@ export class ChatState {
         session.items = items
         const running = busy(tab.status)
         session.clocks.observe(session.items, changes, running, message.type === 'snapshot')
-        const before = previous.find(t => t.id === tab.id)?.status
+        const earlier = previous.find(t => t.id === tab.id)
+        if (earlier && earlier.header.reconnecting !== tab.header.reconnecting) session.clocks.heard()
+        const before = earlier?.status
         if (!running && before && busy(before)) session.steers.clear()
         if (message.type === 'patch' && tab.id === this.active && before && before !== 'starting' && !running) {
           const done = lastItem(changes, item => item.kind === 'assistant' && !item.streaming)

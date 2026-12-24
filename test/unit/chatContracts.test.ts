@@ -388,11 +388,30 @@ it.skipIf(process.platform === 'win32')('không tạo resource_link cho symlink 
   expect(validate({ ...message, attachments: [{ ...attachment, key: '/etc/passwd' }] })).toBe(false)
 })
 
-it('mất tiến trình trong lượt không trở về idle', () => fake(async s => {
-  await s.prompt('ui-exit')
-  await vi.waitFor(() => expect(s.status).toBe('failed'))
-  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false })
-}))
+it('mất tiến trình trong lượt không trở về idle, và nêu lý do trong chat lẫn log', async () => {
+  const trace = vi.fn()
+  const s = new Session(home, vi.fn(), trace)
+  s.start(Promise.resolve({ ...agents.antigravity('', '', {}), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')] }))
+  try {
+    await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 5000 })
+    await s.prompt('ui-exit')
+    await vi.waitFor(() => expect(s.status).toBe('failed'))
+    // The unit tests do not fill in the values of a text.
+    expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: false, message: 'Lost connection to the CLI. It ended with code {0}.' })
+    const always = trace.mock.calls.filter(([, keep]) => keep).map(([line]) => String(line))
+    expect(always).toContainEqual(expect.stringMatching(/ The CLI ended · 13 · out of tea$/))
+    expect(always.join()).not.toContain('ui-exit')
+  } finally { await s.dispose() }
+})
+
+it('không ghi lý do khi chính người dùng đóng phiên', async () => {
+  const trace = vi.fn()
+  const s = new Session(home, vi.fn(), trace)
+  s.start(Promise.resolve({ ...agents.antigravity('', '', {}), file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')] }))
+  await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 5000 })
+  await s.dispose()
+  expect(trace.mock.calls.filter(([, keep]) => keep)).toEqual([])
+})
 
 it.each(['claude', 'codex', 'antigravity'] as const)('%s không coi 429 và rate limit tạm thời là hết hạn mức', provider => {
   const { classify } = agents[provider]('', '', {})

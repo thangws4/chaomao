@@ -49,9 +49,14 @@ export function thread(meta: unknown, sink: AgentSink, errorKey: string) {
   if (record(error) && typeof error.message === 'string') {
     const retryable = error.willRetry === true
     if (!retryable && error.codexErrorInfo === 'unauthorized') return sink.login()
-    const message = retryable ? l10n.t('Codex encountered an error and will retry.') :
-      quota(error) ? quotaMessage() : l10n.t('Codex encountered an error during this turn.')
-    sink.put({ kind: 'error', quota: !retryable && quota(error), retryable, message }, errorKey)
+    if (retryable) {
+      // The kind of the error only. Its message can contain private data.
+      const info = error.codexErrorInfo
+      sink.log('Codex reconnects · ' + (typeof info === 'string' ? info : record(info) ? Object.keys(info).join(', ') : 'unknown reason'))
+      return sink.header({ reconnecting: true })
+    }
+    const message = quota(error) ? quotaMessage() : l10n.t('Codex encountered an error during this turn.')
+    sink.put({ kind: 'error', quota: quota(error), retryable, message }, errorKey)
   } else if (status === 'systemError') {
     sink.put({ kind: 'error', retryable: false, message: l10n.t('The Codex session encountered a system error.') }, errorKey)
   }

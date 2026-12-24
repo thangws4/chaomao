@@ -252,6 +252,7 @@ Something else? [Open an issue](https://github.com/thangws4/chaomao/issues).
 - **Downloads:** Chaomao itself connects only to `registry.npmjs.org`, once, for the Claude Agent SDK, and only after you agree.
 - **Stored in VS Code:** account names, folders, plan, cached usage, open tabs, task names, session IDs, and the groups and marks of your sessions. Bookmarks store only a hash of the response. Conversations are not copied; the CLI keeps its own history.
 - **Terminal output** of commands in the project stays in memory, at most 20 commands. It goes to a provider only when an agent asks for it. Likely secrets are hidden, but some can be missed.
+- **The log** (Output panel) stays on your computer. It has no messages of the chat. When a command-line tool ends unexpectedly, the log keeps the last lines of its error output, with likely secrets hidden.
 - **Removing an account** from the list keeps its home folder unless you choose to delete it. Deleting it can permanently remove its sign-in and history.
 
 ## Contributing

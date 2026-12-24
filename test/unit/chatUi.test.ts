@@ -134,6 +134,25 @@ it('reports silence only when the agent owes output for 20 seconds', () => {
   expect(clock.turn(209000)).toBe(0)
 })
 
+it('says that a turn has stalled after two minutes, but not while a command or a subagent works', () => {
+  const clock = new Clocks()
+  const user: ChatItem = { kind: 'user', id: '0', text: 'go', attachments: [] }
+  const thought: ChatItem = { kind: 'thinking', id: '1', text: 'Hm', streaming: true }
+  const tool: ChatItem = { kind: 'tool', id: '2', title: 'test', toolKind: 'execute', locations: [], status: 'in_progress' }
+  clock.observe([user, thought], [user, thought], true, false, 1000)
+  expect(clock.stalled([user, thought], 120999)).toBe(false)
+  expect(clock.stalled([user, thought], 121000)).toBe(true)
+  // Codex said that it connects again.
+  clock.heard(121000)
+  expect(clock.stalled([user, thought], 122000)).toBe(false)
+  expect(clock.stalled([user, thought], 241000)).toBe(true)
+  clock.observe([user, tool], [tool], true, false, 241000)
+  expect(clock.stalled([user, tool], 900000)).toBe(false)
+  expect(clock.stalled([user, { ...tool, status: 'completed' }], 900000)).toBe(true)
+  clock.observe([user, tool], [], false, false, 900000)
+  expect(clock.stalled([user], 9000000)).toBe(false)
+})
+
 it('groups sessions by local day, newest first, and filters by title', () => {
   const now = new Date(2026, 11, 22, 0, 30)
   const entry = (title: string, ...at: [number, number, number, number]) => ({ id: title, title, updatedAt: new Date(...at).toISOString() })

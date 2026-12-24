@@ -15,7 +15,7 @@ afterEach(() => vi.restoreAllMocks())
 
 function hooks() {
   const spec = claude('', '', {})
-  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { usage: vi.fn<AgentSink['usage']>(), header: vi.fn(), put: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn(), log: vi.fn() }
   const notification = (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink)
   const rate = (info: unknown) => spec.observe!({ type: 'update', update: {
     sessionUpdate: 'usage_update', used: 123, size: 1000, _meta: { '_claude/rateLimit': info }

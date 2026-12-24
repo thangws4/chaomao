@@ -61,6 +61,8 @@ it('reads only the end of a task output, never a link or an older file', async (
   const tab = randomUUID()
   expect(validate({ type: 'task', tab, id: 'b77ihue1l' })).toBe(true)
   for (const id of ['../a', '', 'a'.repeat(65), 1]) expect(validate({ type: 'task', tab, id })).toBe(false)
+  expect(validate({ type: 'nudge', tab })).toBe(true)
+  expect(validate({ type: 'nudge', tab, id: 'a' })).toBe(false)
   expect(validate({ type: 'steer', tab, id: 'a' })).toBe(true)
   expect(validate({ type: 'steer', tab, id: 'a', change: 'Only src' })).toBe(true)
   for (const extra of [{ change: ' ' }, { change: 'x'.repeat(8001) }, { other: 1 }]) expect(validate({ type: 'steer', tab, id: 'a', ...extra })).toBe(false)

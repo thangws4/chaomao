@@ -69,7 +69,7 @@ export function project(item: ChatItem, cwd: string, folders: string[] = []): Ch
       const tasks = endedTasks(item.text)
       if (tasks) return { id, kind: item.kind, text: '', attachments: [], tasks }
       return { id, kind: item.kind, text: displayText(item.text), ...(item.fork && { fork: true }), ...(item.rewind && { rewind: true }),
-        attachments: item.attachments.map(({ type, name, open }) => ({ type, name: display(name, [cwd, ...folders]), ...(open && { open }) })) }
+        attachments: item.attachments.map(({ type, name, open, key }) => ({ type, name: display(name, [cwd, ...folders]), ...(open && { open }), ...(key && { key }) })) }
     }
     case 'thinking': return { id, kind: item.kind, streaming: item.streaming, text: displayText(item.text) }
     case 'notice': return { id, kind: item.kind, text: displayText(item.text) }

@@ -28,6 +28,8 @@ export interface Header {
   /** The running turn accepts another message. */
   steer?: boolean
   background?: { id: string; name: string; startedAt: number }[]
+  /** The CLI lost its service during the turn and connects again. */
+  reconnecting?: boolean
 }
 export interface AgentNode {
   id: string
@@ -152,6 +154,8 @@ export type ClientMessage =
   | { type: 'answer'; tab: string; id: string; answers?: Answer[] }
   | { type: 'report'; tab: string; on: boolean }
   | { type: 'continue'; tab: string; on: boolean }
+  /** Stops a turn that gets no answer, and asks the agent to go on. */
+  | { type: 'nudge'; tab: string }
   | { type: 'permission'; tab: string; id: string; option: number }
   | { type: 'setMode'; tab: string; mode: string }
   | { type: 'setOption'; tab: string; id: string; value: string }
@@ -206,7 +210,7 @@ export function validate(m: unknown): m is ClientMessage {
     case 'rejectTask': return count === 3 && key(m.id)
     case 'runTask': return count === 6 + Number('model' in m) + Number('effort' in m) && key(m.id) && key(m.account) && validTask(m.value) &&
       (m.access === 'read' || m.access === 'write') && (!('model' in m) || setting(m.model)) && (!('effort' in m) || setting(m.effort))
-    case 'newSession': case 'restart': case 'attach': case 'browse': case 'cloud': case 'close': case 'select': case 'cancel': case 'resume': case 'login': return count === 2
+    case 'newSession': case 'restart': case 'attach': case 'browse': case 'cloud': case 'close': case 'select': case 'cancel': case 'nudge': case 'resume': case 'login': return count === 2
     case 'fork': return count === 3 && item(m.id)
     case 'write': return count === 4 && typeof m.text === 'string' && m.text.length <= 100000 && typeof m.dictate === 'boolean'
     case 'review': return count === 3 && item(m.id)

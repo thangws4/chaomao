@@ -6,7 +6,7 @@ import type { LaunchSpec } from '../../src/chat/agents'
 import type { Account } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
 import { Diffs } from '../../src/chat/ui/diff'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { ExtensionContext, WebviewPanel, WebviewView } from 'vscode'
@@ -27,7 +27,7 @@ const host = vi.hoisted(() => {
     /** Added to each launch. */
     spec: {} as Partial<LaunchSpec>,
     view, EventEmitter: class { dispose() {} }, Uri: { joinPath: () => 'resource', file: (path: string) => ({ fsPath: path }) }, commands: { executeCommand: vi.fn() }, l10n: { t: (s: string) => s },
-    ViewColumn: { Beside: -2, One: 1 }, RelativePattern: class {},
+    ViewColumn: { Beside: -2, One: 1 }, RelativePattern: class {}, Range: class {},
     window: { createWebviewPanel: vi.fn(), showQuickPick: vi.fn(), showInputBox: vi.fn(), showOpenDialog: vi.fn<() => Promise<{ fsPath: string }[] | undefined>>(async () => undefined), showWarningMessage: vi.fn(), showInformationMessage: vi.fn<(message: string, ...items: string[]) => Promise<string | undefined>>(async () => undefined),
       state: { focused: true }, tabGroups: { onDidChangeTabs: subscription }, onDidChangeWindowState: subscription,
       onDidStartTerminalShellExecution: subscription, onDidEndTerminalShellExecution: subscription, onDidCloseTerminal: subscription },
@@ -445,7 +445,7 @@ it('giữ nháp, bỏ chuyển giao khi đổi đích và định tuyến patch 
   const [tab, b] = [randomUUID(), randomUUID()]
   const patch = (route: string, target: string, text: string) => {
     const segments = (route === b ? [tab, b] : [tab]).map(id => ({ id, label: 'agent' }))
-    state.receive({ type: 'patch', tabs: [{ id: tab, route, segments, status: 'idle' } as Tab], active: tab,
+    state.receive({ type: 'patch', tabs: [{ id: tab, route, segments, status: 'idle', header: {} } as Tab], active: tab,
       patches: [{ tab: target, items: [{ id: '0', kind: 'assistant', streaming: false, markdown: text }] }] })
   }
   patch(tab, tab, 'A')
@@ -798,6 +798,31 @@ it('opens the same conversation again with the browser, once, and adds the files
     // The chat gets a key for the file outside the project, never its folder.
     expect(drafts()[0]).toEqual({ type: 'draft', tab: id, text: '', attachments: [
       { type: 'file', path: 'note.txt', key: expect.any(String) }, { type: 'file', path: 'inside.txt' }] })
+
+    // The user picked the file, so a click on it in the sent message opens it without a question.
+    const [{ key }] = drafts()[0].attachments, note = realpathSync(join(outside, 'note.txt'))
+    const files = () => host.commands.executeCommand.mock.calls.flatMap(([name, uri]) => name === 'vscode.open' ? [uri.fsPath] : [])
+    receive({ type: 'prompt', tab: next, text: 'read @note.txt', attachments: drafts()[0].attachments })
+    const sent = () => host.view.webview.postMessage.mock.calls.flatMap(([m]) => m.patches ?? []).flatMap(p => p.items).find(i => i.text === 'read @note.txt')
+    await vi.waitFor(() => expect(sent()?.attachments).toEqual([{ type: 'file', name: 'note.txt', key }, { type: 'file', name: 'inside.txt' }]))
+    receive({ type: 'openAttachment', tab: next, key })
+    await vi.waitFor(() => expect(files()).toEqual([note]))
+    host.window.showWarningMessage.mockClear()
+    receive({ type: 'openAttachment', tab: next, key: randomUUID() })
+    await vi.waitFor(() => expect(host.window.showWarningMessage).toHaveBeenCalledTimes(1))
+    expect(files()).toEqual([note])
+
+    // An agent wrote this link, so the user decides, once for each file.
+    const link = { type: 'link', tab: next, value: '"' + note + '":1' }
+    host.window.showWarningMessage.mockClear()
+    receive(link)
+    await vi.waitFor(() => expect(host.window.showWarningMessage).toHaveBeenCalledWith(expect.any(String), { modal: true, detail: note }, 'Open'))
+    host.window.showWarningMessage.mockResolvedValueOnce('Open')
+    receive(link)
+    await vi.waitFor(() => expect(files()).toEqual([note, note]))
+    receive(link)
+    await vi.waitFor(() => expect(files()).toEqual([note, note, note]))
+    expect(host.window.showWarningMessage).toHaveBeenCalledTimes(2)
     rmSync(outside, { recursive: true })
   } finally {
     host.spec = {}

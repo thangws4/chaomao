@@ -30,6 +30,8 @@ export interface AgentSink {
   received(id: string): void
   login(): void
   fail(message: string): void
+  /** Writes a line to the log of the extension, for problems that the chat shows only briefly. */
+  log(line: string): void
 }
 
 /** A background command, another agent's CLI, or a subagent. */

@@ -10,6 +10,8 @@ exports.run = async ({ vscode, interact, command }) => {
   try {
     for (const [theme, file] of [['Default Dark Modern', 'dark'], ['Default Light Modern', 'light'],
       ['Default High Contrast', 'contrast'], ['Default Light Modern', 'custom']]) {
+      // One theme per run, for a computer that is too busy for all of them within the time limit.
+      if (process.env.READER_ONLY && process.env.READER_ONLY !== file) continue
       process.env.READER_THEME = file
       await settings.update('colorTheme', theme, vscode.ConfigurationTarget.Global)
       if (file === 'custom') await settings.update('reduceMotion', 'on', vscode.ConfigurationTarget.Global)

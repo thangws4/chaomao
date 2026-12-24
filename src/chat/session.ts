@@ -9,7 +9,8 @@ import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElici
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
 import { realFolder, viaFolder } from '../core/safePath'
-import { connect } from './acpClient'
+import { connect, type Exit } from './acpClient'
+import { record } from './agents/common'
 import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from './agents'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FileEdit } from './edits'
@@ -26,6 +27,20 @@ const answersPlan = (optionId: string) => optionId.startsWith('exit-plan-')
 export interface PromptAttachments { blocks: ContentBlock[]; labels: AttachmentLabel[] }
 /** What the user typed, so that an unsent message can go back to the input box. */
 export interface Draft { text: string; attachments?: Attachment[] }
+/** Why the CLI ended, for the user. */
+function ended(exit?: Exit) {
+  if (exit?.signal === 'SIGKILL') return l10n.t('The system stopped it, possibly because the memory ran out.')
+  if (exit?.signal) return l10n.t('It was stopped by {0}.', exit.signal)
+  return exit?.code != null ? l10n.t('It ended with code {0}.', exit.code) : ''
+}
+/** The kind of an error for the log. Its message can repeat what the user wrote. */
+function reason(error: unknown) {
+  if (!(error instanceof RequestError)) return error instanceof Error ? error.name : 'unknown'
+  const data = record(error.data) ? error.data : {}
+  // The adapter of Codex says so when the process behind it has ended.
+  return ['code ' + error.code, data.signal, data.exitCode].filter(v => typeof v === 'string' || typeof v === 'number').join(' · ')
+}
+
 /** A place in another conversation of the same account. */
 export interface ForkPoint { sessionId: string; at: string }
 export type SessionPurpose = 'new-primary' | 'restore-primary' | 'restore-empty'
@@ -66,6 +81,9 @@ export class Session {
   private steerable = false
   /** The CLI has not said the ID of the last prompt. */
   private unnamed = false
+  /** After the user stopped a turn that got no answer, the agent is asked to go on. */
+  private again = false
+  private exit?: Exit
   /** Receives a queued message that was not sent. */
   onDraft?: (draft: Draft) => void
   /** Opens the CLI with its browser tools. Set it before the start. */
@@ -94,7 +112,9 @@ export class Session {
       if (key) this.keys.set(key, id)
       this.model.put({ ...item, id })
     },
+    log: line => this.log(line),
     header: value => {
+      if ('reconnecting' in value && value.reconnecting === this.extra.reconnecting) return
       if (value.mode !== undefined) {
         this.checkMode(value.mode)
         this.model.mode = value.mode
@@ -140,7 +160,8 @@ export class Session {
   private timeout?: NodeJS.Timeout
 
   constructor(readonly cwd: string, private readonly change: (index?: number) => void,
-    private readonly trace: (line: string) => void, private readonly onUsage: (value: TabUsage) => void = () => {},
+    /** `always`: a problem, which the log keeps also without the setting for the traffic. */
+    private readonly trace: (line: string, always?: boolean) => void, private readonly onUsage: (value: TabUsage) => void = () => {},
     private readonly turnEnded?: () => void,
     private readonly team?: Team, private readonly analysisOnly = false,
     private readonly canPrompt: () => boolean = () => true) {
@@ -149,6 +170,8 @@ export class Session {
     // A read-only task cannot change files.
     if (!analysisOnly) this.tree = SharedTree.of(cwd)
   }
+
+  private log(line: string) { this.trace(new Date().toISOString() + ' ' + line, true) }
 
   /** Shows what a finished command changed. Edit tools report their own changes, which must not count again, also not for another session. */
   private track(update: SessionUpdate & { toolCallId: string }) {
@@ -477,7 +500,11 @@ export class Session {
       if (spec.notice) this.sink.put({ kind: 'notice', text: spec.notice })
       this.spec = spec
       await connect(spec, this.cwd, {
-        trace: this.trace,
+        trace: line => this.trace(line),
+        exited: exit => {
+          this.exit = exit
+          this.log('The CLI ended · ' + [exit.error, exit.signal ?? exit.code ?? 'still running', exit.stderr].filter(v => v !== undefined && v !== '').join(' · '))
+        },
         update: ({ sessionId, update }) => {
           if (signal.aborted || (boundId ? sessionId !== boundId : sessionId === load)) return
           if (update.sessionUpdate === 'current_mode_update') this.checkMode(update.currentModeId)
@@ -586,14 +613,15 @@ export class Session {
         this.set('idle')
         if (this.cliTurn) this.set('running')
       })
-      if (!signal.aborted) this.fail(l10n.t('Lost connection to the CLI.'))
+      if (!signal.aborted) this.fail([l10n.t('Lost connection to the CLI.'), ended(this.exit)].filter(Boolean).join(' '))
     } catch (error) {
       if (signal.aborted) return
-      const reason = this.classify(error, 'open')
+      this.log('Could not open the session · ' + reason(error))
+      const kind = this.classify(error, 'open')
       if (signal.aborted) return
-      if (reason === 'auth') return this.requireLogin()
-      if (typeof reason === 'object') return this.fail(reason.message)
-      if (reason === 'quota') {
+      if (kind === 'auth') return this.requireLogin()
+      if (typeof kind === 'object') return this.fail(kind.message)
+      if (kind === 'quota') {
         this.quota = true
         return this.fail(l10n.t('Usage limit reached. You can choose another account.'))
       }
@@ -965,7 +993,8 @@ export class Session {
     this.observe({ type: 'prompt' })
     this.turn = new AbortController()
     this.set('running')
-    let ended = false, proceed = false
+    let ended = false, proceed = false, again = false
+    this.again = false
     try {
       const response = await this.ctx.request('session/prompt', {
         sessionId: this.sessionId, prompt: [{ type: 'text', text }, ...attachments?.blocks ?? []]
@@ -975,17 +1004,19 @@ export class Session {
       this.turnFailed ||= response.stopReason !== 'end_turn' || this.quota || this.turn.signal.aborted
       ended = response.stopReason === 'end_turn' && !this.turn.signal.aborted
       proceed = ended && !this.turnFailed
+      again = this.again && response.stopReason === 'cancelled'
       if (response.stopReason === 'cancelled') this.model.put({
         id: this.model.nextId, kind: 'notice', text: l10n.t('Turn canceled.')
       })
     } catch (error) {
       if (this.lifetime.signal.aborted) return
-      const reason = this.classify(error, 'prompt')
+      this.log('The turn failed · ' + reason(error))
+      const kind = this.classify(error, 'prompt')
       if (this.lifetime.signal.aborted) return
-      if (reason === 'auth') return this.requireLogin()
-      if (typeof reason === 'object') return this.fail(reason.message)
+      if (kind === 'auth') return this.requireLogin()
+      if (typeof kind === 'object') return this.fail(kind.message)
       this.turnFailed = true
-      this.quota ||= reason === 'quota'
+      this.quota ||= kind === 'quota'
       const quota = this.quota
       this.model.put({ kind: 'error', id: this.model.nextId, retryable: true, quota, message: quota
         ? l10n.t('Usage limit reached. You can choose another account.') : l10n.t('The CLI did not complete the turn. Try again.') })
@@ -996,12 +1027,25 @@ export class Session {
       // A CLI process that died never reports the end of its work. A turn that it starts later sets this again.
       if (!ended) this.cliTurn = false
       for (let wait; (wait = this.unsettled());) await wait
-      if (!proceed) this.returnQueued()
+      if (!proceed && !again) this.returnQueued()
       if (!this.lifetime.signal.aborted) this.set(this.pending.size ? 'permission' : this.cliTurn ? 'running' : 'idle')
-      this.turnEnded?.()
+      if (!again) this.turnEnded?.()
+    }
+    if (again) {
+      await this.prompt(l10n.t('Continue where you left off.'))
+      // Something else can have taken the place of this turn.
+      if (this.status === 'idle') this.returnQueued()
+      return
     }
     // A queued prompt waits for a turn that the CLI already started.
     if (proceed) await this.release()
+  }
+
+  /** Stops a turn that gets no answer, and asks the agent to go on. Queued messages keep waiting. */
+  async nudge() {
+    if (!this.turn || this.turn.signal.aborted || this.status !== 'running') return
+    this.again = true
+    await this.cancel()
   }
 
   async cancel() {

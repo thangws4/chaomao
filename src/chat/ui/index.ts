@@ -3,11 +3,11 @@ import { route } from '../commands'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { env, l10n, RelativePattern, Uri, window, workspace, type Range } from 'vscode'
+import { commands, env, l10n, RelativePattern, Uri, ViewColumn, window, workspace, type Range } from 'vscode'
 import type { Account } from '../../core/types'
 import type { SessionMarks } from '../sessionMarks'
 import { openLink } from '../../core/openLink'
-import { inside, safePath, viaFolder } from '../../core/safePath'
+import { inside, outsidePath, safePath, viaFolder } from '../../core/safePath'
 import { display, project } from '../patch'
 import type { Attachment, FileAttachment, HostMessage, UiMessage } from '../protocol'
 import type { Session } from '../session'
@@ -37,6 +37,8 @@ export class ChatUi {
   private readonly searches = new WeakMap<Session, { query: string; exclude: string; at: number; complete: boolean; files: FileAttachment[] }>()
   /** Files outside the project that the user picked, by their key. */
   private readonly picked = new Map<string, string>()
+  /** Files outside the open folders that the user agreed to open. */
+  private readonly allowed = new Set<string>()
   private readonly history = new WeakMap<Session, Map<string, HistoryRecord>>()
 
   constructor(private readonly post: (message: HostMessage) => void) {}
@@ -105,6 +107,15 @@ export class ChatUi {
     } catch { void window.showWarningMessage(l10n.t('Could not send the prompt. Check the attached files and images.')) }
     this.post({ type: 'submitted', tab: m.tab, accepted })
     return accepted
+  }
+
+  /** An agent wrote the link, so the user sees where it leads before the file opens. */
+  private async allow(path: string) {
+    if (this.allowed.has(path)) return true
+    const open = l10n.t('Open')
+    if (await window.showWarningMessage(l10n.t('Open this file? It is outside the open folder.'), { modal: true, detail: path }, open) !== open) return false
+    this.allowed.add(path)
+    return true
   }
 
   /** Asks the user for files from the computer. Images go with the message, and the agent reads the other files itself. */
@@ -263,14 +274,19 @@ export class ChatUi {
           if (visible?.kind === 'tool') await this.diffs.show(l10n.t('Command output') + '.txt', '$ ' + visible.title + '\n\n' + (visible.output ?? ''))
           break
         }
+        case 'openAttachment': {
+          const path = this.picked.get(m.key)
+          if (!path) throw Error('path')
+          return void await commands.executeCommand('vscode.open', Uri.file(path), { viewColumn: ViewColumn.One })
+        }
         case 'openImage': return await this.viewer.open(m.src, m.label)
         case 'paths': {
-          const files = await Promise.all(m.paths.map(path => safePath(path, cwd, folders()).catch(() => undefined)))
+          const files = await Promise.all(m.paths.map(path => safePath(path, cwd, folders()).then(found => found ?? outsidePath(path)).catch(() => undefined)))
           if (workspace.isTrusted) this.post({ type: 'paths', tab, found: m.paths.filter((_, i) => files[i]) })
           break
         }
         case 'link': {
-          if (!/^https?:\/\//i.test(m.value)) return await openLink(m.value, cwd, folders())
+          if (!/^https?:\/\//i.test(m.value)) return await openLink(m.value, cwd, folders(), path => this.allow(path))
           const url = Uri.parse(m.value, true)
           const open = l10n.t('Open')
           if (await window.showWarningMessage(l10n.t('Open link {0}?', url.toString()), { modal: true }, open) === open) {

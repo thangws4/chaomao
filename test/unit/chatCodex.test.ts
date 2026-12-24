@@ -102,7 +102,7 @@ it('thay plan theo toolCallId và không để thẻ tool rỗng sau update_step
 }))
 
 function observer() {
-  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn() }
+  const sink = { header: vi.fn(), put: vi.fn(), usage: vi.fn(), working: vi.fn(), received: vi.fn(), login: vi.fn(), fail: vi.fn(), log: vi.fn() }
   const spec = factory()
   return { sink, notify: (method: string, params: unknown) => spec.observe!({ type: 'notification', method, params }, sink),
     thread: (codex: unknown) => spec.observe!({ type: 'update', update: { sessionUpdate: 'session_info_update', _meta: { codex } } }, sink) }
@@ -133,15 +133,33 @@ it('thông báo thread không làm lộ lỗi hay tự cấp quyền, phân bi�
   const { sink, thread } = observer()
   thread({ threadStatus: { type: 'active', activeFlags: ['waitingOnApproval'] } })
   expect(sink.put).not.toHaveBeenCalled()
-  for (const willRetry of [true, false]) thread({ error: { message: 'private', codexErrorInfo: 'usageLimitExceeded', willRetry } })
+  for (const codexErrorInfo of [{ responseStreamDisconnected: { httpStatusCode: null } }, 'other', undefined]) {
+    thread({ error: { message: 'private', additionalDetails: 'private', codexErrorInfo, willRetry: true } })
+  }
+  expect(sink.log.mock.calls).toEqual(['responseStreamDisconnected', 'other', 'unknown reason'].map(kind => ['Codex reconnects · ' + kind]))
+  expect(sink.header).toHaveBeenLastCalledWith({ reconnecting: true })
+  thread({ error: { message: 'private', codexErrorInfo: 'usageLimitExceeded', willRetry: false } })
   expect(sink.put.mock.calls).toMatchObject([
-    [{ kind: 'error', retryable: true }, 'codex-error-0'],
     [{ kind: 'error', retryable: false, message: expect.stringContaining('another account') }, 'codex-error-0']
   ])
   thread({ archived: true })
   thread({ closed: true })
   expect(sink.put).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'notice' }), 'codex-thread')
   expect(JSON.stringify(sink.put.mock.calls)).not.toContain('private')
+})
+
+it('chỉ hết trạng thái kết nối lại khi model trả lời hoặc lượt kết thúc', () => {
+  const { sink, notify, thread } = observer()
+  const { observe } = factory()
+  thread({ error: { message: 'x', willRetry: true } })
+  notify('quota/status_update', { pools: [] })
+  observe!({ type: 'update', update: { sessionUpdate: 'usage_update', used: 1, size: 2 } }, sink)
+  expect(sink.header.mock.calls.filter(([h]) => 'reconnecting' in h)).toEqual([[{ reconnecting: true }]])
+  observe!({ type: 'update', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'x' } } }, sink)
+  expect(sink.header).toHaveBeenLastCalledWith({ reconnecting: undefined })
+  sink.header.mockClear()
+  observe!({ type: 'turn', result: { stopReason: 'end_turn' } }, sink)
+  expect(sink.header).toHaveBeenCalledWith({ reconnecting: undefined })
 })
 
 it('phát lại đúng các chunk Codex từ session/load của C0', () => {

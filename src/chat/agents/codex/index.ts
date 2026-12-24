@@ -10,6 +10,9 @@ export class MissingNode extends LaunchError {
   constructor() { super(l10n.t('Codex installed via npm requires node in the VS Code PATH.')) }
 }
 
+/** What only an answer of the model brings. Usage and the state of the session also change while Codex connects again. */
+const progress = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'])
+
 export const codex: Agent = (cli, bundle, env, version) => {
   const steps = new Set<string>()
   let turn = 0
@@ -34,6 +37,7 @@ export const codex: Agent = (cli, bundle, env, version) => {
         steps.clear()
         turn++
       }
+      if (event.type === 'update' ? progress.has(event.update.sessionUpdate) : event.type !== 'notification') sink.header({ reconnecting: undefined })
     }
   }
 }

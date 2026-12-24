@@ -126,6 +126,7 @@ read -r input
       const png = Buffer.from(responseImage, 'base64')
       await writeFile(dir('work/sample chart.png'), png)
       await writeFile(dir('outside.png'), png)
+      await writeFile(dir('outside.txt'), 'one\ntwo\n')
       await writeFile(dir('work/sample.tmp'), '')
       for (const sub of ['node_modules/x', 'hidden-search', 'hidden-files', 'src/ChatPanel']) {
         await mkdir(dir('work', sub), { recursive: true })

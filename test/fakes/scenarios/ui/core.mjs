@@ -33,5 +33,7 @@ export default {
         image?.type !== 'image' || image.mimeType !== 'image/png') process.exit(12)
     done('end_turn')
   },
-  'ui-exit': () => process.exit(13)
+  'ui-exit': () => {
+    process.stderr.write('out of tea\n', () => process.exit(13))
+  }
 }

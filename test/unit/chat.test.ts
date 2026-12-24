@@ -165,11 +165,31 @@ it('từ chối RPC fs và terminal, nhận liên kết và chuyển steps, lỗ
   expect(s.model.items.some(i => i.kind === 'error')).toBe(false)
 }))
 
-it('chỉ Codex chuyển lỗi retry thành item an toàn', () => withAgent(async s => {
+it('Codex báo đang kết nối lại thay vì để lại một lỗi trong hội thoại', () => withAgent(async s => {
   await s.prompt('codex-retry')
-  expect(s.model.items.at(-1)).toMatchObject({ kind: 'error', retryable: true })
+  expect(s.header.reconnecting).toBeUndefined()
+  expect(s.model.items.some(i => i.kind === 'error')).toBe(false)
   expect(JSON.stringify(s.model.items)).not.toContain('private detail')
 }, 'codex'))
+
+it('dừng lượt im lặng rồi nhờ agent làm tiếp, tin nhắn chờ được gửi sau đó', () => withAgent(async s => {
+  const users = () => s.model.items.filter(i => i.kind === 'user').map(i => i.text)
+  await s.nudge()
+  expect(users()).toEqual([])
+  void s.prompt('wait')
+  await vi.waitFor(() => expect(s.status).toBe('running'))
+  s.enqueue('later')
+  void s.nudge()
+  void s.nudge()
+  await vi.waitFor(() => expect(users()).toEqual(['wait', 'Continue where you left off.', 'later']))
+  // A normal stop does not ask the agent to go on.
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  void s.prompt('wait')
+  await vi.waitFor(() => expect(s.status).toBe('running'))
+  await s.cancel()
+  await vi.waitFor(() => expect(s.status).toBe('idle'))
+  expect(users()).toHaveLength(4)
+}))
 
 it('đóng card khi agent rút yêu cầu và chỉ gửi lượt chờ sau response cũ', () => withAgent(async s => {
   const turn = s.prompt('withdraw')
