@@ -124,6 +124,26 @@ async function otherShell({ update, done }) {
   done('end_turn')
 }
 
+// A command that goes on in the background after its call and after the turn.
+async function background({ update, done }) {
+  update({ sessionUpdate: 'tool_call', toolCallId: 'job', kind: 'execute', title: 'node job.js', status: 'pending', rawInput: {} })
+  await wait(100)
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'job', _meta: { claudeCode: { toolResponse: { backgroundTaskId: 'job' } } } })
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'job', status: 'completed', content: [] })
+  await wait(200)
+  writeFileSync('early.txt', '1')
+  await wait(300)
+  update({ sessionUpdate: 'tool_call', toolCallId: 'mcp', kind: 'other', title: 'mcp__files__write', status: 'pending', rawInput: { path: 'mcp.txt' } })
+  await wait(100)
+  writeFileSync('mcp.txt', '1')
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'mcp', title: 'mcp__files__write', status: 'completed', content: [] })
+  done('end_turn')
+  await wait(400)
+  writeFileSync('after.txt', '1')
+  await wait(100)
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'job ended' } })
+}
+
 // The hooks that esbuild.mjs adds to the adapter.
 const fileTool = ({ send, update, done }) => {
   send({ id: 0, method: 'chaomao/tool', params: { event: 'before', path: process.cwd() + '/a.ts', edits: false } })
@@ -138,6 +158,7 @@ export default {
   'claude-shell': shell,
   'claude-slow-shell': slowShell,
   'claude-other-shell': otherShell,
+  'claude-background': background,
   // The CLI predicts the next message after the end of the turn.
   async 'claude-suggest'({ suggests, update, done }) {
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The tests pass.' } })

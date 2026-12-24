@@ -361,6 +361,16 @@ it('lists live background commands without subagents and ambient tasks', () => {
   expect(spec.tasks!().every(task => task.state === 'completed' && task.endedAt === 5000)).toBe(true)
 })
 
+it('tells which tools can write files and which commands go on in the background', () => {
+  const { spec } = hooks()
+  const update = (claudeCode: object) => ({ sessionUpdate: 'tool_call_update' as const, toolCallId: 'x', _meta: { claudeCode } })
+  expect(['mcp__files__write', 'NotebookEdit', 'mcp__agent_accounts__read_task', 'TodoWrite', undefined].map(toolName => spec.mayWrite!(update({ toolName }))))
+    .toEqual([true, true, false, false, false])
+  expect(spec.backgroundTask!(update({ toolResponse: { backgroundTaskId: 'a' } }))).toBe('a')
+  expect(spec.backgroundTask!(update({ toolResponse: 'text' }))).toBeUndefined()
+  expect(spec.backgroundTask!({ sessionUpdate: 'tool_call_update', toolCallId: 'x' })).toBeUndefined()
+})
+
 it('follows a subagent and an agent CLI inside the turn, with the state that the CLI reports', () => {
   const { spec, notification, sink } = hooks()
   const system = (subtype: string, value: object) => notification('_claude/sdkMessage', { message: { type: 'system', subtype, ...value } })

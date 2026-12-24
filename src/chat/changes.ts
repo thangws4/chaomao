@@ -5,18 +5,19 @@ import { providerNames, type ProviderId } from '../core/types'
 import { runningAgents } from './birds'
 import type { Segment } from './conversation'
 import type { ChatItem, ToolDiff } from './model'
-import { project } from './patch'
+import { localName, project } from './patch'
 import { displayText } from './preview'
 import type { Session } from './session'
+import type { Unclear } from './sharedTree'
 import { settledEdits } from './workingTree'
 import type { FileIcons } from '../ui/fileIcons'
 
-/** One edit in the transcript of a session. `id` and `index` find its diff. */
-export interface Edit { session: Session; id: string; index: number }
+/** One edit in the transcript of a session, or a change that can be from several ones. `id` and `index` find its diff. */
+export type Edit = { session: Session; id: string; index: number } | { unclear: Unclear }
 interface Row { key: string; name: string; folder: string; added: number; removed: number; position?: string; positionLabel?: string }
 /** The changes of one request. Each step has the reason that the agent gave for its edits. */
 export interface ChangeGroup {
-  key: string; title: string; provider: ProviderId; agent: string; files: string
+  key: string; title: string; provider?: ProviderId; agent: string; files: string
   steps: { note?: string; edits: Row[] }[]
 }
 /** `birds` has the provider of each running agent, and `running` says it in words. */
@@ -48,7 +49,7 @@ export class Changes implements WebviewViewProvider {
   private settled = new Set<string>()
   private checks = 0
   /** The number of changes that the buttons of the diff page know. */
-  private count = 0
+  private known = 0
 
   constructor(private readonly root: Uri, private readonly open: (edit: Edit, position: string) => void,
     private readonly icons: (names: string[]) => FileIcons) {}
@@ -58,7 +59,7 @@ export class Changes implements WebviewViewProvider {
     const birds = runningAgents(parts), flown = birds.join() !== this.birds.join()
     this.birds = birds
     const key = JSON.stringify(parts.map(({ id, session }) =>
-      [id, session.model.items.flatMap(item => edited(item) && item.kind === 'tool' ? item.diffs!.map(d => d.diffId + !!d.rewound) : [])]))
+      [id, session.model.items.flatMap(item => edited(item) && item.kind === 'tool' ? item.diffs!.map(d => d.diffId + !!d.rewound) : []), session.unclear.map(change => change.id)]))
     if (key === this.key) return flown ? this.post() : undefined
     this.key = key
     this.parts = parts
@@ -88,6 +89,7 @@ export class Changes implements WebviewViewProvider {
     this.groups = parts.flatMap(part => this.collect(part, seen))
     for (const { key } of this.groups) if (!this.order.has(key)) this.order.set(key, this.order.size)
     this.groups.sort((a, b) => this.order.get(b.key)! - this.order.get(a.key)!)
+    this.groups.push(...this.collectUnclear())
     this.post()
   }
 
@@ -129,6 +131,34 @@ export class Changes implements WebviewViewProvider {
       }
     }
     for (const same of own) seen.add(same)
+    return this.count(groups)
+  }
+
+  /** Changes that commands of several conversations can have made. Each of these conversations has them. */
+  private collectUnclear() {
+    const seen = new Set<string>(), group: ChangeGroup = { key: 'unclear', title: l10n.t('Not clear which conversation'), files: '', steps: [],
+      agent: l10n.t('Commands of several conversations ran at the same time') }
+    for (const { session: { cwd, unclear } } of this.parts) for (const change of unclear) {
+      const { id, path, oldText, newText, added, removed } = change
+      const same = JSON.stringify([path, oldText, newText]), key = 'unclear/' + id, name = localName(cwd, path)
+      if (!name || seen.has(same)) continue
+      seen.add(same)
+      const all = this.all.get('unclear/' + cwd) ?? { cwd, edits: [] }
+      this.all.set('unclear/' + cwd, all)
+      all.edits.push({ row: key, path, oldText, newText })
+      if (this.settled.has(key)) continue
+      const note = change.commands.map(line).join(' · ')
+      let step = group.steps.find(step => step.note === note)
+      if (!step) group.steps.push(step = { note, edits: [] })
+      const folder = dirname(name)
+      this.edits.set(key, { unclear: change })
+      step.edits.push({ key, name: basename(name), folder: folder === '.' ? '' : folder, added, removed })
+    }
+    return group.steps.length ? this.count([group]) : []
+  }
+
+  /** Numbers the edits of each file. */
+  private count(groups: ChangeGroup[]) {
     for (const group of groups) {
       const files = new Map<string, Row[]>()
       for (const edit of group.steps.flatMap(s => s.edits)) {
@@ -157,7 +187,9 @@ export class Changes implements WebviewViewProvider {
     const { rows } = this
     const at = rows.findIndex(({ key }) => {
       const edit = this.edits.get(key)
-      return edit?.session === from?.session && edit?.id === from?.id && edit?.index === from?.index
+      if (!edit || !from) return false
+      return 'unclear' in edit ? 'unclear' in from && edit.unclear === from.unclear :
+        !('unclear' in from) && edit.session === from.session && edit.id === from.id && edit.index === from.index
     })
     // A change that is committed now has no place in the list.
     const next = at < 0 ? (by > 0 ? 0 : rows.length - 1) : (at + by + rows.length) % rows.length
@@ -172,8 +204,8 @@ export class Changes implements WebviewViewProvider {
 
   post() {
     const { rows } = this
-    if (rows.length !== this.count) {
-      this.count = rows.length
+    if (rows.length !== this.known) {
+      this.known = rows.length
       void commands.executeCommand('setContext', 'agentAccounts.changes', rows.length)
     }
     if (!this.view) return

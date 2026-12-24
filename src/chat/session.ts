@@ -5,7 +5,7 @@ import { findChoice } from './catalog'
 import { proposals, type Team } from './proposals'
 import type { Answer, TaskSettings } from './validation'
 import { formContent, readForm } from './questions'
-import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ForkSessionResponse, ListSessionsResponse, SessionConfigOption, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
+import type { ClientContext, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, ForkSessionResponse, ListSessionsResponse, SessionConfigOption, SessionUpdate, SetSessionConfigOptionResponse, LoadSessionResponse, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { l10n } from 'vscode'
 import { realFolder, viaFolder } from '../core/safePath'
@@ -14,9 +14,9 @@ import { LaunchError, type AgentEvent, type AgentSink, type LaunchSpec } from '.
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FileEdit } from './edits'
 import { EditorSync } from './editorSync'
-import { toolInput, Transcript, type AttachmentLabel, type ChatItem } from './model'
+import { toolInput, Transcript, type AttachmentLabel, type ChatItem, type ToolDiff } from './model'
 import { queueLimit, type Attachment, type Choice, type Header, type Status, type TabUsage } from './protocol'
-import { SharedTree, type Work } from './sharedTree'
+import { SharedTree, type Unclear, type Work } from './sharedTree'
 
 const cancelled = { outcome: { outcome: 'cancelled' } } as const
 const needsModeApproval = (mode: string) => mode !== 'default' && mode !== 'plan' && mode !== 'read-only'
@@ -132,6 +132,10 @@ export class Session {
   private readonly tree?: SharedTree
   /** The tool calls of this turn that can write files. */
   private readonly works = new Map<string, Work>()
+  /** The commands that go on after their call, by the ID of their task. */
+  private readonly background = new Map<string, { work: Work; index: number; seen?: boolean }>()
+  /** The changes that can be from this session or from another one. */
+  unclear: readonly Unclear[] = []
   private readonly editor: EditorSync
   private timeout?: NodeJS.Timeout
 
@@ -147,24 +151,51 @@ export class Session {
   }
 
   /** Shows what a finished command changed. Edit tools report their own changes, which must not count again, also not for another session. */
-  private track(callId: string) {
-    const { tree } = this
+  private track(update: SessionUpdate & { toolCallId: string }) {
+    const { tree } = this, callId = update.toolCallId
     const index = Number(this.model.tool(callId))
     const item = this.model.items[index]
     if (!tree || !this.running || item?.kind !== 'tool') return
-    const paths = item.diffs?.map(({ path }) => resolvePath(this.cwd, path))
-    const reported = !!paths?.length
-    if (item.toolKind !== 'execute' && !reported) return
     let work = this.works.get(callId)
+    const paths = item.diffs?.map(({ path }) => resolvePath(this.cwd, path))
+    const reported = !!paths?.length, other = item.toolKind !== 'execute'
+    if (other && !reported && !work?.weak && !this.spec?.mayWrite?.(update)) return
+    const done = item.status === 'completed' || item.status === 'failed'
     // In a read-only sandbox, a command can write only after the user allows it.
-    if (!work) this.works.set(callId, work = tree.begin(this, this.model.mode === 'read-only'))
-    if (work.end) return
+    if (!work) this.works.set(callId, work = tree.begin(this, this.model.mode === 'read-only' ? 'waits' : done ? 'ended' : undefined))
+    if (work.end || work.report) return
+    work.weak = other
     work.paths = reported ? paths : undefined
     work.command = reported ? undefined : item.title
-    if (item.status !== 'completed' && item.status !== 'failed') return
-    void tree.finish(work).then(files => {
-      if (files.length && !this.lifetime.signal.aborted) this.model.attach(index, files)
-    })
+    const task = this.spec?.backgroundTask?.(update)
+    if (task) this.background.set(task, { work, index })
+    if (!done) return
+    if ([...this.background.values()].some(b => b.work === work)) void tree.detach(work, files => this.attach(index, files))
+    else void tree.finish(work).then(files => this.attach(index, files))
+  }
+
+  private attach(index: number, files: ToolDiff[]) {
+    if (files.length && !this.lifetime.signal.aborted) this.model.attach(index, files)
+  }
+
+  /** Ends the commands in the background that the CLI no longer runs. */
+  private sweep() {
+    if (!this.background.size) return
+    const tasks = this.tasks()
+    for (const [id, entry] of this.background) {
+      const task = tasks.find(task => task.id === id)
+      if (task?.state === 'running') entry.seen = true
+      else if (entry.work.report && (task || entry.seen)) {
+        this.background.delete(id)
+        void this.tree?.finish(entry.work).then(files => this.attach(entry.index, files))
+      }
+    }
+  }
+
+  /** Takes a change that can also be from another session. */
+  unsure(change: Unclear) {
+    this.unclear = [...this.unclear, change].slice(-100)
+    this.change()
   }
 
   get header() {
@@ -460,8 +491,9 @@ export class Session {
           if (this.autoTransition?.fallback && spec.autoModeFallback?.isNotice(update)) return
           const mapped = spec.mapUpdate?.(update)
           if (mapped !== null) this.model.update(mapped ?? update)
-          if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') this.track(update.toolCallId)
+          if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') this.track(update)
           this.observe({ type: 'update', update })
+          this.sweep()
           this.change()
         },
         permission: (p, s) => this.ask(p, s),
@@ -471,6 +503,7 @@ export class Session {
           if (method === 'auth/status_update' && params && typeof params === 'object' &&
               'state' in params && params.state === 'unauthenticated') this.requireLogin()
           this.observe({ type: 'notification', method, params })
+          this.sweep()
         }
       }, signal, async (ctx, mcp) => {
         const cursors = spec.cursors && !!this.team
@@ -576,14 +609,16 @@ export class Session {
     this.status = status
     if (status === 'idle' || status === 'failed') {
       this.settle(status === 'idle')
-      this.rest()
+      this.rest(status === 'failed')
     }
     this.change()
   }
 
-  private rest() {
+  /** `ended`: the CLI has ended too, and with it its commands in the background. */
+  private rest(ended: boolean) {
     this.works.clear()
-    this.tree?.leave(this)
+    if (ended) this.background.clear()
+    this.tree?.leave(this, ended)
   }
 
   private working(active: boolean, failed = false) {
@@ -764,8 +799,11 @@ export class Session {
       ...(plan && { plan: toolInput({ plan }).planTitle }),
       options: options.map(({ optionId, kind, name }) => ({ optionId, kind, name })) }
     this.inputs.set(item.id, { sent: p.toolCall.rawInput })
-    const work = this.works.get(p.toolCall.toolCallId)
+    const { toolCallId } = p.toolCall
+    let work = this.works.get(toolCallId)
     if (work) this.tree?.wait(work)
+    // The request can come before the call.
+    else if (this.tree) this.works.set(toolCallId, work = this.tree.begin(this, 'waits'))
     return this.open<RequestPermissionResponse>(item, signal, index => {
       const selected = typeof index === 'number' ? item.options[index] : undefined
       if (index !== undefined && !selected) return
@@ -998,7 +1036,7 @@ export class Session {
     }
     this.lifetime.abort()
     this.finish()
-    this.rest()
+    this.rest(true)
     this.returnQueued()
     await this.task
   }

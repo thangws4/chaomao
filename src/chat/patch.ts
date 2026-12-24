@@ -53,11 +53,14 @@ export function projectHeader(h: Header): Header {
   }
 }
 
+/** The name of a file in the project. Other files have none. */
+export function localName(cwd: string, path: string) {
+  const file = resolve(cwd, path)
+  if (inside(cwd, file)) return display(relative(cwd, file).split(sep).join('/'))
+}
+
 export function project(item: ChatItem, cwd: string, folders: string[] = []): ChatItem {
-  const local = (path: string) => {
-    const file = resolve(cwd, path)
-    if (inside(cwd, file)) return display(relative(cwd, file).split(sep).join('/'))
-  }
+  const local = (path: string) => localName(cwd, path)
   const { id } = item
   switch (item.kind) {
     case 'assistant': return { id, kind: item.kind, streaming: item.streaming, markdown: displayText(item.markdown), ...(item.bookmark && { bookmark: true }) }

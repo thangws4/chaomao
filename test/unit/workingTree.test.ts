@@ -115,19 +115,29 @@ it('keeps the changes of two sessions apart that work in the same folder', { tim
 })
 
 it('gives a change only to a command that can have made it', async () => {
-  const { cwd, write } = repository(), a = {}, b = {}
+  const { cwd, write } = repository(), a = { unsure: vi.fn() }, b = { unsure: vi.fn() }
   const tree = SharedTree.of(cwd)
   expect(SharedTree.of(cwd)).toBe(tree)
-  const run = (owner: object, command: string, waits = false) => Object.assign(tree.begin(owner, waits), { command })
+  const run = (owner: object, command: string, waits = false) => Object.assign(tree.begin(owner, waits ? 'waits' : undefined), { command })
   const done = async (work: ReturnType<typeof run>) => Object.keys(names(cwd, await tree.finish(work))).sort()
   // Longer than the allowed delay of a report.
   const pause = () => new Promise(resolve => setTimeout(resolve, 260))
   tree.enter(a)
-  // Alone, a command also gets what an earlier one wrote in the background.
   await done(run(a, 'true'))
-  write('background.txt', '1')
+  // What the user or another program wrote before a command is not from it.
+  write('before.txt', '1')
+  const now = Date.now.bind(Date), clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + 2500)
+  try { expect(await done(run(a, 'ls'))).toEqual([]) } finally { clock.mockRestore() }
+  // Without another session, the report of a command can be late.
+  write('late.txt', '1')
   await pause()
-  expect(await done(run(a, 'ls'))).toEqual(['background.txt'])
+  expect(await done(run(a, 'node late.js'))).toEqual(['late.txt'])
+  // The user saved this file while a command ran.
+  const during = run(a, 'npm test')
+  write('saved.txt', '1')
+  SharedTree.saved(join(cwd, 'saved.txt'))
+  write('unsaved.txt', '1')
+  expect(await done(during)).toEqual(['unsaved.txt'])
 
   // Two commands at once: only the name of the file can tell whose it is.
   tree.enter(b)
@@ -136,6 +146,10 @@ it('gives a change only to a command that can have made it', async () => {
   write('unknown.txt', '1')
   expect(await done(first)).toEqual([])
   expect(await done(second)).toEqual(['named.txt'])
+  for (const { unsure } of [a, b]) {
+    expect(unsure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: join(cwd, 'unknown.txt'), oldText: '', newText: '1',
+      added: 1, removed: 0, commands: ['node one.js', 'touch named.txt'] }))
+  }
 
   // A command that waits for the user writes nothing.
   const waiting = run(a, 'rm -r x', true), other = run(b, 'node two.js')
@@ -158,6 +172,66 @@ it('gives a change only to a command that can have made it', async () => {
   tree.leave(b)
   await pause()
   expect(await done(run(a, 'ls'))).toEqual([])
+})
+
+it('follows a command in the background, which goes after the others until it writes something', async () => {
+  const { cwd, write } = repository(), a = { unsure: vi.fn() }, b = {}, tree = SharedTree.of(cwd), report = vi.fn()
+  const found = () => report.mock.calls.flatMap(([files]) => (files as { path: string }[]).map(f => f.path.slice(cwd.length + 1)))
+  const run = (owner: object, command: string) => Object.assign(tree.begin(owner), { command })
+  const done = async (work: ReturnType<typeof run>) => (await tree.finish(work)).map(f => f.path.slice(cwd.length + 1))
+  tree.enter(a)
+  tree.enter(b)
+  const server = run(a, 'npm run dev')
+  await tree.detach(server, report)
+  // The turn ends, but the command goes on.
+  tree.leave(a)
+  const other = run(b, 'node b.js')
+  write('b.txt', '1')
+  expect(await done(other)).toEqual(['b.txt'])
+  await new Promise(resolve => setTimeout(resolve, 50))
+  write('server.txt', '1')
+  tree.enter(a)
+  await vi.waitFor(() => expect(found()).toEqual(['server.txt']))
+  // Now it can be from both.
+  const next = run(b, 'node b.js')
+  write('both.txt', '1')
+  expect(await done(next)).toEqual([])
+  expect(a.unsure).toHaveBeenCalledOnce()
+  write('last.txt', '1')
+  expect(await done(server)).toEqual([])
+  expect(found()).toEqual(['server.txt', 'last.txt'])
+})
+
+it('knows the commands of a folder inside the other one', async () => {
+  const { cwd, write } = repository(), a = {}, b = {}, outer = SharedTree.of(cwd), inner = SharedTree.of(join(cwd, 'src'))
+  outer.enter(a)
+  inner.enter(b)
+  await Promise.all([outer.finish(outer.begin(a)), inner.finish(inner.begin(b))])
+  const long = Object.assign(outer.begin(a), { command: 'npm test' })
+  const edit = Object.assign(inner.begin(b), { paths: [join(cwd, 'src/edited.ts')] })
+  write('src/edited.ts', '1')
+  expect(await inner.finish(edit)).toEqual([])
+  expect(await outer.finish(long)).toEqual([])
+  const command = Object.assign(inner.begin(b), { command: 'node b.js' })
+  write('src/b.ts', '1')
+  expect((await inner.finish(command)).map(f => f.path)).toEqual([join(cwd, 'src/b.ts')])
+  expect(await outer.finish(Object.assign(outer.begin(a), { command: 'ls' }))).toEqual([])
+})
+
+it('adds what a command writes in the background, also after the turn', { timeout: 15_000 }, async () => {
+  const { cwd } = repository(), s = new Session(cwd, vi.fn(), vi.fn())
+  const task = (u: { _meta?: Record<string, unknown> | null }) => (u._meta?.claudeCode as { toolResponse?: { backgroundTaskId?: string } } | undefined)?.toolResponse?.backgroundTaskId
+  let state: 'running' | 'completed' = 'running'
+  s.start(Promise.resolve({ file: process.execPath, args: [resolve('test/fakes/acpAgent.mjs')], mode: 'default', env: {}, backgroundTask: task,
+    mayWrite: u => 'toolCallId' in u && u.toolCallId === 'mcp', tasks: () => [{ id: 'job', kind: 'command' as const, name: '', startedAt: 0, state }],
+    observe: event => { if (event.type === 'update' && 'content' in event.update && JSON.stringify(event.update.content).includes('job ended')) state = 'completed' } }))
+  try {
+    await vi.waitFor(() => expect(s.status).toBe('idle'), { timeout: 5000 })
+    await s.prompt('claude-background')
+    const found = () => s.model.items.flatMap(i => i.kind === 'tool' ? [[i.title, ...i.diffs?.map(d => d.path.slice(cwd.length + 1)) ?? []]] : [])
+    expect(s.status).toBe('idle')
+    await vi.waitFor(() => expect(found()).toEqual([['node job.js', 'early.txt', 'after.txt'], ['mcp__files__write', 'mcp.txt']]), { timeout: 5000 })
+  } finally { await s.dispose() }
 })
 
 it('gives a change to its command also when the clock is a little behind the time of the file', async () => {
