@@ -52,7 +52,7 @@ async function conflicts(folder: string): Promise<Prefill | undefined> {
   const files = code || !root ? [] : stdout.split('\0').filter(Boolean)
   if (!files.length) return
   return { text: l10n.t('Resolve the merge conflicts in these files. Keep what both sides intended, remove all conflict markers, and explain each decision briefly. Do not commit.') +
-    '\n' + files.slice(0, 100).map(name => '- ' + name).join('\n') + '\n', places: files.slice(0, 10).map(name => ({ uri: Uri.file(join(root, name)) })) }
+    '\n' + files.slice(0, 100).map(name => '- @' + name).join('\n') + '\n', places: files.slice(0, 10).map(name => ({ uri: Uri.file(join(root, name)) })) }
 }
 
 const speech = 'ms-vscode.vscode-speech'

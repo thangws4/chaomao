@@ -1,10 +1,11 @@
 import { memo } from 'preact/compat'
 import { useLayoutEffect, useRef } from 'preact/hooks'
+import { mentionedFiles, mentions } from '../../src/chat/mentions'
 import { providerNames } from '../../src/core/types'
 import type { Tab } from '../../src/chat/protocol'
 import { Chevron, duration, format, Icon, send, t, useClock } from './common'
 import { Glyph } from './glyph'
-import { Markdown, Text } from './markdown'
+import { Link, Markdown, Text } from './markdown'
 import { ImagePreview } from './image'
 import { activeStep, busy, pageSize, rows, type Item, type Row } from './reader'
 import { source, type Conversation } from './state'
@@ -13,6 +14,20 @@ import { agentStatus } from './agents'
 
 type Props = { current: Tab; session: Conversation; redraw: () => void }
 const hour = (time: number) => new Date(time).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** What the user wrote, with the files that it names. */
+function Sent({ tab, item: { text, attachments } }: { tab: string; item: Item<'user'> }) {
+  const marks = mentions(text, attachments.flatMap(a => a.type === 'file' && !a.open ? [a.name] : []))
+  const names = new Set(marks.map(m => m.name))
+  return <>
+    <div class="plain">{marks.map(({ start, end, name }, i) => {
+      const [, path, line = 1] = /^(.+?)(?::(\d+)(?:-\d+)?)?$/.exec(name)!
+      return <><Text tab={tab} text={text.slice(marks[i - 1]?.end ?? 0, start)}/>
+        <Link tab={tab} value={'"' + path + '":' + line}><mark>{text.slice(start, end)}</mark></Link></>
+    })}<Text tab={tab} text={text.slice(marks.at(-1)?.end ?? 0)}/></div>
+    {attachments.map(a => !names.has(a.name) && <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
+  </>
+}
 
 function User({ item, current, session, redraw }: Props & { item: Item<'user'> }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -29,17 +44,15 @@ function User({ item, current, session, redraw }: Props & { item: Item<'user'> }
   const edit = () => {
     dialog.current?.close()
     if (session.pending || current.worker) return
-    session.text = item.text
+    const files = mentionedFiles(item.text, item.attachments)
+    session.write(item.text, files)
     session.focus = true
-    session.remind = item.attachments.some(a => !a.open)
+    session.remind = item.attachments.filter(a => !a.open).length > files.length
     session.error = ''
     redraw()
   }
   return <>
-    <div class="bubble">
-      <div class="plain"><Text tab={current.id} text={item.text}/></div>
-      {item.attachments.map(a => <small class={a.open ? 'open-file' : 'chip'}><Icon name={a.open ? 'eye' : a.type === 'file' ? 'file' : 'file-media'}/>{a.name}</small>)}
-    </div>
+    <div class="bubble"><Sent tab={current.id} item={item}/></div>
     {item.text && <div class="userActions">
       {sent && <small>{hour(sent)}</small>}
       <button title={t.copyUser} aria-label={t.copyUser} disabled={item.text.length > 100000}

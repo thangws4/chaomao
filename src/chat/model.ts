@@ -1,4 +1,5 @@
 import type { AvailableCommand, PermissionOption, PlanEntry, SessionConfigOption, SessionUpdate, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable'
+import { replayed } from './mentions'
 import { preview } from './preview'
 import type { QuestionField } from './questions'
 import type { DiffPreview } from './validation'
@@ -216,7 +217,8 @@ export class Transcript {
         this.chunk = { index: Number(id), messageId: u.messageId }
         if (kind === 'user') {
           this.plan = undefined
-          this.putUser(Number(id), text.replace(openNote, ''), [])
+          const { text: written, attachments } = replayed(text.replace(openNote, ''))
+          this.putUser(Number(id), written, [...prev?.kind === 'user' && this.items[Number(id)] === prev ? prev.attachments : [], ...attachments])
           if (u.messageId) this.mark({ message: u.messageId })
         } else if (kind === 'assistant') this.put({ id, kind, markdown: text, streaming: true })
         else this.put({ id, kind, text, streaming: true })

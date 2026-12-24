@@ -69,10 +69,10 @@ export async function run({ contexts, evaluate, until }) {
   } }))`)
   await check('document.querySelector(".picker button")?.textContent.includes("sample-deleted.txt")', 'Missing stale file result')
   await key('Enter')
-  await prompt('keep draft')
+  await check('document.querySelector("textarea").value === "@sample-deleted.txt "', 'The text does not name the file')
+  await prompt('@sample-deleted.txt keep draft')
   await check('window.lastSubmitted?.accepted === false && !document.querySelector("textarea").readOnly && ' +
-    'document.querySelector("textarea").value === "keep draft"', 'Nháp bị khóa sau khi host từ chối')
-  await click('.chips .chip:not(.open-file)')
+    'document.querySelector("textarea").value === "@sample-deleted.txt keep draft"', 'Nháp bị khóa sau khi host từ chối')
   await type('/he')
   await check('document.querySelector(".picker button")?.textContent.includes("/help")', 'Thiếu lệnh')
   await key('Tab')
@@ -83,13 +83,27 @@ export async function run({ contexts, evaluate, until }) {
   await check('document.querySelector(".picker button")?.textContent.includes("sample.txt")', 'Thiếu tệp')
   assert.deepEqual(await run('[...document.querySelectorAll(".picker button")].map(b => b.textContent.trim())'), ['sample.txt', 'sample chart.png'], 'Lộ tệp đã loại trừ')
   await key('Enter')
-  await check('!!document.querySelector(".chips .chip:not(.open-file)") && !document.querySelector("textarea").value', 'Không đính kèm được tệp')
+  await check('document.querySelector(".marks mark")?.textContent === "@sample.txt" && document.querySelector("textarea").value === "@sample.txt " && ' +
+    '!document.querySelector(".chips .chip:not(.open-file)")', 'Không đính kèm được tệp')
+  // The colored layer must break lines where the text box does.
+  await type('@sample.txt ' + 'a long line that wraps at the edge of the box '.repeat(12))
+  await check(`(() => {
+    const [layer, box] = ['.marks', '.marked textarea'].map(s => document.querySelector(s))
+    return layer.clientWidth === box.clientWidth && Math.abs(layer.scrollHeight - box.scrollHeight) <= 1 && box.scrollHeight > 100
+  })()`, 'The names of files are not under their text')
+  // The first mention moves the scrolling from the text box to its frame.
+  await type('line\n'.repeat(60))
+  await run('document.querySelector("textarea").scrollTop = 300')
+  await wait(100)
+  await type('line\n'.repeat(60) + '@sample.txt ')
+  await check('Math.abs(document.querySelector(".entry.marked")?.scrollTop - 300) < 2', 'A long draft jumped to its start')
+  await type('@sample.txt ')
   await run(`(() => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array([137,80,78,71])], 'test.png', { type: 'image/png' }))
     document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }))
   })()`)
-  await check('document.querySelectorAll(".chips .chip").length === 2', 'Thiếu ảnh')
+  await check('document.querySelectorAll(".chips .chip").length === 1', 'Thiếu ảnh')
   await click('.chips .picture-open')
   await until('[...document.querySelectorAll(".tab .label-name")].some(e => /\\.png$/.test(e.textContent))', 'The image chip did not open the image')
   // Older versions of VS Code show an image in a webview, and log an error if it closes before its files have loaded.
@@ -102,9 +116,10 @@ export async function run({ contexts, evaluate, until }) {
   // The picture covers the file that takes the inserted code later.
   await evaluate('[...document.querySelectorAll(".tab")].find(tab => tab.textContent.includes("sample.txt")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))')
   await until('document.querySelector(".tab.active")?.textContent.includes("sample.txt")', 'The file did not come back to the front')
-  await check('document.querySelectorAll(".chips .chip").length === 2', 'Opening the image removed it')
-  await prompt('ui-files')
+  await check('document.querySelectorAll(".chips .chip").length === 1', 'Opening the image removed it')
+  await prompt('@sample.txt ui-files')
   await check('document.body.textContent.includes("Tệp và ảnh đã đến.")', 'Sai resource_link hoặc ảnh')
+  await check('[...document.querySelectorAll(".user .link mark")].at(-1)?.textContent === "@sample.txt"', 'The sent message does not show the file in its text')
   await type('giữ nháp')
   await run(`[...document.querySelectorAll('.userActions > button:last-of-type')].at(-1).click()`)
   await check('!!document.querySelector(".user dialog[open]")', 'Sửa tin đã ghi đè nháp')
@@ -112,7 +127,7 @@ export async function run({ contexts, evaluate, until }) {
   assert.equal(await run('document.querySelector("textarea").value'), 'giữ nháp')
   await run(`[...document.querySelectorAll('.userActions > button:last-of-type')].at(-1).click()`)
   await click('.user dialog[open] .primary')
-  await check('document.activeElement.matches("textarea") && document.activeElement.value === "ui-files"', 'Không sửa được tin vào nháp')
+  await check('document.activeElement.matches("textarea") && document.activeElement.value === "@sample.txt ui-files" && !!document.querySelector(".marks mark")', 'Không sửa được tin vào nháp')
   await check('!!document.querySelector(".composer > small")', 'Thiếu lời nhắc đính kèm lại')
   await type('')
   await check('!document.querySelector(".composer > small")', 'Lời nhắc còn sau khi xóa nháp')

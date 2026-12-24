@@ -71,7 +71,7 @@ it('liệt kê đúng các file đang xung đột khi merge', async () => {
   expect(() => git('merge', 'other')).toThrow()
   await host.run('resolveConflicts')
   const [{ text, places }] = prefill.mock.lastCall!
-  expect(text).toContain('- sub/a b.txt\n')
+  expect(text).toContain('- @sub/a b.txt\n')
   expect(places).toHaveLength(1)
   expect(places[0].uri.fsPath).toMatch(/a b\.txt$/)
 })

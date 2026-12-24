@@ -505,7 +505,20 @@ textarea { display: block; field-sizing: content; min-height: 32px; border: none
   font-size: 14px; line-height: 20px; padding: 4px 7px; margin-bottom: 6px }
 textarea:focus { outline: none }
 textarea::placeholder { color: var(--vscode-input-placeholderForeground) }
-textarea:has(+ .suggestion) { padding-right: 46px }
+.entry:has(+ .suggestion) textarea { padding-right: 46px }
+/* The layer under the text paints it with the names of files in color. Both must break lines at the same places. */
+.entry.marked { display: grid; max-height: 34vh; margin-bottom: 6px; overflow: auto }
+.marked > :is(.marks,textarea) { grid-area: 1 / 1; min-width: 0; max-height: none; margin: 0 }
+.marks { font-size: 14px; line-height: 20px; padding: 4px 7px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none }
+.marked textarea { overflow: hidden; overflow-wrap: break-word; color: transparent; caret-color: var(--vscode-foreground) }
+.marked textarea::selection { color: var(--vscode-editor-selectionForeground, var(--vscode-foreground)); background: var(--vscode-editor-selectionBackground) }
+/* The colors of a mention in the chat of VS Code. */
+mark { color: var(--vscode-chat-slashCommandForeground, var(--vscode-textLink-foreground)); border-radius: 3px;
+  background: var(--vscode-chat-slashCommandBackground, color-mix(in srgb, var(--vscode-textLink-foreground) 18%, transparent));
+  box-decoration-break: clone; -webkit-box-decoration-break: clone }
+.link:has(> mark) { text-decoration: none }
+.link:hover > mark { text-decoration: underline }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) mark { outline: 1px solid var(--vscode-contrastBorder); outline-offset: -1px }
 .suggestion { position: absolute; top: 11px; right: 14px; min-height: 0; padding: 2px; border-color: transparent; color: var(--muted) }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 16vh; overflow: auto; scrollbar-width: thin }
 .chip { max-width: 100%; flex: none }
@@ -635,7 +648,7 @@ body:is(.vscode-high-contrast,.vscode-high-contrast-light) .picker button.highli
   .toolbar:has(.enqueue) > :is(.slash,.attach), .toolbar:has(.send-now) .mode-chip { display: none }
 }
 @media (max-height: 560px) {
-  textarea { max-height: 16vh }
+  textarea, .entry.marked { max-height: 16vh }
   .welcome .intro { gap: 4px; margin-bottom: 12px }
   .tray > .expanded { min-height: 26px; padding-block: 2px }
   .tray > .expanded .agent > span + span { display: none }

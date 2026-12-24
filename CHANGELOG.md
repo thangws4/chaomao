@@ -2,6 +2,11 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.7
+
+- A file of the open folder now stays in the text of the message as `@docs/guide.md`, in color, instead of a separate chip above the text. This works for files from `@`, **+** and Alt+K. Delete the name to leave the file out. Images and files from other folders are still chips.
+- Sent messages show these files in their text too, and a click opens the file. **Edit message** and **Fork session from here** keep them attached.
+
 ## 0.17.6
 
 - **AI Diff** has a new group, **Not clear which conversation**. It shows the changes that commands of two conversations can have made at the same time, with both commands. Before, these changes were left out.
