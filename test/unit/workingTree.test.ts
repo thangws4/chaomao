@@ -160,6 +160,20 @@ it('gives a change only to a command that can have made it', async () => {
   expect(await done(run(a, 'ls'))).toEqual([])
 })
 
+it('gives a change to its command also when the clock is a little behind the time of the file', async () => {
+  const { cwd, write } = repository(), a = {}, b = {}, tree = SharedTree.of(cwd), now = Date.now.bind(Date)
+  // Windows moves its clock in steps of up to 16 ms.
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() - 16)
+  try {
+    tree.enter(a)
+    tree.enter(b)
+    await tree.finish(tree.begin(b))
+    const work = Object.assign(tree.begin(a), { command: 'node one.js' })
+    write('one.txt', '1')
+    expect(names(cwd, await tree.finish(work))).toEqual({ 'one.txt': ['', '1'] })
+  } finally { clock.mockRestore() }
+})
+
 it('joins the changes that a long command makes to one file', async () => {
   const { cwd, write } = repository(), a = {}, b = {}, tree = SharedTree.of(cwd)
   tree.enter(a)

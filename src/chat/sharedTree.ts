@@ -7,6 +7,8 @@ export interface Work { owner: object; start: number; end?: number; command?: st
 
 /** The report of a call can arrive a little after the call began to write. */
 const delay = 200
+/** The clock can be a little behind the time of a file. Windows moves it in steps of up to 16 ms. */
+const tick = 20
 const same = (a: string, b: string) => !relative(a, b)
 
 /**
@@ -82,9 +84,8 @@ export class SharedTree {
   }
 
   private author(path: string, time: FileChange['time'], finished: Work | undefined, alone: boolean) {
-    // Nothing tells when a file was deleted. The time of a file is more exact than the clock, so compare whole milliseconds.
-    const at = time && Math.floor(time)
-    const works = [...this.works].filter(({ start, end = Infinity }) => start !== Infinity && (at === undefined || (start <= at && at <= end)))
+    // Nothing tells when a file was deleted.
+    const works = [...this.works].filter(({ start, end = Infinity }) => start !== Infinity && (time === undefined || (start <= time && time <= end + tick)))
     if ([...works, ...finished ? [finished] : []].some(work => work.paths?.some(other => same(other, path)))) return
     const shells = works.filter(work => work.command !== undefined)
     const named = shells.filter(work => work.command!.includes(basename(path)))
