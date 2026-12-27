@@ -20,9 +20,9 @@ export const codex: Agent = (cli, bundle, env, version) => {
     file: process.execPath, args: [bundle], mode: 'read-only',
     allowedModes: ['read-only', 'workspace-write', 'agent'],
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', CODEX_PATH: cli },
-    notice: version && version !== '0.179.0' ? l10n.t('This Codex version differs from version 0.179.0, which was tested with the adapter.') : undefined,
+    notice: version && version !== '0.180.0' ? l10n.t('This Codex version differs from version 0.180.0, which was tested with the adapter.') : undefined,
     classify: error => quota(error) ? 'quota' : undefined,
-    // 2.16.1 can report read-only but omit sandbox and reviewer at turn/start
+    // The adapter can report read-only but omit sandbox and reviewer at turn/start
     // until set_mode clears restoredPermissions, including after session/load.
     confirmMode: true, questions: true, cursors: true, newConversationMode: 'agent',
     mapUpdate: update => mapUpdate(update, steps),

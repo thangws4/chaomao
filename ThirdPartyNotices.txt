@@ -119,9 +119,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ACP components · Apache-2.0
-@agentclientprotocol/sdk 2.15.0
-@agentclientprotocol/claude-agent-acp 0.119.2
-@agentclientprotocol/codex-acp 2.16.1
+@agentclientprotocol/sdk 2.16.0
+@agentclientprotocol/claude-agent-acp 0.120.1
+@agentclientprotocol/codex-acp 2.18.0
 
 The adapters are bundled as ESM, minified and prefixed with environment cleanup.
 Chaomao modifies dist/permissions/response.js of claude-agent-acp: an approved

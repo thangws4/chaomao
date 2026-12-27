@@ -121,8 +121,7 @@ export class ClaudeUsage {
     if (!this.measured && result?.stopReason === 'end_turn') {
       const quota = result._meta?.quota
       const count = record(quota) && quota.token_count
-      const used = record(count) && tokens(count.totalTokens) ? count.totalTokens : result.usage?.totalTokens
-      if (tokens(used)) sink.header({ context: { used, size: this.size } })
+      if (record(count) && tokens(count.totalTokens)) sink.header({ context: { used: count.totalTokens, size: this.size } })
     }
     this.measured = false
   }

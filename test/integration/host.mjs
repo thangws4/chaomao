@@ -33,7 +33,7 @@ if [ "$1" = "--version" ] && [ "${cli}" = codex ] && [ -f "$HOME/version-failure
   exit 1
 fi
 if [ -n "$FAKE_ROUTING" ] && [ "$1" = "--version" ]; then
-  case "${cli}" in claude) echo 2.1.330 ;; codex) echo 0.179.0 ;; *) echo 1.0.0 ;; esac
+  case "${cli}" in claude) echo 2.1.330 ;; codex) echo 0.180.0 ;; *) echo 1.0.0 ;; esac
   exit 0
 fi
 if [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi

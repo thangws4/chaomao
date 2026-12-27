@@ -5,7 +5,6 @@ allowBuilds:
   keytar: false
   '@vscode/vsce-sign': false
 minimumReleaseAgeExclude:
-  - '@agentclientprotocol/claude-agent-acp@0.119.2'
   - '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.355'
   - '@anthropic-ai/claude-agent-sdk-darwin-x64@0.3.355'
   - '@anthropic-ai/claude-agent-sdk-linux-arm64-musl@0.3.355'
