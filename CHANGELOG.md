@@ -2,6 +2,11 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## Unreleased
+
+- Updated the Claude adapter to 0.120.1 and the Codex adapter to 2.18.0, for Codex 0.180.0. You do not need to download the Claude Agent SDK again.
+- Fixed by the new Codex adapter: subagents went on after you stopped the response, a part of the output of a command could be missing, and the session history did not find sessions of a folder that you opened through a symbolic link.
+
 ## 0.17.9
 
 - Fixed: the **Agent map** showed **Shell command** for Codex, Claude or Antigravity when the agent started it through a shell script, such as `bash run.sh`. It now looks into the script and shows the agent with its model, effort, account and progress.

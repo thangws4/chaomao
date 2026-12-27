@@ -22,7 +22,7 @@ export function mapUpdate(u: SessionUpdate, steps: Set<string>) {
   if (u.sessionUpdate === 'available_commands_update') {
     return { ...u, availableCommands: u.availableCommands.filter(c => c.name !== 'logout') }
   }
-  // 2.16.1 emits /status as one local reply including account email and session ID.
+  // The adapter emits /status as one local reply including account email and session ID.
   if (u.sessionUpdate === 'agent_message_chunk' && u.content.type === 'text' && u.content.text.startsWith('**Model:** ')) {
     const text = u.content.text.replace(/^\*\*(?:Account|Session):\*\* .*\n?/gm, '')
     return { ...u, content: { ...u.content, text } }

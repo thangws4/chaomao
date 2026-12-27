@@ -96,7 +96,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)('resolve CLI và cô lập 
   expect(prepare).not.toHaveBeenCalled()
   const spec = (await launchSpec(home, a, adapter, signal, sdk))!
   const env = childEnv(spec.env)
-  if (provider === 'codex') expect(spec.notice).toMatch(/0\.179/)
+  if (provider === 'codex') expect(spec.notice).toMatch(/0\.180/)
   for (const name of forbidden) expect(Object.hasOwn(env, name)).toBe(false)
   const own: Record<string, string> = provider === 'antigravity' ? {} :
     { ELECTRON_RUN_AS_NODE: '1', [provider === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : 'CODEX_PATH']: path }
