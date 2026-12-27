@@ -591,7 +591,7 @@ export class Session {
         if (!restored) result = await ctx.request<NewSessionResponse>('session/new', params)
         const sessionId = restored ?? (result && 'sessionId' in result ? result.sessionId : undefined)
         if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 512) throw Error('session')
-        this.observe({ type: 'open', result: result ?? {} })
+        this.observe({ type: 'open', result: result ?? {}, cwd: this.cwd })
         boundId = sessionId
         this.sessionId = sessionId
         this.mayHaveHistory = !!restored

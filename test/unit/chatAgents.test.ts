@@ -1,7 +1,7 @@
 import { appendFile, mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { agentCommand, agentHomes, expand, redirect } from '../../src/chat/agentCommand'
+import { agentCommand, agentHomes, expand, redirect, withScripts } from '../../src/chat/agentCommand'
 import { AgentMap } from '../../src/chat/agentMap'
 import type { Work } from '../../src/chat/agents'
 import type { Segment } from '../../src/chat/conversation'
@@ -58,6 +58,44 @@ it('detects agent CLIs and their settings, but not questions about the CLI', () 
   expect(redirect('codex review > /tmp/out.txt 2>&1; echo "exit $?"')).toBe('/tmp/out.txt')
   expect(redirect('x 2>/dev/null >/dev/null')).toBeUndefined()
   expect(redirect('x > "$OUT"')).toBeUndefined()
+})
+
+it('finds the agent CLI in the scripts that a command runs', async () => {
+  const dir = join(home, 'scripts'), work = accounts[2].homeDir!
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'run.sh'), '#!/bin/bash\n# run.sh <home>: starts claude -p "x"\nexport CODEX_HOME="$1"; CO=(-m gpt-6.3-astra -c model_reasoning_effort=high)\n' +
+    'if [ -s "$2" ]; then codex exec resume "$(cat "$2")" "${CO[@]}"\nelse cat "$2" | codex exec "${CO[@]}" -; fi\n')
+  await writeFile(join(dir, 'all.sh'), `C=${work}\nbash run.sh $C a.md &\nbash run.sh "$C" b.md & wait\n`)
+  await writeFile(join(dir, 'loop.sh'), 'bash loop.sh\n')
+  await writeFile(join(dir, 'build.sh'), '#!/bin/sh\npnpm build\n')
+  await writeFile(join(dir, 'plain'), 'codex exec hi\n')
+  const read = (text: string, folder = '/') => withScripts(text, folder)
+  for (const text of [`sleep 5; cd ${dir}; bash run.sh ${work} a.md > /tmp/a.txt 2>&1; tail -c 9 a.md`, `cd ${dir} && timeout 60 ./run.sh '${work}' a.md`,
+    `A=${work}; nohup bash "${dir}/run.sh" $A a.md &`, `cd ${home}; cd scripts; bash -e all.sh`]) {
+    const full = read(text)!
+    expect(full.startsWith(text)).toBe(true)
+    expect(agentCommand(full)).toEqual({ provider: 'codex', model: 'gpt-6.3-astra', effort: 'high' })
+    expect(agentHomes(full, 'codex', '/normal')).toEqual([work])
+  }
+  expect(read('bash run.sh /a', dir)).toBeDefined()
+  for (const text of ['cat run.sh', 'bash -n run.sh', 'bash loop.sh', './build.sh', 'bash none.sh', './plain', 'grep codex ./run.sh', 'bash .'])
+    expect(read(text, dir)).toBeUndefined()
+  // Without a folder, a relative path has no meaning.
+  expect(read('bash run.sh /a', '')).toBeUndefined()
+})
+
+it('gives commands that waited in the same account one run each', async () => {
+  const start = Date.now() - 60000, folder = join(home, 'waited'), codexHome = accounts[2].homeDir!
+  await rollout(codexHome, 'wait-1', start + 20000, { cwd: folder }, 'gpt-6.3-astra', 'high')
+  await rollout(codexHome, 'wait-2', start + 40000, { cwd: folder }, 'gpt-6.3-astra', 'high')
+  const script = (id: string, at: number) => command(id, `cd ${folder}; bash run.sh`, at, { full: `cd ${folder}; bash run.sh\nCODEX_HOME=${codexHome}; codex exec resume 1 || codex exec -` })
+  const nodes = await map([script('w1', start), script('w2', start + 2000)]).nodes([])
+  expect(nodes.map(n => [n.id, n.kind, n.provider, n.model, n.account])).toEqual([
+    ['w1', 'agent', 'codex', 'gpt-6.3-astra', 'Codex work'], ['w2', 'agent', 'codex', 'gpt-6.3-astra', 'Codex work']])
+  // A command that starts more runs than it names keeps them, oldest first.
+  const one = map([script('w3', start)])
+  expect((await one.nodes([])).map(n => [n.id, n.parent])).toEqual([['w3', undefined], ['wait-1', 'w3'], ['wait-2', 'w3']])
+  expect((await one.detail('w3'))?.command).toBe(`cd ${folder}; bash run.sh`)
 })
 
 it('merges a single Codex run into its command and names its model, effort, account and progress', async () => {

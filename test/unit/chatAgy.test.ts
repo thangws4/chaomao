@@ -44,11 +44,11 @@ it('chỉ công bố tên gói hợp lệ từ new/load, không chuyển tier id
     const rows = readFileSync(resolve('test/fixtures/chat', file + '.jsonl'), 'utf8')
       .trim().split('\n').map(line => JSON.parse(line))
     const { result } = rows.find(r => r.direction === 'agent' && r.message.id === 2).message
-    agent.observe!({ type: 'open', result }, out)
+    agent.observe!({ type: 'open', result, cwd: home }, out)
     expect(out.usage).toHaveBeenLastCalledWith({ plan: 'Antigravity Starter Quota' })
     expect(out.put).not.toHaveBeenCalled()
   }
-  agent.observe!({ type: 'open', result: { _meta: { antigravity: { tier: { name: 'https://invalid.test' } } } } }, out)
+  agent.observe!({ type: 'open', result: { _meta: { antigravity: { tier: { name: 'https://invalid.test' } } } }, cwd: home }, out)
   expect(out.usage).toHaveBeenCalledTimes(2)
 })
 

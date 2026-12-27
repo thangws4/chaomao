@@ -21,5 +21,6 @@ it('counts every running agent once, with its own provider', () => {
     .toEqual(['antigravity', 'antigravity', 'antigravity'])
   // Background work goes on after the turn. An ordinary command is not an agent.
   expect(runningAgents([part('claude', false, [agent, codex, { ...codex, command: 'pnpm test' }])])).toEqual(['claude', 'codex'])
+  expect(runningAgents([part('claude', false, [{ ...codex, command: 'bash run.sh', full: 'bash run.sh\ncodex exec -' }])])).toEqual(['codex'])
   expect(runningAgents([part('claude', true, [agent], [], true)])).toEqual([])
 })

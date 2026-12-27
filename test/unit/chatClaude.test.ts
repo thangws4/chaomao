@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { home } from './helpers'
 import { checkClaude, claude, OutdatedClaude } from '../../src/chat/agents/claude'
@@ -359,6 +359,21 @@ it('lists live background commands without subagents and ambient tasks', () => {
   tasks()
   expect(sink.header).toHaveBeenLastCalledWith({ background: [] })
   expect(spec.tasks!().every(task => task.state === 'completed' && task.endedAt === 5000)).toBe(true)
+})
+
+it('knows an agent CLI that a script starts, also when the command writes the script', () => {
+  const { spec, sink, notification } = hooks()
+  const update = (toolCallId: string, value: object) => spec.observe!({ type: 'update', update: { sessionUpdate: 'tool_call_update', toolCallId, ...value } }, sink)
+  spec.observe!({ type: 'open', result: {}, cwd: home }, sink)
+  notification('_claude/sdkMessage', { message: { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'a', task_type: 'local_bash', description: 'Codex 1' }] } })
+  update('x', { rawInput: { command: 'bash started.sh', run_in_background: true } })
+  expect(spec.tasks!()).toHaveLength(1)
+  writeFileSync(join(home, 'started.sh'), 'codex exec "$1"\n')
+  update('x', { _meta: { claudeCode: { toolResponse: { backgroundTaskId: 'a' } } } })
+  expect(spec.tasks!()).toMatchObject([{ id: 'a', command: 'bash started.sh', full: expect.stringContaining('codex exec') }])
+  // A command inside the turn shows up while it runs.
+  update('y', { rawInput: { command: 'bash started.sh hi', description: 'Ask Codex' } })
+  expect(spec.tasks!()[1]).toMatchObject({ id: 'y', name: 'Ask Codex', inTurn: true, full: expect.stringContaining('codex exec "hi"') })
 })
 
 it('tells which tools can write files and which commands go on in the background', () => {

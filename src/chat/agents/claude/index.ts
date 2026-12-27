@@ -102,6 +102,7 @@ export const claude: Agent = (cli, bundle, env) => {
     },
     observe(event, sink) {
       switch (event.type) {
+        case 'open': turns.cwd = event.cwd; return
         case 'notification':
           turns.notification(event.method, event.params, sink)
           return usage.notification(event.method, event.params, sink)

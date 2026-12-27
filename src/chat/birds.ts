@@ -10,7 +10,7 @@ export function runningAgents(parts: Segment[]) {
     const tasks = session.tasks()
     // shortcut: a command that starts several CLIs counts once, read their logs as AgentMap does if that matters.
     const started = tasks.filter(task => task.state === 'running').flatMap(task =>
-      (task.kind === 'agent' ? provider : agentCommand(task.command ?? '')?.provider) ?? [])
+      (task.kind === 'agent' ? provider : agentCommand(task.full ?? task.command ?? '')?.provider) ?? [])
     if (!session.running) return started
     // Other providers report subagents only as cards. Claude's cards repeat its tasks.
     const cards = tasks.some(task => task.kind === 'agent') ? [] : session.model.items.filter(item =>
