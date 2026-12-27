@@ -2,6 +2,11 @@
 
 Versions before 0.10.0 were named Agent Accounts.
 
+## 0.17.9
+
+- Fixed: the **Agent map** showed **Shell command** for Codex, Claude or Antigravity when the agent started it through a shell script, such as `bash run.sh`. It now looks into the script and shows the agent with its model, effort, account and progress.
+- Fixed: when two commands waited and then started Codex with the same account, the **Agent map** gave both runs to the later command.
+
 ## 0.17.8
 
 - When Codex sends nothing for over 2 minutes and no command runs, the chat now says that the connection may be lost. **Stop and continue** stops the response and asks Codex to continue where it left off; you can also keep waiting. Codex itself notices a lost connection only after 5 minutes.

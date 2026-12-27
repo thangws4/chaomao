@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { realFolder } from '../core/safePath'
 import type { Account, ProviderId } from '../core/types'
-import { agentCommand, agentHomes, expand, redirect } from './agentCommand'
+import { agentCommand, agentHomes, codexRuns, expand, redirect } from './agentCommand'
 import { ClaudeLog, CodexLog, tail, type Step } from './agentLogs'
 import type { Work } from './agents'
 import type { Job, Segment } from './conversation'
@@ -13,6 +13,7 @@ import { displayText, excerpt } from './preview'
 import type { AgentDetail, AgentNode } from './protocol'
 
 const line = (value: string, limit = 160) => displayText(value).replace(/\s+/g, ' ').trim().slice(0, limit)
+const whole = ({ full, command }: Work) => full ?? command ?? ''
 type Entry = { node: AgentNode; steps: Step[]; command?: string; prompt?: string; output?: () => Promise<string | undefined>
   /** The Codex session of this node. */
   run?: string
@@ -83,8 +84,11 @@ export class AgentMap {
     // A command claims the runs that began after it. The latest command goes first.
     const claimed = new Set<string>()
     const runs = new Map<string, { log: CodexLog; home: string }[]>()
-    for (const task of [...work].reverse()) {
-      if (task.command && agentCommand(task.command)?.provider === 'codex') runs.set(task.id, await this.runs(task, claimed))
+    const started = [...work].reverse().filter(task => agentCommand(whole(task))?.provider === 'codex')
+    // Several commands can wait before they start Codex, so each first takes only as many runs as it names.
+    for (const all of [false, true]) for (const task of started) {
+      const found = await this.runs(task, claimed, all ? Infinity : codexRuns(whole(task)))
+      runs.set(task.id, [...runs.get(task.id) ?? [], ...found].sort((a, b) => (a.log.startedAt ?? 0) - (b.log.startedAt ?? 0)))
     }
     for (const task of work) {
       const { id, name, startedAt, endedAt, state, tokens, inTurn, parent } = task
@@ -97,10 +101,10 @@ export class AgentMap {
         steps: log?.steps ?? [], prompt: task.prompt ?? log?.prompt, subagent: true })
         continue
       }
-      const cli = task.command ? agentCommand(task.command) : undefined
+      const cli = agentCommand(whole(task))
       const output = async () => {
         const own = task.output && basename(task.output) === id + '.output' ? await tail(task.output) : undefined
-        const file = own ? undefined : task.command && redirect(expand(task.command))
+        const file = own ? undefined : redirect(expand(whole(task)))
         return own || (file ? await tail(file, startedAt - 1000) : undefined)
       }
       const found = runs.get(id) ?? []
@@ -108,7 +112,7 @@ export class AgentMap {
       add({ command: task.command, output, prompt: main?.log.prompt, steps: main?.log.steps ?? [], run: main?.log.id,
         node: { ...node, ...(cli && { kind: found.length > 1 ? 'command' as const : 'agent' as const, provider: cli.provider,
           model: main?.log.model ?? cli.model, effort: main?.log.effort ?? cli.effort, tokens: main?.log.tokens,
-          account: main ? this.label('codex', main.home) : this.user(task.command!, cli.provider) }) } })
+          account: main ? this.label('codex', main.home) : this.user(whole(task), cli.provider) }) } })
       if (!main) {
         for (const { log, home } of found) add({ steps: log.steps, prompt: log.prompt, run: log.id, node: {
           id: log.id!, parent: found.some(r => r.log.id === log.parent) ? log.parent : id, kind: 'agent', provider: 'codex',
@@ -157,11 +161,11 @@ export class AgentMap {
   }
 
   // Codex names each log by its local start time: sessions/2026/12/22/rollout-2026-12-22T10-51-21-<id>.jsonl
-  private async runs(task: Work, claimed: Set<string>) {
+  private async runs(task: Work, claimed: Set<string>, limit: number) {
     const from = task.startedAt - 2000, to = (task.endedAt ?? Date.now()) + 2000
-    const found: { log: CodexLog; home: string }[] = []
+    const matches: { log: CodexLog; home: string; path: string }[] = []
     const { cwd } = this.part.session, folder = await realFolder(cwd)
-    const command = expand(task.command!)
+    const command = expand(whole(task))
     // On Windows, a command can name a folder with other separators than the log.
     const slashes = (path: string) => path.replaceAll('\\', '/')
     for (const home of this.homes(command, 'codex')) {
@@ -173,17 +177,25 @@ export class AgentMap {
           const [, y, mo, d, h, mi, s] = /^rollout-(\d{4})-(\d\d)-(\d\d)T(\d\d)-(\d\d)-(\d\d)-[\w-]+\.jsonl$/.exec(name) ?? []
           const path = join(dir, name)
           const at = new Date(+y, +mo - 1, +d, +h, +mi, +s).getTime()
-          if (!(at >= from && at <= to) || claimed.has(path) || found.length >= 24) continue
+          if (!(at >= from && at <= to) || claimed.has(path) || matches.length >= 24) continue
           let log = this.codex.get(path)
           if (!log) this.codex.set(path, log = new CodexLog(path))
           await log.update()
           // Only non-interactive runs in this folder can belong to the command.
           if (!log.id || log.originator !== 'codex_exec' || (log.cwd !== cwd && log.cwd !== folder && !(log.cwd && slashes(command).includes(slashes(log.cwd))))) continue
-          claimed.add(path)
-          found.push({ log, home })
+          matches.push({ log, home, path })
         }
       }
     }
+    // The latest runs belong to this command, each with the runs that it started itself.
+    const root = ({ log }: { log: CodexLog }, depth = 8): string => {
+      const parent = depth && matches.find(r => r.log.id === log.parent && r.log !== log)
+      return parent ? root(parent, depth - 1) : log.id!
+    }
+    const roots = matches.filter(r => root(r) === r.log.id).sort((a, b) => (a.log.startedAt ?? 0) - (b.log.startedAt ?? 0)).map(r => r.log.id!)
+    const own = new Set(roots.slice(Math.max(0, roots.length - limit)))
+    const found = matches.filter(r => own.has(root(r)))
+    for (const { path } of found) claimed.add(path)
     // `codex review` writes one log for the request and one for the reviewer that does the work.
     return found.filter(({ log }) => log.model || found.filter(r => r.log.parent === log.id).length !== 1)
   }

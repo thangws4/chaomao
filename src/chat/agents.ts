@@ -12,7 +12,7 @@ import { antigravity } from './agents/antigravity'
 // Events stay on the host. Each launch can install a per-session observer.
 export type AgentEvent =
   | { type: 'initialize'; result: InitializeResponse }
-  | { type: 'open'; result: NewSessionResponse | LoadSessionResponse }
+  | { type: 'open'; result: NewSessionResponse | LoadSessionResponse; cwd: string }
   | { type: 'prompt' }
   | { type: 'update'; update: SessionUpdate }
   | { type: 'notification'; method: string; params: unknown }
@@ -47,6 +47,8 @@ export interface Work {
   model?: string
   tokens?: number
   command?: string
+  /** The command with the scripts that it runs, if one of them starts another agent's CLI. */
+  full?: string
   prompt?: string
   /** The file where the CLI stores the output of a background command. */
   output?: string

@@ -1,7 +1,7 @@
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable'
 import type { AgentSink, Work } from '../../agents'
 import { record } from '../common'
-import { agentCommand } from '../../agentCommand'
+import { agentCommand, withScripts } from '../../agentCommand'
 
 // The adapter forwards only these CLI messages, unchanged.
 export const turnMessages = [
@@ -16,11 +16,13 @@ const kept = 40
 // only to JetBrains AIR, and that client type also removes the tool names that
 // permissionMode checks.
 export class ClaudeTurns {
+  /** The folder of the session, for the scripts that a command names. */
+  cwd = ''
   private running = false
   private readonly work = new Map<string, Work>()
   private listed = new Set<string>()
   /** Agent and shell calls whose task is not known yet. */
-  private readonly calls = new Map<string, { command?: string; prompt?: string; startedAt: number }>()
+  private readonly calls = new Map<string, { command?: string; full?: string; prompt?: string; startedAt: number }>()
 
   tasks() { return [...this.work.values()] }
 
@@ -30,9 +32,10 @@ export class ClaudeTurns {
     if (record(u.rawInput) && typeof u.rawInput.command === 'string') {
       const { command, description } = u.rawInput
       const startedAt = this.calls.get(id)?.startedAt ?? Date.now()
-      this.calls.set(id, { command, startedAt })
+      const full = withScripts(command, this.cwd)
+      this.calls.set(id, { command, full, startedAt })
       // Another agent that runs inside the turn is worth showing. Other commands are steps of the turn.
-      if (agentCommand(command) && !this.work.has(id)) this.add({ id, kind: 'command', command, startedAt, state: 'running',
+      if (agentCommand(full ?? command) && !this.work.has(id)) this.add({ id, kind: 'command', command, full, startedAt, state: 'running',
         name: typeof description === 'string' && description ? description.slice(0, 200) : command.slice(0, 200), inTurn: true })
     }
     const meta = u._meta?.claudeCode
@@ -42,7 +45,10 @@ export class ClaudeTurns {
       const task = typeof response.backgroundTaskId === 'string' ? this.work.get(response.backgroundTaskId) : undefined
       if (task) {
         this.work.delete(id)
-        task.command = this.calls.get(id)?.command
+        const call = this.calls.get(id)
+        task.command = call?.command
+        // The command can have written the script itself.
+        task.full = call?.full ?? withScripts(call?.command ?? '', this.cwd)
         if (typeof response.backgroundOutputPath === 'string') task.output = response.backgroundOutputPath
       }
       const agent = typeof response.agentId === 'string' ? this.work.get(response.agentId) : undefined
